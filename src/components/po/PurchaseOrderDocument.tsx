@@ -5,16 +5,17 @@ import { formatDate, numberToWordsIndian } from '../../utils/formatters';
 interface PurchaseOrderDocumentProps {
   po: PurchaseOrder;
   settings: CompanySettings;
+  id?: string;
 }
 
-export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({ po, settings }) => {
+export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({ po, settings, id = 'po-print-root' }) => {
   const isInterstate = (po.stateCode || '24') !== (po.vendorState === 'Gujarat' ? '24' : '27');
   const taxLabel = isInterstate ? `Add: Input ICGST @ ${po.taxRate || 18}%` : `Add: Input GST @ ${po.taxRate || 18}%`;
 
   return (
     <div
-      id="po-print-root"
-      className="bg-white text-black font-sans p-5 max-w-[820px] mx-auto text-[10.5px] leading-tight border border-black shadow-sm print:border-0 print:shadow-none print:max-w-none print:p-0 select-text"
+      id={id}
+      className="bg-white text-black font-sans p-5 w-[820px] max-w-full mx-auto text-[10.5px] leading-tight border border-black shadow-sm print:shadow-none select-text"
       style={{ fontFamily: "'Calibri', 'Segoe UI', Arial, sans-serif" }}
     >
       {/* 1. Header Box — 3 Rows Layout */}
@@ -73,10 +74,10 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({ po
       </div>
 
       {/* 2. Title Bar */}
-      <div className="border-x border-b border-black text-center bg-black text-white font-black text-[13px] py-1 tracking-widest uppercase">
+      <div className="border-x border-b border-black text-center font-black text-[13px] py-1 tracking-widest uppercase">
         PURCHASE ORDER
       </div>
-      <div className="border-x border-b border-black text-center font-bold text-[10.5px] py-0.5 bg-gray-100">
+      <div className="border-x border-b border-black text-center font-bold text-[10.5px] py-0.5">
         GSTIN: {settings.gstin || '24AAJCM0488L1Z4'}
       </div>
 

@@ -15,13 +15,19 @@ import {
   Maximize2,
   FileCheck,
   UploadCloud,
-  Check
+  Check,
+  Download,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  Loader2
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { PurchaseOrder, POItem, PaymentMilestone, POAttachment } from '../types';
 import { Button, Input, Select } from '../components/ui';
 import { numberToWordsIndian } from '../utils/formatters';
 import { PurchaseOrderDocument } from '../components/po/PurchaseOrderDocument';
+import { exportPOToPDF, printPODocument } from '../utils/pdfExport';
 
 interface CreatePOPageProps {
   onNavigate: (tab: string, extraId?: string) => void;
@@ -43,6 +49,8 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
 
   // Layout View Mode: 'split' | 'form' | 'preview'
   const [viewMode, setViewMode] = useState<'split' | 'form' | 'preview'>('split');
+  const [zoomLevel, setZoomLevel] = useState<number>(95);
+  const [isExportingPDF, setIsExportingPDF] = useState<boolean>(false);
 
   // Collapsible Sections State
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
@@ -305,7 +313,22 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
 
   // Print Action
   const handlePrintDocument = () => {
-    window.print();
+    printPODocument('po-print-root');
+  };
+
+  // Export PDF Action
+  const handleExportPDF = async () => {
+    try {
+      setIsExportingPDF(true);
+      showToast('Generating Purchase Order PDF...', 'info');
+      await exportPOToPDF(livePO, 'po-print-root');
+      showToast('PDF exported and downloaded successfully!', 'success');
+    } catch (err) {
+      showToast('Failed to export PDF file. Opening browser print dialog...', 'error');
+      printPODocument('po-print-root');
+    } finally {
+      setIsExportingPDF(false);
+    }
   };
 
   // Save Handler
@@ -440,12 +463,23 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
 
           <Button
             size="sm"
-            onClick={handlePrintDocument}
-            leftIcon={<Printer className="w-3.5 h-3.5" />}
+            onClick={handleExportPDF}
+            disabled={isExportingPDF}
+            leftIcon={isExportingPDF ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5 text-blue-600" />}
             variant="outline"
             className="text-xs h-8 border-slate-200 text-slate-700 font-medium"
           >
-            Print PDF
+            {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+          </Button>
+
+          <Button
+            size="sm"
+            onClick={handlePrintDocument}
+            leftIcon={<Printer className="w-3.5 h-3.5 text-slate-600" />}
+            variant="outline"
+            className="text-xs h-8 border-slate-200 text-slate-700 font-medium"
+          >
+            Print
           </Button>
 
           <Button
@@ -841,19 +875,68 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
         {(viewMode === 'split' || viewMode === 'preview') && (
           <div className={`${viewMode === 'split' ? 'lg:col-span-6 xl:col-span-6' : 'lg:col-span-12'} sticky top-16 self-start`}>
             <div className="bg-slate-900 rounded-xl overflow-hidden shadow-lg border border-slate-800 flex flex-col max-h-[calc(100vh-5.5rem)]">
-              {/* Dark Status Header */}
-              <div className="px-4 py-2.5 bg-slate-900 text-white flex items-center justify-between no-print border-b border-slate-800 flex-shrink-0">
+              {/* Dark Status Header with Zoom & Quick Actions */}
+              <div className="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between no-print border-b border-slate-800 flex-shrink-0 flex-wrap gap-2">
                 <div className="flex items-center gap-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <span className="text-xs font-medium text-slate-300">Live 1:1 Document Replica</span>
+                  <span className="text-xs font-medium text-slate-300">Live Document Preview</span>
+                  <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">({livePO.poNumber})</span>
                 </div>
-                <span className="text-[10px] text-slate-400 font-mono">{livePO.poNumber}</span>
+
+                {/* Zoom & Direct Action Controls */}
+                <div className="flex items-center gap-1.5">
+                  <div className="flex items-center bg-slate-800 rounded-md p-0.5 text-xs text-slate-300 border border-slate-700">
+                    <button
+                      onClick={() => setZoomLevel(prev => Math.max(50, prev - 10))}
+                      title="Zoom Out"
+                      className="p-1 hover:bg-slate-700 rounded transition-colors"
+                    >
+                      <ZoomOut className="w-3 h-3" />
+                    </button>
+                    <button
+                      onClick={() => setZoomLevel(95)}
+                      title="Reset Zoom (95%)"
+                      className="px-1.5 font-mono text-[10px] hover:text-white transition-colors"
+                    >
+                      {zoomLevel}%
+                    </button>
+                    <button
+                      onClick={() => setZoomLevel(prev => Math.min(150, prev + 10))}
+                      title="Zoom In"
+                      className="p-1 hover:bg-slate-700 rounded transition-colors"
+                    >
+                      <ZoomIn className="w-3 h-3" />
+                    </button>
+                  </div>
+
+                  <button
+                    onClick={handleExportPDF}
+                    disabled={isExportingPDF}
+                    title="Export to PDF File"
+                    className="flex items-center gap-1 text-[11px] bg-blue-600 hover:bg-blue-500 text-white px-2 py-1 rounded font-medium transition-colors disabled:opacity-50"
+                  >
+                    {isExportingPDF ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
+                    <span>PDF</span>
+                  </button>
+
+                  <button
+                    onClick={handlePrintDocument}
+                    title="Print Document"
+                    className="flex items-center gap-1 text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 px-2 py-1 rounded font-medium border border-slate-700 transition-colors"
+                  >
+                    <Printer className="w-3 h-3" />
+                    <span>Print</span>
+                  </button>
+                </div>
               </div>
 
               {/* Document Rendering Frame */}
-              <div className="p-3 sm:p-5 bg-slate-900/90 overflow-y-auto overflow-x-auto flex-1">
-                <div className="bg-white shadow-2xl border border-slate-300 rounded min-w-[700px] lg:min-w-0">
-                  <PurchaseOrderDocument po={livePO} settings={{ ...companySettings, jurisdictionCity }} />
+              <div className="p-3 sm:p-5 bg-slate-900/90 overflow-y-auto overflow-x-auto flex-1 flex justify-center items-start">
+                <div 
+                  className="bg-white shadow-2xl border border-slate-300 rounded transition-transform duration-150 origin-top"
+                  style={{ transform: `scale(${zoomLevel / 100})`, width: '820px', minWidth: '820px' }}
+                >
+                  <PurchaseOrderDocument po={livePO} settings={{ ...companySettings, jurisdictionCity }} id="po-print-root" />
                 </div>
               </div>
             </div>

@@ -53,29 +53,79 @@
   line-height: 1.35;
 }
 
-/* Print CSS */
+/* Print CSS - Full Page Purchase Order Rendering */
 @media print {
+  /* Reset layout bounds and overflow clipping on all containers */
+  html,
+  body,
+  #root,
+  #root > div,
+  main,
+  div,
+  section,
+  article,
+  [data-radix-portal] {
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    position: static !important;
+    transform: none !important;
+    flex: none !important;
+    float: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  body {
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Hide everything on the page by default */
   body * {
     visibility: hidden;
   }
-  #po-print-root, #po-print-root * {
-    visibility: visible;
+
+  /* Target printable PO container and all its descendants */
+  #po-print-root,
+  #po-print-root * {
+    visibility: visible !important;
   }
+
   #po-print-root {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
-    margin: 0;
-    padding: 0;
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
     background: #ffffff !important;
     color: #000000 !important;
+    overflow: visible !important;
+    border: none !important;
+    box-shadow: none !important;
   }
+
+  /* Prevent page breaks within table rows, images, and signature sections */
+  tr, table, img, .print-avoid-break {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
   @page {
     size: A4 portrait;
     margin: 8mm;
   }
-  .no-print {
+
+  .no-print,
+  .no-print * {
     display: none !important;
+    visibility: hidden !important;
   }
 }

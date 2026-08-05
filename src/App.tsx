@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Printer, Download, X, Eye, Sparkles, ArrowLeft, Bell } from 'lucide-react';
+import { Printer, Download, X, Eye, Sparkles, ArrowLeft, Bell, Loader2 } from 'lucide-react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
@@ -20,9 +20,10 @@ import { SettingsPage } from './pages/SettingsPage';
 import { PurchaseOrderDocument } from './components/po/PurchaseOrderDocument';
 import { POTimeline } from './components/po/POTimeline';
 import type { PurchaseOrder } from './types';
+import { exportPOToPDF, printPODocument } from './utils/pdfExport';
 
 const MainLayout: React.FC = () => {
-  const { purchaseOrders, companySettings, toasts, removeToast, activityLogs, addReminder } = useApp();
+  const { purchaseOrders, companySettings, toasts, removeToast, activityLogs, addReminder, showToast } = useApp();
 
   const [activeTab, setActiveTab] = useState<string>('create-po');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
@@ -31,6 +32,7 @@ const MainLayout: React.FC = () => {
   // Preview & Modal state
   const [previewPOId, setPreviewPOId] = useState<string | null>(null);
   const [editPOId, setEditPOId] = useState<string | null>(null);
+  const [isExportingPDF, setIsExportingPDF] = useState<boolean>(false);
 
   // Quick Add Reminder Modal for PO
   const [reminderTargetPO, setReminderTargetPO] = useState<PurchaseOrder | null>(null);
@@ -56,7 +58,21 @@ const MainLayout: React.FC = () => {
   };
 
   const handlePrintDocument = () => {
-    window.print();
+    printPODocument('po-modal-print-root');
+  };
+
+  const handleExportPDF = async (po: PurchaseOrder) => {
+    try {
+      setIsExportingPDF(true);
+      showToast('Generating Purchase Order PDF...', 'info');
+      await exportPOToPDF(po, 'po-modal-print-root');
+      showToast('PDF exported and downloaded successfully!', 'success');
+    } catch (err) {
+      showToast('Failed to export PDF file. Opening print dialog...', 'error');
+      printPODocument('po-modal-print-root');
+    } finally {
+      setIsExportingPDF(false);
+    }
   };
 
   const activePreviewPO = purchaseOrders.find(p => p.id === previewPOId);
@@ -174,18 +190,31 @@ const MainLayout: React.FC = () => {
 
                 <Button
                   size="sm"
+                  variant="outline"
+                  disabled={isExportingPDF}
+                  onClick={() => handleExportPDF(activePreviewPO)}
+                  leftIcon={isExportingPDF ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5 text-blue-600" />}
+                  className="text-xs font-medium"
+                >
+                  {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+                </Button>
+
+                <Button
+                  size="sm"
                   onClick={handlePrintDocument}
                   leftIcon={<Printer className="w-4 h-4" />}
                   className="bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-2xs"
                 >
-                  Print / Save as PDF
+                  Print PO
                 </Button>
               </div>
             </div>
 
             {/* Document Rendering */}
-            <div className="bg-slate-200 p-4 sm:p-8 rounded-xl overflow-x-auto">
-              <PurchaseOrderDocument po={activePreviewPO} settings={companySettings} />
+            <div className="bg-slate-200 p-4 sm:p-8 rounded-xl overflow-x-auto flex justify-center">
+              <div className="bg-white shadow-2xl border border-slate-300 rounded max-w-[820px] w-full">
+                <PurchaseOrderDocument po={activePreviewPO} settings={companySettings} id="po-modal-print-root" />
+              </div>
             </div>
 
             {/* Activity History below preview */}
