@@ -321,11 +321,12 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
     try {
       setIsExportingPDF(true);
       showToast('Generating Purchase Order PDF...', 'info');
-      await exportPOToPDF(livePO, 'po-print-root');
+      await exportPOToPDF(livePO, { ...companySettings, jurisdictionCity });
       showToast('PDF exported and downloaded successfully!', 'success');
     } catch (err) {
-      showToast('Failed to export PDF file. Opening browser print dialog...', 'error');
-      printPODocument('po-print-root');
+      console.error(err);
+      showToast('Failed to export PDF. Opening print dialog instead...', 'error');
+      printPODocument();
     } finally {
       setIsExportingPDF(false);
     }
@@ -467,9 +468,9 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
             disabled={isExportingPDF}
             leftIcon={isExportingPDF ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5 text-blue-600" />}
             variant="outline"
-            className="text-xs h-8 border-slate-200 text-slate-700 font-medium"
+            className="text-xs h-8 border-blue-300 text-blue-700 font-medium bg-blue-50 hover:bg-blue-100"
           >
-            {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+            {isExportingPDF ? 'Preparing...' : 'Save as PDF'}
           </Button>
 
           <Button
@@ -912,11 +913,11 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
                   <button
                     onClick={handleExportPDF}
                     disabled={isExportingPDF}
-                    title="Export to PDF File"
+                    title="Save as PDF (opens print dialog — select 'Save as PDF')"
                     className="flex items-center gap-1 text-[11px] bg-blue-600 hover:bg-blue-500 text-white px-2 py-1 rounded font-medium transition-colors disabled:opacity-50"
                   >
                     {isExportingPDF ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
-                    <span>PDF</span>
+                    <span>{isExportingPDF ? '...' : 'Save PDF'}</span>
                   </button>
 
                   <button

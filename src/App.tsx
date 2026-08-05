@@ -58,18 +58,19 @@ const MainLayout: React.FC = () => {
   };
 
   const handlePrintDocument = () => {
-    printPODocument('po-modal-print-root');
+    printPODocument();
   };
 
   const handleExportPDF = async (po: PurchaseOrder) => {
     try {
       setIsExportingPDF(true);
       showToast('Generating Purchase Order PDF...', 'info');
-      await exportPOToPDF(po, 'po-modal-print-root');
+      await exportPOToPDF(po, companySettings);
       showToast('PDF exported and downloaded successfully!', 'success');
     } catch (err) {
-      showToast('Failed to export PDF file. Opening print dialog...', 'error');
-      printPODocument('po-modal-print-root');
+      console.error(err);
+      showToast('Failed to export PDF. Opening print dialog instead...', 'error');
+      printPODocument();
     } finally {
       setIsExportingPDF(false);
     }
@@ -194,9 +195,9 @@ const MainLayout: React.FC = () => {
                   disabled={isExportingPDF}
                   onClick={() => handleExportPDF(activePreviewPO)}
                   leftIcon={isExportingPDF ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5 text-blue-600" />}
-                  className="text-xs font-medium"
+                  className="text-xs font-medium border-blue-300 text-blue-700 bg-blue-50 hover:bg-blue-100"
                 >
-                  {isExportingPDF ? 'Exporting...' : 'Export PDF'}
+                  {isExportingPDF ? 'Preparing...' : 'Save as PDF'}
                 </Button>
 
                 <Button

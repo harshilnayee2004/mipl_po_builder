@@ -74,10 +74,10 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({ po
       </div>
 
       {/* 2. Title Bar */}
-      <div className="border-x border-b border-black text-center font-black text-[13px] py-1 tracking-widest uppercase">
+      <div className="border-x border-b border-black text-center bg-black text-white font-black text-[13px] py-1 tracking-widest uppercase">
         PURCHASE ORDER
       </div>
-      <div className="border-x border-b border-black text-center font-bold text-[10.5px] py-0.5">
+      <div className="border-x border-b border-black text-center font-bold text-[10.5px] py-0.5 bg-gray-100">
         GSTIN: {settings.gstin || '24AAJCM0488L1Z4'}
       </div>
 
