@@ -444,23 +444,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
             </button>
           </div>
 
-          {/* Global Accordion Toggle */}
-          {viewMode !== 'preview' && (
-            <div className="flex items-center text-[11px] text-slate-500 bg-white rounded-lg border border-slate-200 px-2 py-1 shadow-2xs">
-              <button onClick={expandAll} className="hover:text-slate-900 px-1 font-medium transition-colors">Expand All</button>
-              <span className="text-slate-300">|</span>
-              <button onClick={collapseAll} className="hover:text-slate-900 px-1 font-medium transition-colors">Collapse All</button>
-            </div>
-          )}
 
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleSubmitPO('Draft')}
-            className="text-xs h-8 border-slate-200 text-slate-700 font-medium"
-          >
-            Draft
-          </Button>
 
           <Button
             size="sm"
@@ -473,23 +457,6 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
             {isExportingPDF ? 'Preparing...' : 'Save as PDF'}
           </Button>
 
-          <Button
-            size="sm"
-            onClick={handlePrintDocument}
-            leftIcon={<Printer className="w-3.5 h-3.5 text-slate-600" />}
-            variant="outline"
-            className="text-xs h-8 border-slate-200 text-slate-700 font-medium"
-          >
-            Print
-          </Button>
-
-          <Button
-            size="sm"
-            onClick={() => handleSubmitPO('Approved')}
-            className="text-xs h-8 bg-slate-900 hover:bg-slate-800 text-white font-medium shadow-2xs"
-          >
-            Save PO
-          </Button>
         </div>
       </div>
 
@@ -681,7 +648,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
                     {items.map((item, idx) => (
                       <div 
                         key={item.id || idx} 
-                        className="p-3 bg-slate-50/70 rounded-xl border border-slate-200/80 hover:border-slate-300 transition-all space-y-2.5 relative group"
+                        className="py-3 px-1 border-b border-slate-100 last:border-0 transition-all space-y-2 relative group"
                       >
                         {/* Item Card Top Bar */}
                         <div className="flex items-center justify-between gap-2 border-b border-slate-200/60 pb-2">
@@ -693,19 +660,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
                           </div>
 
                           <div className="flex items-center gap-2">
-                            {/* Preset Dropdown */}
-                            <div className="w-44 sm:w-56">
-                              <Select
-                                value=""
-                                onChange={(e: React.ChangeEvent<HTMLSelectElement>) => handleSelectPresetProduct(idx, e.target.value)}
-                                className="h-8 text-[11px] bg-white border-slate-200"
-                              >
-                                <option value="">⚡ Catalog Preset...</option>
-                                {products.map(p => (
-                                  <option key={p.id} value={p.id}>{p.code} - {p.name}</option>
-                                ))}
-                              </Select>
-                            </div>
+
 
                             {/* Remove Item Button */}
                             <button
@@ -910,24 +865,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
                     </button>
                   </div>
 
-                  <button
-                    onClick={handleExportPDF}
-                    disabled={isExportingPDF}
-                    title="Save as PDF (opens print dialog — select 'Save as PDF')"
-                    className="flex items-center gap-1 text-[11px] bg-blue-600 hover:bg-blue-500 text-white px-2 py-1 rounded font-medium transition-colors disabled:opacity-50"
-                  >
-                    {isExportingPDF ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
-                    <span>{isExportingPDF ? '...' : 'Save PDF'}</span>
-                  </button>
 
-                  <button
-                    onClick={handlePrintDocument}
-                    title="Print Document"
-                    className="flex items-center gap-1 text-[11px] bg-slate-800 hover:bg-slate-700 text-slate-200 px-2 py-1 rounded font-medium border border-slate-700 transition-colors"
-                  >
-                    <Printer className="w-3 h-3" />
-                    <span>Print</span>
-                  </button>
                 </div>
               </div>
 

@@ -36,7 +36,7 @@ export async function exportPOToPDF(
   // ── 1. Render the component in an off-screen container ───────────────────
   const container = document.createElement('div');
   container.style.cssText =
-    'position:fixed;top:-99999px;left:0;width:820px;opacity:0;pointer-events:none;';
+    'position:fixed;top:-99999px;left:0;width:210mm;opacity:0;pointer-events:none;';
   document.body.appendChild(container);
   const root = createRoot(container);
 
@@ -118,10 +118,6 @@ export async function exportPOToPDF(
         /* Keep position, width, margin — but DO NOT strip padding, border, or box-shadow.
            The document's own p-5 / border-black / shadow-sm must be preserved
            so the header images have proper margins matching the live preview. */
-        position: static !important;
-        width: 820px !important;
-        max-width: 100% !important;
-        margin: 0 auto !important;
       }
     }
   </style>

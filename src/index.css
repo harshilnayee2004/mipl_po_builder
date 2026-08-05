@@ -24,108 +24,34 @@
 }
 
 /* Custom minimal scrollbar */
-::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
-}
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
 
-/* Printable PO Document Styling */
-.po-doc-table {
-  border-collapse: collapse;
-  width: 100%;
-}
-
-.po-doc-table th,
-.po-doc-table td {
-  border: 1px solid #000000;
-  padding: 5px 7px;
-  font-size: 11px;
-  line-height: 1.35;
-}
-
-/* Print CSS - Full Page Purchase Order Rendering */
+/* The PO document owns its A4 layout in styles/purchase-order-print.css. */
 @media print {
-  /* Reset layout bounds and overflow clipping on all containers */
-  html,
-  body,
-  #root,
-  #root > div,
-  main,
-  div,
-  section,
-  article,
-  [data-radix-portal] {
-    height: auto !important;
-    min-height: 0 !important;
-    max-height: none !important;
-    overflow: visible !important;
-    position: static !important;
-    transform: none !important;
-    flex: none !important;
-    float: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
-  }
+  body * { visibility: hidden; }
 
-  body {
-    background-color: #ffffff !important;
-    color: #000000 !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-
-  /* Hide everything on the page by default */
-  body * {
-    visibility: hidden;
-  }
-
-  /* Target printable PO container and all its descendants */
   #po-print-root,
-  #po-print-root * {
-    visibility: visible !important;
+  #po-print-root *,
+  #pdf-export-root,
+  #pdf-export-root * {
+    visibility: visible;
   }
 
   #po-print-root {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    background: #ffffff !important;
-    color: #000000 !important;
-    overflow: visible !important;
-    border: none !important;
-    box-shadow: none !important;
+    position: absolute;
+    top: 0;
+    left: 0;
   }
 
-  /* Prevent page breaks within table rows, images, and signature sections */
-  tr, table, img, .print-avoid-break {
-    break-inside: avoid !important;
-    page-break-inside: avoid !important;
-  }
-
-  @page {
-    size: A4 portrait;
-    margin: 8mm;
+  #pdf-export-root {
+    position: absolute;
+    top: 0;
+    left: 0;
   }
 
   .no-print,
-  .no-print * {
-    display: none !important;
-    visibility: hidden !important;
-  }
+  .no-print * { display: none !important; }
 }

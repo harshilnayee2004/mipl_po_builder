@@ -106,7 +106,13 @@ const MainLayout: React.FC = () => {
           onNavigate={handleNavigate}
         />
 
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+        <main
+          className={
+            activeTab === 'create-po'
+              ? 'flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 pb-4 sm:pb-6 lg:pb-8 pt-0'
+              : 'flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8'
+          }
+        >
           {activeTab === 'dashboard' && (
             <DashboardPage
               onNavigate={handleNavigate}
