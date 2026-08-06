@@ -17,7 +17,7 @@ interface CommandPaletteProps {
 }
 
 export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose, onNavigate }) => {
-  const { purchaseOrders, vendors, products } = useApp();
+  const { purchaseOrders } = useApp();
   const [query, setQuery] = useState('');
 
   useEffect(() => {
@@ -39,23 +39,11 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
     po.vendorName.toLowerCase().includes(query.toLowerCase())
   ).slice(0, 4);
 
-  const filteredVendors = vendors.filter(v => 
-    v.name.toLowerCase().includes(query.toLowerCase()) ||
-    v.code.toLowerCase().includes(query.toLowerCase())
-  ).slice(0, 3);
 
-  const filteredProducts = products.filter(p => 
-    p.name.toLowerCase().includes(query.toLowerCase()) ||
-    p.code.toLowerCase().includes(query.toLowerCase())
-  ).slice(0, 3);
 
   const quickPages = [
-    { name: 'Dashboard', icon: FileText, page: 'dashboard' },
     { name: 'PO Builder', icon: Plus, page: 'create-po' },
-    { name: 'Vendors Catalog', icon: Users, page: 'vendors' },
-    { name: 'Products Catalog', icon: Package, page: 'products' },
     { name: 'Reminders & Calendar', icon: Bell, page: 'reminders' },
-    { name: 'Settings', icon: Settings, page: 'settings' },
   ].filter(p => p.name.toLowerCase().includes(query.toLowerCase()));
 
   return (
@@ -117,45 +105,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
           </CommandGroup>
         )}
 
-        {filteredVendors.length > 0 && (
-          <CommandGroup heading="Vendors">
-            {filteredVendors.map(v => (
-              <CommandItem
-                key={v.id}
-                onSelect={() => {
-                  onNavigate('vendors');
-                  onClose();
-                }}
-              >
-                <div className="flex items-center gap-3">
-                  <Users className="w-4 h-4 text-purple-600" />
-                  <span className="font-medium text-slate-900">{v.name}</span>
-                </div>
-                <span className="text-xs text-slate-500">{v.gstin}</span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        )}
 
-        {filteredProducts.length > 0 && (
-          <CommandGroup heading="Products">
-            {filteredProducts.map(p => (
-              <CommandItem
-                key={p.id}
-                onSelect={() => {
-                  onNavigate('products');
-                  onClose();
-                }}
-              >
-                <div className="flex items-center gap-3">
-                  <Package className="w-4 h-4 text-teal-600" />
-                  <span className="font-medium text-slate-900">{p.name}</span>
-                </div>
-                <span className="text-xs text-slate-500">₹{p.standardRate.toLocaleString()}</span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        )}
       </CommandList>
     </CommandDialog>
   );

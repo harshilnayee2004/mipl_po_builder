@@ -1,9 +1,9 @@
 import React from 'react';
-import { 
-  PlusCircle, 
-  Bell, 
-  ChevronLeft, 
-  ChevronRight, 
+import {
+  PlusCircle,
+  Bell,
+  ChevronLeft,
+  ChevronRight,
   Plus
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -31,7 +31,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const navItems = [
     { id: 'create-po', label: 'PO Builder', icon: PlusCircle, isPrimary: true },
     { id: 'new-po', label: 'New PO', icon: Plus, onClick: onNewPO },
-    { id: 'reminders', label: 'Set Reminders', icon: Bell, badge: overdueCount > 0 ? overdueCount : undefined },
+    { id: 'reminders', label: 'Reminders', icon: Bell, badge: overdueCount > 0 ? overdueCount : undefined },
   ];
 
   return (

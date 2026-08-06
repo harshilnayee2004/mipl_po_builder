@@ -58,29 +58,9 @@ export const Header: React.FC<HeaderProps> = ({
           </kbd>
         </button>
 
-        {/* Quick New PO Action Button */}
-        {activeTab !== 'create-po' && (
-          <Button
-            size="sm"
-            onClick={() => onNavigate('create-po')}
-            leftIcon={<Plus className="w-3.5 h-3.5" />}
-            className="hidden md:inline-flex bg-slate-900 hover:bg-slate-800 text-white font-medium text-xs rounded-lg px-3 py-1.5 transition-colors"
-          >
-            PO Builder
-          </Button>
-        )}
 
-        {/* Reminders Notification Icon */}
-        <button
-          onClick={() => onNavigate('reminders')}
-          className="relative p-2 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
-          title="View Reminders"
-        >
-          <Bell className="w-4 h-4" />
-          {pendingReminders > 0 && (
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-blue-600 ring-2 ring-white" />
-          )}
-        </button>
+
+
 
         {/* User Profile Avatar */}
         <div className="h-7 w-7 rounded-full bg-blue-600 text-white font-semibold text-xs flex items-center justify-center shadow-2xs">

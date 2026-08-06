@@ -8,12 +8,8 @@ import { CommandPalette } from './components/layout/CommandPalette';
 import { ToastContainer, Modal, Button } from './components/ui';
 
 // Pages
-import { DashboardPage } from './pages/DashboardPage';
 import { CreatePOPage } from './pages/CreatePOPage';
-import { VendorsPage } from './pages/VendorsPage';
-import { ProductsPage } from './pages/ProductsPage';
 import { RemindersPage } from './pages/RemindersPage';
-import { SettingsPage } from './pages/SettingsPage';
 
 // Printable Document
 import { PurchaseOrderDocument } from './components/po/PurchaseOrderDocument';
@@ -119,13 +115,6 @@ const MainLayout: React.FC = () => {
               : 'flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8'
           }
         >
-          {activeTab === 'dashboard' && (
-            <DashboardPage
-              onNavigate={handleNavigate}
-              onPreviewPO={handlePreviewPO}
-            />
-          )}
-
           {activeTab === 'create-po' && (
             <CreatePOPage
               onNavigate={handleNavigate}
@@ -133,13 +122,7 @@ const MainLayout: React.FC = () => {
             />
           )}
 
-          {activeTab === 'vendors' && <VendorsPage />}
-
-          {activeTab === 'products' && <ProductsPage />}
-
           {activeTab === 'reminders' && <RemindersPage />}
-
-          {activeTab === 'settings' && <SettingsPage />}
         </main>
       </div>
 
