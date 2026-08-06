@@ -717,31 +717,6 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                   >
                     <div className="p-4 space-y-3 text-xs">
                       
-                      {/* Vendor Quick Selector */}
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-[11px] font-medium text-slate-500">Choose Vendor Preset</label>
-                        <button
-                          type="button"
-                          onClick={() => onNavigate('vendors')}
-                          className="text-[11px] text-blue-600 hover:underline flex items-center gap-0.5"
-                        >
-                          <span>+ New Vendor</span>
-                        </button>
-                      </div>
-                      
-                      <select
-                        value={vendorId}
-                        onChange={(e) => handleVendorSelect(e.target.value)}
-                        className="w-full text-xs font-medium bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
-                      >
-                        <option value="">-- Select Vendor --</option>
-                        {vendors.map(v => (
-                          <option key={v.id} value={v.id}>
-                            {v.name} ({v.code})
-                          </option>
-                        ))}
-                      </select>
-
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <div>
                           <label className="block text-[11px] font-medium text-slate-500 mb-1">
@@ -889,18 +864,6 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                               </div>
 
                               <div className="flex items-center gap-2">
-                                <select
-                                  onChange={(e) => handleSelectPresetProduct(idx, e.target.value)}
-                                  defaultValue=""
-                                  className="text-[11px] text-slate-500 bg-white border border-slate-200 rounded px-2 py-0.5 focus:outline-none max-w-[180px] truncate"
-                                >
-                                  <option value="" disabled>Preset product...</option>
-                                  {products.map(p => (
-                                    <option key={p.id} value={p.id}>
-                                      {p.code} - {p.name}
-                                    </option>
-                                  ))}
-                                </select>
 
                                 <button
                                   type="button"
