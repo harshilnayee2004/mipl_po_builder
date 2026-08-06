@@ -1013,7 +1013,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                           1. Payment Terms :-
                         </label>
                         <textarea
-                          rows={2}
+                          rows={4}
                           value={paymentTermsText}
                           onChange={(e) => setPaymentTermsText(e.target.value)}
                           className="w-full text-xs p-2 border border-slate-200 rounded bg-white font-mono leading-relaxed focus:border-slate-400 focus:outline-none"
@@ -1025,7 +1025,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                           2. Terms & Condition :- (Delivery / Spec Terms)
                         </label>
                         <textarea
-                          rows={2}
+                          rows={4}
                           value={deliveryTermsText}
                           onChange={(e) => setDeliveryTermsText(e.target.value)}
                           className="w-full text-xs p-2 border border-slate-200 rounded bg-white font-mono leading-relaxed focus:border-slate-400 focus:outline-none"
