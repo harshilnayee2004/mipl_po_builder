@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus,
   Trash2,
@@ -13,7 +14,12 @@ import {
   Download,
   ZoomIn,
   ZoomOut,
-  Loader2
+  Loader2,
+  Printer,
+  RotateCcw,
+  UserCheck,
+  ExternalLink,
+  ChevronRight
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { PurchaseOrder, POItem } from '../types';
@@ -56,8 +62,10 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
   useEffect(() => {
     localStorage.setItem('po_preview_zoom', zoomLevel.toString());
   }, [zoomLevel]);
+
   const [isExportingPDF, setIsExportingPDF] = useState<boolean>(false);
   const [showReminderSetup, setShowReminderSetup] = useState<boolean>(false);
+  const [showCompanyDetails, setShowCompanyDetails] = useState<boolean>(false);
 
   useEffect(() => {
     if (resetPOTrigger && resetPOTrigger > 0) {
@@ -70,7 +78,6 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     general: true,
     party: true,
     products: true,
-    payment: true,
     terms: true,
   });
 
@@ -83,7 +90,6 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
       general: true,
       party: true,
       products: true,
-      payment: true,
       terms: true,
     });
   };
@@ -93,7 +99,6 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
       general: false,
       party: false,
       products: false,
-      payment: false,
       terms: false,
     });
   };
@@ -187,6 +192,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
       setPartyAddress(v.address || '');
       setPartyGstNo(v.gstin || '');
       setPartyState(v.state || '');
+      showToast(`Selected vendor: ${v.name}`, 'info');
     }
   };
 
@@ -199,7 +205,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
   const roundOff = Number((grandTotal - rawGrandTotal).toFixed(2));
   const amountInWords = numberToWordsIndian(grandTotal);
 
-  // Parse paymentTermsText into structured array for the document preview
+  // Parse paymentTermsText into structured array for document preview
   const paymentMilestonesFormatted = paymentTermsText.split('\n').filter(Boolean).map((line, idx) => ({
     id: `pm_${idx}`,
     percentage: 0,
@@ -282,6 +288,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
       total: updated[index].qty * prod.standardRate
     };
     setItems(updated);
+    showToast(`Added catalog product: ${prod.name}`, 'info');
   };
 
   const handleAddItemRow = () => {
@@ -430,448 +437,670 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
       // Ignore
     }
 
-    onNavigate('create-po');
+    showToast(`Created new Purchase Order ${nextNum}`, 'success');
   };
 
   return (
-    <div className="space-y-4 max-w-[1700px] mx-auto pb-12">
-      {/* Top Header & View Actions Bar */}
-      <div className="sticky top-0 z-20 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-3 bg-slate-50/95 backdrop-blur-md border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3 mb-5 shadow-2xs">
-        <div>
-          <h1 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-            <span>PO Builder</span>
-          </h1>
-          <p className="text-xs text-slate-500">
-            Split-view live form builder matching exact 1:1 document layout
-          </p>
+    <div className="space-y-4 max-w-[1700px] mx-auto pb-12 font-sans text-slate-900 antialiased">
+
+      {/* TOP HEADER & ACTION TOOLBAR - Ultra Minimalist Light Workspace */}
+      <header className="sticky top-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-2.5 bg-white/90 backdrop-blur-md border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+        
+        {/* Left Side: Title & Document Status */}
+        <div className="flex items-center gap-3">
+          <h1 className="text-sm font-semibold text-slate-900 tracking-tight">Purchase Order</h1>
+          <span className="font-mono text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200/60">
+            {poNumber || 'MIPL/PO/...'}
+          </span>
+
         </div>
 
-        {/* Action Controls & Mode Switcher */}
+        {/* Right Side: Minimal Action Controls */}
         <div className="flex items-center gap-2 flex-wrap">
-          {/* Segmented Layout Mode Switcher */}
-          <div className="flex items-center bg-slate-200/70 p-1 rounded-lg border border-slate-200/80">
+
+          {/* New Draft Reset */}
+          <button
+            onClick={handleCreateNewPO}
+            title="Create New Blank PO"
+            className="flex items-center gap-1 px-2 py-1 rounded text-xs text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-colors"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Reset</span>
+          </button>
+
+          {/* Segmented View Switcher */}
+          <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200/60">
             <button
               onClick={() => setViewMode('split')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all ${viewMode === 'split' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-all ${
+                viewMode === 'split'
+                  ? 'bg-white text-slate-900 shadow-2xs font-semibold'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
             >
               <LayoutGrid className="w-3 h-3" />
               <span>Split</span>
             </button>
             <button
               onClick={() => setViewMode('form')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all ${viewMode === 'form' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-all ${
+                viewMode === 'form'
+                  ? 'bg-white text-slate-900 shadow-2xs font-semibold'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
             >
               <Maximize2 className="w-3 h-3" />
-              <span>Form</span>
+              <span>Builder</span>
             </button>
             <button
               onClick={() => setViewMode('preview')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all ${viewMode === 'preview' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-                }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-all ${
+                viewMode === 'preview'
+                  ? 'bg-white text-slate-900 shadow-2xs font-semibold'
+                  : 'text-slate-500 hover:text-slate-800'
+              }`}
             >
               <Eye className="w-3 h-3" />
               <span>Preview</span>
             </button>
           </div>
 
-          <Button
-            size="sm"
+
+
+          {/* Primary Action: Export PDF */}
+          <button
             onClick={handleExportPDF}
             disabled={isExportingPDF}
-            leftIcon={isExportingPDF ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5 text-blue-600" />}
-            variant="outline"
-            className="text-xs h-8 border-blue-300 text-blue-700 font-medium bg-blue-50 hover:bg-blue-100"
+            className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 active:bg-slate-950 transition-all disabled:opacity-50"
           >
-            {isExportingPDF ? 'Preparing...' : 'Save as PDF'}
-          </Button>
-
+            {isExportingPDF ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
+            <span>{isExportingPDF ? 'Exporting...' : 'Export PDF'}</span>
+          </button>
         </div>
-      </div>
+      </header>
 
-      {/* Main Split View Grid */}
+      {/* MAIN SPLIT WORKSPACE GRID */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
-        {/* LEFT COLUMN: Editable Form matching PO Layout */}
+        {/* LEFT COLUMN: Clean Minimalist Document Builder */}
         {(viewMode === 'split' || viewMode === 'form') && (
           <div className={`${viewMode === 'split' ? 'lg:col-span-6 xl:col-span-6' : 'lg:col-span-12'} space-y-3`}>
 
             {/* SECTION 1: PO Header & Core Details */}
             <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
+              
+              {/* Accordion Bar */}
               <div
                 onClick={() => toggleSection('general')}
-                className="flex items-center justify-between px-4 py-3 bg-slate-50/60 cursor-pointer select-none hover:bg-slate-100/50 transition-colors border-b border-slate-100"
+                className="flex items-center justify-between px-4 py-3 bg-white hover:bg-slate-50/60 cursor-pointer select-none border-b border-slate-100 transition-colors"
               >
-                <div className="flex items-center gap-2.5">
-                  <Building2 className="w-4 h-4 text-slate-500" />
-                  <span className="text-xs font-semibold text-slate-900">1. PO Header & Core Info</span>
-                </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-slate-400 font-mono">{poNumber}</span>
-                  {openSections.general ? <ChevronUp className="w-3.5 h-3.5 text-slate-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
+                  <Building2 className="w-4 h-4 text-slate-400" />
+                  <span className="text-xs font-semibold text-slate-900">PO Header & Core Info</span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {!openSections.general && (
+                    <span className="text-[11px] text-slate-400 font-mono">
+                      {poNumber} • {poDate}
+                    </span>
+                  )}
+                  {openSections.general ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  )}
                 </div>
               </div>
 
-              {openSections.general && (
-                <div className="p-4 space-y-3 text-xs">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <Input
-                      label="PO No :-"
-                      value={poNumber}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPoNumber(e.target.value)}
-                    />
-                    <Input
-                      type="date"
-                      label="PO Date :-"
-                      value={poDate}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPoDate(e.target.value)}
-                    />
-                    <Input
-                      type="date"
-                      label="Date Of Supply :"
-                      value={dateOfSupply}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDateOfSupply(e.target.value)}
-                    />
-                    <Select
-                      label="Reverse Charge (Y/N) :-"
-                      value={reverseCharge}
-                      onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setReverseCharge(e.target.value as 'Y' | 'N')}
-                    >
-                      <option value="N">N (No)</option>
-                      <option value="Y">Y (Yes)</option>
-                    </Select>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-slate-100 pt-3">
-                    <Input
-                      label="State :-"
-                      value={companyState}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCompanyState(e.target.value)}
-                    />
-                    <Input
-                      label="Code :-"
-                      value={companyStateCode}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCompanyStateCode(e.target.value)}
-                    />
-                    <Input
-                      label="Pan No. :"
-                      value={panNo}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPanNo(e.target.value)}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 border-t border-slate-100 pt-3">
-                    <Input
-                      label="Fax :"
-                      value={companyFax}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCompanyFax(e.target.value)}
-                    />
-                    <Input
-                      label="(T) Phone :"
-                      value={companyPhone}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCompanyPhone(e.target.value)}
-                    />
-                    <Input
-                      label="E-Mail :"
-                      value={companyEmail}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setCompanyEmail(e.target.value)}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* SECTION 2: Name Of Party (Vendor Details) */}
-            <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
-              <div
-                onClick={() => toggleSection('party')}
-                className="flex items-center justify-between px-4 py-3 bg-slate-50/60 cursor-pointer select-none hover:bg-slate-100/50 transition-colors border-b border-slate-100"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Building2 className="w-4 h-4 text-slate-500" />
-                  <span className="text-xs font-semibold text-slate-900">2. Name Of Party (Supplier Details)</span>
-                </div>
-                {openSections.party ? <ChevronUp className="w-3.5 h-3.5 text-slate-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
-              </div>
-
-              {openSections.party && (
-                <div className="p-4 space-y-3 text-xs">
-                  <div className="p-3 bg-slate-50/80 rounded-lg border border-slate-200/60 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <label className="text-[11px] font-semibold text-slate-700">Choose Vendor Preset</label>
-                      <button onClick={() => onNavigate('vendors')} className="text-[11px] text-blue-600 hover:underline">
-                        + New Vendor
-                      </button>
-                    </div>
-                    <Select
-                      value={vendorId}
-                      onChange={(e: React.ChangeEvent<HTMLSelectElement>) => handleVendorSelect(e.target.value)}
-                      options={vendors.map(v => ({ value: v.id, label: `${v.name} (${v.code})` }))}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <Input
-                      label="Name :"
-                      value={partyName}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPartyName(e.target.value)}
-                    />
-                    <Input
-                      label="Contact Person :"
-                      value={contactPerson}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setContactPerson(e.target.value)}
-                    />
-                    <Input
-                      label="(M.) Phone :"
-                      value={partyMobile}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPartyMobile(e.target.value)}
-                    />
-                    <Input
-                      label="E-Mail :-"
-                      value={partyEmail}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPartyEmail(e.target.value)}
-                    />
-                  </div>
-
-                  <Input
-                    label="Address :"
-                    value={partyAddress}
-                    onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPartyAddress(e.target.value)}
-                  />
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <Input
-                      label="GST No :"
-                      value={partyGstNo}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPartyGstNo(e.target.value)}
-                    />
-                    <Input
-                      label="State :"
-                      value={partyState}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setPartyState(e.target.value)}
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* SECTION 3: Products Table */}
-            <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
-              <div
-                onClick={() => toggleSection('products')}
-                className="flex items-center justify-between px-4 py-3 bg-slate-50/60 cursor-pointer select-none hover:bg-slate-100/50 transition-colors border-b border-slate-100"
-              >
-                <div className="flex items-center gap-2.5">
-                  <Package className="w-4 h-4 text-slate-500" />
-                  <span className="text-xs font-semibold text-slate-900">3. Items & Pricing Table ({items.length})</span>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-bold text-slate-900 font-mono">₹{grandTotal.toLocaleString('en-IN')}</span>
-                  {openSections.products ? <ChevronUp className="w-3.5 h-3.5 text-slate-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
-                </div>
-              </div>              {openSections.products && (
-                <div className="p-4 space-y-4 text-xs">
-
-                  {/* Item Cards List — Responsive & Adaptable to Split View */}
-                  <div className="space-y-3">
-                    {items.map((item, idx) => (
-                      <div
-                        key={item.id || idx}
-                        className="py-3 px-1 border-b border-slate-100 last:border-0 transition-all space-y-2 relative group"
-                      >
-                        {/* Item Card Top Bar */}
-                        <div className="flex items-center justify-between gap-2 border-b border-slate-200/60 pb-2">
-                          <div className="flex items-center gap-2">
-                            <span className="w-5 h-5 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center shadow-2xs">
-                              {idx + 1}
-                            </span>
-                            <span className="text-xs font-semibold text-slate-800">Item #{idx + 1}</span>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-
-
-                            {/* Remove Item Button */}
-                            <button
-                              onClick={() => handleRemoveItemRow(idx)}
-                              disabled={items.length <= 1}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:hover:text-slate-400"
-                              title="Delete Item"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+              {/* Accordion Content */}
+              <AnimatePresence initial={false}>
+                {openSections.general && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.15 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="p-4 space-y-3 text-xs">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                            PO No :-
+                          </label>
+                          <input
+                            type="text"
+                            value={poNumber}
+                            onChange={(e) => setPoNumber(e.target.value)}
+                            className="w-full text-xs font-mono font-semibold bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
+                          />
                         </div>
 
-                        {/* Item Card Body */}
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-start">
-                          {/* Description */}
-                          <div className="sm:col-span-7">
-                            <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
-                              Item Description / Specifications
-                            </label>
-                            <textarea
-                              rows={2}
-                              className="w-full text-xs p-2 border border-slate-200 rounded-lg bg-white leading-relaxed focus:ring-1 focus:ring-slate-400 focus:outline-none shadow-2xs"
-                              value={item.description}
-                              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => handleItemChange(idx, 'description', e.target.value)}
-                              placeholder="Enter item name, specs, dimensions..."
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                            PO Date :-
+                          </label>
+                          <input
+                            type="date"
+                            value={poDate}
+                            onChange={(e) => setPoDate(e.target.value)}
+                            className="w-full text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                            Date Of Supply :
+                          </label>
+                          <input
+                            type="date"
+                            value={dateOfSupply}
+                            onChange={(e) => setDateOfSupply(e.target.value)}
+                            className="w-full text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                            Reverse Charge (Y/N) :-
+                          </label>
+                          <select
+                            value={reverseCharge}
+                            onChange={(e) => setReverseCharge(e.target.value as 'Y' | 'N')}
+                            className="w-full text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
+                          >
+                            <option value="N">N (No)</option>
+                            <option value="Y">Y (Yes)</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Internal Details Sub-Toggle */}
+                      <div className="pt-2 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => setShowCompanyDetails(!showCompanyDetails)}
+                          className="text-[11px] text-slate-400 hover:text-slate-700 flex items-center gap-1 transition-colors"
+                        >
+                          <span>{showCompanyDetails ? 'Hide' : 'Show'} Internal Tax & Contact Meta</span>
+                        </button>
+
+                        {showCompanyDetails && (
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
+                            <Input
+                              label="State :-"
+                              value={companyState}
+                              onChange={(e) => setCompanyState(e.target.value)}
+                              className="text-xs"
+                            />
+                            <Input
+                              label="Code :-"
+                              value={companyStateCode}
+                              onChange={(e) => setCompanyStateCode(e.target.value)}
+                              className="text-xs"
+                            />
+                            <Input
+                              label="Pan No. :"
+                              value={panNo}
+                              onChange={(e) => setPanNo(e.target.value)}
+                              className="text-xs font-mono uppercase"
+                            />
+                            <Input
+                              label="Fax :"
+                              value={companyFax}
+                              onChange={(e) => setCompanyFax(e.target.value)}
+                              className="text-xs"
+                            />
+                            <Input
+                              label="(T) Phone :"
+                              value={companyPhone}
+                              onChange={(e) => setCompanyPhone(e.target.value)}
+                              className="text-xs"
+                            />
+                            <Input
+                              label="E-Mail :"
+                              value={companyEmail}
+                              onChange={(e) => setCompanyEmail(e.target.value)}
+                              className="text-xs"
                             />
                           </div>
+                        )}
+                      </div>
 
-                          {/* Qty & Rate */}
-                          <div className="sm:col-span-5 grid grid-cols-2 gap-2">
-                            <div>
-                              <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
-                                Qty
-                              </label>
-                              <Input
-                                type="number"
-                                min="1"
-                                value={item.qty}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleItemChange(idx, 'qty', Number(e.target.value))}
-                                className="h-8 text-xs font-semibold"
-                              />
-                            </div>
-                            <div>
-                              <label className="block text-[10px] font-semibold text-slate-500 uppercase tracking-wider mb-1">
-                                Rate (₹)
-                              </label>
-                              <Input
-                                type="number"
-                                min="0"
-                                value={item.rate}
-                                onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleItemChange(idx, 'rate', Number(e.target.value))}
-                                className="h-8 text-xs font-semibold"
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Item Card Footer */}
-                        <div className="flex items-center justify-between pt-1 border-t border-slate-200/40 text-xs">
-                          <span className="text-[11px] text-slate-400 font-mono">
-                            Calculation: {item.qty} × ₹{item.rate.toLocaleString('en-IN')}
-                          </span>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-slate-500 text-[11px] font-medium">Row Total:</span>
-                            <span className="font-bold text-slate-900 bg-white px-2.5 py-0.5 rounded-md border border-slate-200 shadow-2xs font-mono text-xs">
-                              ₹{(item.qty * item.rate).toLocaleString('en-IN')}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Table Actions & Totals Summary Box */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={handleAddItemRow}
-                      leftIcon={<Plus className="w-3.5 h-3.5" />}
-                      className="text-xs h-8 border-slate-200 text-slate-800 font-medium self-start sm:self-auto hover:bg-slate-50 shadow-2xs"
-                    >
-                      Add Item Row
-                    </Button>
-
-                    <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80 w-full sm:w-72 space-y-2 text-xs">
-                      <div className="flex justify-between text-slate-600">
-                        <span>Total Subtotal:</span>
-                        <span className="font-mono font-medium">₹{subtotal.toFixed(2)}</span>
-                      </div>
-                      <div className="flex justify-between text-slate-600">
-                        <span>Add: GST @ 18%:</span>
-                        <span className="font-mono font-medium">₹{taxAmount.toFixed(2)}</span>
-                      </div>
-                      <div className="flex justify-between text-slate-600">
-                        <span>Round Off:</span>
-                        <span className="font-mono font-medium">₹{roundOff.toFixed(2)}</span>
-                      </div>
-                      <div className="flex justify-between font-bold text-slate-900 border-t border-slate-200/80 pt-2 text-sm">
-                        <span>Grand Total:</span>
-                        <span className="font-mono text-slate-900">₹{grandTotal.toFixed(2)}</span>
-                      </div>
                     </div>
-                  </div>
-
-                </div>
-              )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
-            {/* SECTION 4: Terms & Conditions Section */}
+            {/* SECTION 2: Supplier / Name of Party */}
             <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
+              
+              {/* Accordion Bar */}
               <div
-                onClick={() => toggleSection('terms')}
-                className="flex items-center justify-between px-4 py-3 bg-slate-50/60 cursor-pointer select-none hover:bg-slate-100/50 transition-colors border-b border-slate-100"
+                onClick={() => toggleSection('party')}
+                className="flex items-center justify-between px-4 py-3 bg-white hover:bg-slate-50/60 cursor-pointer select-none border-b border-slate-100 transition-colors"
               >
-                <div className="flex items-center gap-2.5">
-                  <FileText className="w-4 h-4 text-slate-500" />
-                  <span className="text-xs font-semibold text-slate-900">4. Terms & Conditions Clauses</span>
+                <div className="flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-slate-400" />
+                  <span className="text-xs font-semibold text-slate-900">Name Of Party (Supplier Details)</span>
                 </div>
-                {openSections.terms ? <ChevronUp className="w-3.5 h-3.5 text-slate-400" /> : <ChevronDown className="w-3.5 h-3.5 text-slate-400" />}
+
+                <div className="flex items-center gap-2">
+                  {!openSections.party && (
+                    <span className="text-[11px] text-slate-400 font-mono">
+                      {partyName} {partyGstNo ? `• GST: ${partyGstNo}` : ''}
+                    </span>
+                  )}
+                  {openSections.party ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </div>
               </div>
 
-              {openSections.terms && (
-                <div className="p-4 space-y-3 text-xs">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      1. Payment Terms :-
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={paymentTermsText}
-                      onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setPaymentTermsText(e.target.value)}
-                      className="w-full text-xs p-2 border border-slate-200 rounded bg-white font-mono leading-relaxed focus:ring-1 focus:ring-slate-400 focus:outline-none"
-                      placeholder="Enter payment milestone terms..."
-                    />
-                  </div>
+              {/* Accordion Content */}
+              <AnimatePresence initial={false}>
+                {openSections.party && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.15 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="p-4 space-y-3 text-xs">
+                      
+                      {/* Vendor Quick Selector */}
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-medium text-slate-500">Choose Vendor Preset</label>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('vendors')}
+                          className="text-[11px] text-blue-600 hover:underline flex items-center gap-0.5"
+                        >
+                          <span>+ New Vendor</span>
+                        </button>
+                      </div>
+                      
+                      <select
+                        value={vendorId}
+                        onChange={(e) => handleVendorSelect(e.target.value)}
+                        className="w-full text-xs font-medium bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
+                      >
+                        <option value="">-- Select Vendor --</option>
+                        {vendors.map(v => (
+                          <option key={v.id} value={v.id}>
+                            {v.name} ({v.code})
+                          </option>
+                        ))}
+                      </select>
 
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      2. Terms & Condition :- (Delivery / Spec Terms)
-                    </label>
-                    <textarea
-                      rows={3}
-                      value={deliveryTermsText}
-                      onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => setDeliveryTermsText(e.target.value)}
-                      className="w-full text-xs p-2 border border-slate-200 rounded bg-white font-mono leading-relaxed focus:ring-1 focus:ring-slate-400 focus:outline-none"
-                      placeholder="Enter delivery location and timeline terms..."
-                    />
-                  </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                            Name :
+                          </label>
+                          <input
+                            type="text"
+                            value={partyName}
+                            onChange={(e) => setPartyName(e.target.value)}
+                            className="w-full text-xs font-semibold bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs uppercase"
+                          />
+                        </div>
 
-                  <div className="pt-2 border-t border-slate-100">
-                    <Input
-                      label="Jurisdiction City :"
-                      value={jurisdictionCity}
-                      onChange={(e: React.ChangeEvent<HTMLInputElement>) => setJurisdictionCity(e.target.value)}
-                      helperText="Rendered in bottom bar: 'Subject To {City} Jurisdiction'"
-                    />
-                  </div>
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                            Contact Person :
+                          </label>
+                          <input
+                            type="text"
+                            value={contactPerson}
+                            onChange={(e) => setContactPerson(e.target.value)}
+                            className="w-full text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                            (M.) Phone :
+                          </label>
+                          <input
+                            type="text"
+                            value={partyMobile}
+                            onChange={(e) => setPartyMobile(e.target.value)}
+                            className="w-full text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                            E-Mail :-
+                          </label>
+                          <input
+                            type="email"
+                            value={partyEmail}
+                            onChange={(e) => setPartyEmail(e.target.value)}
+                            className="w-full text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                          Address :
+                        </label>
+                        <input
+                          type="text"
+                          value={partyAddress}
+                          onChange={(e) => setPartyAddress(e.target.value)}
+                          className="w-full text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                            GST No :
+                          </label>
+                          <input
+                            type="text"
+                            value={partyGstNo}
+                            onChange={(e) => setPartyGstNo(e.target.value)}
+                            className="w-full text-xs font-mono uppercase bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                            State :
+                          </label>
+                          <input
+                            type="text"
+                            value={partyState}
+                            onChange={(e) => setPartyState(e.target.value)}
+                            className="w-full text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
+                          />
+                        </div>
+                      </div>
+
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* SECTION 3: Item Builder */}
+            <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
+              
+              {/* Accordion Bar */}
+              <div
+                onClick={() => toggleSection('products')}
+                className="flex items-center justify-between px-4 py-3 bg-white hover:bg-slate-50/60 cursor-pointer select-none border-b border-slate-100 transition-colors"
+              >
+                <div className="flex items-center gap-2">
+                  <Package className="w-4 h-4 text-slate-400" />
+                  <span className="text-xs font-semibold text-slate-900">Items & Pricing ({items.length})</span>
                 </div>
-              )}
+
+                <div className="flex items-center gap-2">
+                  {!openSections.products && (
+                    <span className="text-[11px] font-bold text-slate-900 font-mono">
+                      ₹{grandTotal.toLocaleString('en-IN')}
+                    </span>
+                  )}
+                  {openSections.products ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </div>
+              </div>
+
+              {/* Accordion Content */}
+              <AnimatePresence initial={false}>
+                {openSections.products && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.15 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="p-4 space-y-3 text-xs">
+                      
+                      {/* Items List */}
+                      <div className="space-y-2.5">
+                        {items.map((item, idx) => (
+                          <div
+                            key={item.id || idx}
+                            className="p-3 border-b border-slate-100 last:border-0 hover:bg-slate-50/40 transition-colors space-y-2 relative"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-[11px] font-bold text-slate-400 font-mono">#{idx + 1}</span>
+                                <span className="text-xs font-medium text-slate-700">Item #{idx + 1}</span>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <select
+                                  onChange={(e) => handleSelectPresetProduct(idx, e.target.value)}
+                                  defaultValue=""
+                                  className="text-[11px] text-slate-500 bg-white border border-slate-200 rounded px-2 py-0.5 focus:outline-none max-w-[180px] truncate"
+                                >
+                                  <option value="" disabled>Preset product...</option>
+                                  {products.map(p => (
+                                    <option key={p.id} value={p.id}>
+                                      {p.code} - {p.name}
+                                    </option>
+                                  ))}
+                                </select>
+
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveItemRow(idx)}
+                                  disabled={items.length <= 1}
+                                  className="p-1 text-slate-300 hover:text-rose-600 transition-colors disabled:opacity-20"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-start">
+                              <div className="sm:col-span-7">
+                                <textarea
+                                  rows={2}
+                                  value={item.description}
+                                  onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
+                                  className="w-full text-xs p-2 border border-slate-200 rounded bg-white leading-relaxed focus:border-slate-400 focus:outline-none"
+                                  placeholder="Item description & specifications..."
+                                />
+                              </div>
+
+                              <div className="sm:col-span-5 grid grid-cols-3 gap-1.5">
+                                <div>
+                                  <label className="block text-[10px] text-slate-400 mb-0.5">Qty</label>
+                                  <input
+                                    type="number"
+                                    min="1"
+                                    value={item.qty}
+                                    onChange={(e) => handleItemChange(idx, 'qty', Number(e.target.value))}
+                                    className="w-full text-xs font-mono p-1.5 border border-slate-200 rounded text-slate-900 bg-white focus:border-slate-400 focus:outline-none"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="block text-[10px] text-slate-400 mb-0.5">Unit</label>
+                                  <input
+                                    type="text"
+                                    value={item.unit || 'Pcs'}
+                                    onChange={(e) => handleItemChange(idx, 'unit', e.target.value)}
+                                    className="w-full text-xs p-1.5 border border-slate-200 rounded text-slate-900 bg-white focus:border-slate-400 focus:outline-none"
+                                  />
+                                </div>
+
+                                <div>
+                                  <label className="block text-[10px] text-slate-400 mb-0.5">Rate (₹)</label>
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    value={item.rate}
+                                    onChange={(e) => handleItemChange(idx, 'rate', Number(e.target.value))}
+                                    className="w-full text-xs font-mono p-1.5 border border-slate-200 rounded text-slate-900 bg-white focus:border-slate-400 focus:outline-none"
+                                  />
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between text-[11px] pt-1">
+                              <span className="text-slate-400 font-mono">
+                                {item.qty} × ₹{item.rate.toLocaleString('en-IN')}
+                              </span>
+                              <span className="font-mono font-semibold text-slate-900">
+                                ₹{(item.qty * item.rate).toLocaleString('en-IN')}
+                              </span>
+                            </div>
+
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Item Actions & Summary Box */}
+                      <div className="flex flex-col sm:flex-row items-start justify-between gap-3 pt-2">
+                        <button
+                          type="button"
+                          onClick={handleAddItemRow}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-slate-200/80 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          <span>Add Row</span>
+                        </button>
+
+                        <div className="bg-slate-50/60 rounded-xl p-3 border border-slate-200/80 w-full sm:w-72 space-y-1.5 text-xs">
+                          <div className="flex justify-between text-slate-500">
+                            <span>Subtotal:</span>
+                            <span className="font-mono">₹{subtotal.toFixed(2)}</span>
+                          </div>
+                          <div className="flex justify-between text-slate-500">
+                            <span>GST @ 18%:</span>
+                            <span className="font-mono">₹{taxAmount.toFixed(2)}</span>
+                          </div>
+                          <div className="flex justify-between text-slate-400">
+                            <span>Round Off:</span>
+                            <span className="font-mono">₹{roundOff.toFixed(2)}</span>
+                          </div>
+                          <div className="flex justify-between font-bold text-slate-900 border-t border-slate-200/80 pt-1.5 text-sm">
+                            <span>Grand Total:</span>
+                            <span className="font-mono">₹{grandTotal.toFixed(2)}</span>
+                          </div>
+                        </div>
+                      </div>
+
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+
+            {/* SECTION 4: Terms & Conditions */}
+            <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
+              
+              {/* Accordion Bar */}
+              <div
+                onClick={() => toggleSection('terms')}
+                className="flex items-center justify-between px-4 py-3 bg-white hover:bg-slate-50/60 cursor-pointer select-none border-b border-slate-100 transition-colors"
+              >
+                <div className="flex items-center gap-2">
+                  <FileText className="w-4 h-4 text-slate-400" />
+                  <span className="text-xs font-semibold text-slate-900">Terms & Conditions</span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  {!openSections.terms && (
+                    <span className="text-[11px] text-slate-400">{jurisdictionCity} Jurisdiction</span>
+                  )}
+                  {openSections.terms ? (
+                    <ChevronUp className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </div>
+              </div>
+
+              {/* Accordion Content */}
+              <AnimatePresence initial={false}>
+                {openSections.terms && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.15 }}
+                    className="overflow-hidden"
+                  >
+                    <div className="p-4 space-y-3 text-xs">
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                          1. Payment Terms :-
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={paymentTermsText}
+                          onChange={(e) => setPaymentTermsText(e.target.value)}
+                          className="w-full text-xs p-2 border border-slate-200 rounded bg-white font-mono leading-relaxed focus:border-slate-400 focus:outline-none"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                          2. Terms & Condition :- (Delivery / Spec Terms)
+                        </label>
+                        <textarea
+                          rows={2}
+                          value={deliveryTermsText}
+                          onChange={(e) => setDeliveryTermsText(e.target.value)}
+                          className="w-full text-xs p-2 border border-slate-200 rounded bg-white font-mono leading-relaxed focus:border-slate-400 focus:outline-none"
+                        />
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-100">
+                        <Input
+                          label="Jurisdiction City :"
+                          value={jurisdictionCity}
+                          onChange={(e) => setJurisdictionCity(e.target.value)}
+                        />
+                      </div>
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
           </div>
         )}
 
-        {/* RIGHT COLUMN: 1:1 Live Real-Time PO Preview */}
+        {/* RIGHT COLUMN: Sticky Live A4 Preview */}
         {(viewMode === 'split' || viewMode === 'preview') && (
           <div className={`${viewMode === 'split' ? 'lg:col-span-6 xl:col-span-6' : 'lg:col-span-12'} sticky top-16 self-start`}>
             <div className="bg-slate-900 rounded-xl overflow-hidden shadow-lg border border-slate-800 flex flex-col max-h-[calc(100vh-5.5rem)]">
-              {/* Dark Status Header with Zoom & Quick Actions */}
-              <div className="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between no-print border-b border-slate-800 flex-shrink-0 flex-wrap gap-2">
+              
+              {/* Preview Status Bar */}
+              <div className="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800 flex-shrink-0 flex-wrap gap-2">
                 <div className="flex items-center gap-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   <span className="text-xs font-medium text-slate-300">Live Document Preview</span>
                   <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">({livePO.poNumber})</span>
                 </div>
 
-                {/* Zoom & Direct Action Controls */}
+                {/* Zoom Controls */}
                 <div className="flex items-center gap-1.5">
-                  <div className="flex items-center bg-slate-800 rounded-md p-0.5 text-xs text-slate-300 border border-slate-700">
+                  <div className="flex items-center bg-slate-800 rounded p-0.5 text-xs text-slate-300 border border-slate-700">
                     <button
                       onClick={() => setZoomLevel(prev => Math.max(50, prev - 10))}
                       title="Zoom Out"
@@ -894,13 +1123,11 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                       <ZoomIn className="w-3 h-3" />
                     </button>
                   </div>
-
-
                 </div>
               </div>
 
-              {/* Document Rendering Frame */}
-              <div className="p-3 sm:p-5 bg-slate-900/90 overflow-y-auto overflow-x-auto flex-1 flex justify-center items-start">
+              {/* Document Render Area */}
+              <div className="p-4 sm:p-5 bg-slate-900/90 overflow-y-auto overflow-x-auto flex-1 flex justify-center items-start">
                 <div
                   className="bg-white shadow-2xl border border-slate-300 rounded transition-transform duration-150 origin-top"
                   style={{ transform: `scale(${zoomLevel / 100})`, width: '820px', minWidth: '820px' }}
@@ -908,6 +1135,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                   <PurchaseOrderDocument po={livePO} settings={{ ...companySettings, jurisdictionCity }} id="po-print-root" />
                 </div>
               </div>
+
             </div>
           </div>
         )}
