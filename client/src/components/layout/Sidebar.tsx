@@ -4,7 +4,6 @@ import {
   Bell, 
   ChevronLeft, 
   ChevronRight, 
-  Building2,
   Plus
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
@@ -46,12 +45,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200/80">
         {!collapsed && (
           <div className="flex items-center gap-2.5 overflow-hidden">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold shadow-2xs flex-shrink-0">
-              <Building2 className="w-4 h-4" />
-            </div>
+            <img src="/mipl.png" alt="PO Builder Logo" className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shadow-2xs flex-shrink-0 border border-slate-100" />
             <div className="flex flex-col">
               <span className="font-bold text-slate-900 tracking-tight text-xs leading-none flex items-center gap-1">
-                ProcureFlow
+                PO Builder
                 <span className="text-[9px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded border border-blue-200/60 font-mono font-bold">PDF</span>
               </span>
               <span className="text-[10px] text-slate-500 truncate max-w-[140px] mt-0.5 font-medium">
@@ -62,9 +59,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
 
         {collapsed && (
-          <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center text-white font-bold mx-auto shadow-2xs text-xs">
-            PF
-          </div>
+          <img src="/mipl.png" alt="PO Builder Logo" className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 mx-auto shadow-2xs border border-slate-100" />
         )}
       </div>
 

@@ -33,7 +33,7 @@ export const Header: React.FC<HeaderProps> = ({
         <div className="flex items-center gap-2 text-xs text-slate-500">
           <FileText className="w-3.5 h-3.5 text-slate-500" />
           <span className="hover:text-slate-900 cursor-pointer font-medium transition-colors" onClick={() => onNavigate('create-po')}>
-            ProcureFlow
+            PO Builder
           </span>
           <span className="text-slate-300">/</span>
           <span className="font-semibold text-slate-900">
