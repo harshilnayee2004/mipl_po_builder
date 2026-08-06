@@ -10,7 +10,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import type { PriorityLevel, NotificationType, RepeatFrequency } from '../types';
+import type { RepeatFrequency } from '../types';
 import { Card, CardHeader, CardTitle, CardContent, Button, Input, Select, Modal, Badge } from '../components/ui';
 import { formatDate } from '../utils/formatters';
 
@@ -26,12 +26,51 @@ export const RemindersPage: React.FC = () => {
   const [description, setDescription] = useState('');
   const [reminderDate, setReminderDate] = useState(new Date().toISOString().split('T')[0]);
   const [reminderTime, setReminderTime] = useState('11:00');
-  const [priority, setPriority] = useState<PriorityLevel>('High');
-  const [notificationType, setNotificationType] = useState<NotificationType>('In-App');
   const [repeat, setRepeat] = useState<RepeatFrequency>('None');
   const [poId, setPoId] = useState('');
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  // Calendar view month navigation state
+  const [currentCalendarDate, setCurrentCalendarDate] = useState(() => new Date());
+
+  const getLocalYYYYMMDD = (d: Date = new Date()): string => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
+
+  const todayStr = getLocalYYYYMMDD(new Date());
+
+  // Dynamic month calculations
+  const calendarYear = currentCalendarDate.getFullYear();
+  const calendarMonth = currentCalendarDate.getMonth(); // 0-indexed
+
+  const calendarMonthTitle = currentCalendarDate.toLocaleDateString('en-US', {
+    month: 'long',
+    year: 'numeric',
+  });
+
+  const firstDayOfWeek = new Date(calendarYear, calendarMonth, 1).getDay(); // 0 = Sun
+  const totalDaysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
+
+  const paddingSlots = Array.from({ length: firstDayOfWeek });
+  const daysInMonth = Array.from({ length: totalDaysInMonth }, (_, i) => i + 1);
+
+  const realToday = new Date();
+  const isCurrentMonth = realToday.getFullYear() === calendarYear && realToday.getMonth() === calendarMonth;
+  const todayDayNumber = realToday.getDate();
+
+  const handlePrevMonth = () => {
+    setCurrentCalendarDate(prev => new Date(prev.getFullYear(), prev.getMonth() - 1, 1));
+  };
+
+  const handleNextMonth = () => {
+    setCurrentCalendarDate(prev => new Date(prev.getFullYear(), prev.getMonth() + 1, 1));
+  };
+
+  const handleToday = () => {
+    setCurrentCalendarDate(new Date());
+  };
 
   // Filtering
   const filteredReminders = reminders.filter(r => {
@@ -48,10 +87,8 @@ export const RemindersPage: React.FC = () => {
   const handleOpenAddModal = () => {
     setTitle('');
     setDescription('');
-    setReminderDate(new Date().toISOString().split('T')[0]);
+    setReminderDate(todayStr);
     setReminderTime('11:00');
-    setPriority('High');
-    setNotificationType('In-App');
     setRepeat('None');
     setPoId(purchaseOrders.length > 0 ? purchaseOrders[0].id : '');
     setIsModalOpen(true);
@@ -68,16 +105,11 @@ export const RemindersPage: React.FC = () => {
       description,
       reminderDate,
       reminderTime,
-      priority,
-      notificationType,
       repeat
     });
 
     setIsModalOpen(false);
   };
-
-  // Simple Clean Calendar Generator for Month View
-  const daysInMonth = Array.from({ length: 31 }, (_, i) => i + 1);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto">
@@ -155,11 +187,25 @@ export const RemindersPage: React.FC = () => {
             <div className="flex items-center justify-between w-full">
               <CardTitle className="flex items-center gap-2 text-sm font-bold text-slate-900">
                 <CalendarIcon className="w-4 h-4 text-blue-600" />
-                <span>August 2026 Schedule</span>
+                <span>{calendarMonthTitle} Schedule</span>
               </CardTitle>
-              <div className="flex items-center gap-1">
-                <Button variant="outline" size="icon"><ChevronLeft className="w-4 h-4" /></Button>
-                <Button variant="outline" size="icon"><ChevronRight className="w-4 h-4" /></Button>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleToday}
+                  className="text-xs font-semibold px-2.5 py-1 text-slate-700 hover:bg-slate-100"
+                >
+                  Today
+                </Button>
+                <div className="flex items-center gap-1">
+                  <Button variant="outline" size="icon" onClick={handlePrevMonth} title="Previous Month">
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                  <Button variant="outline" size="icon" onClick={handleNextMonth} title="Next Month">
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </div>
               </div>
             </div>
           </CardHeader>
@@ -171,38 +217,43 @@ export const RemindersPage: React.FC = () => {
                 </div>
               ))}
 
+              {/* Empty padding slots before 1st of month */}
+              {paddingSlots.map((_, idx) => (
+                <div key={`padding-${idx}`} className="min-h-[90px] p-2 bg-slate-50/40 text-slate-300" />
+              ))}
+
               {/* Month Days */}
               {daysInMonth.map(day => {
-                const dayStr = `2026-08-${String(day).padStart(2, '0')}`;
+                const monthStr = String(calendarMonth + 1).padStart(2, '0');
+                const dayPadStr = String(day).padStart(2, '0');
+                const dayStr = `${calendarYear}-${monthStr}-${dayPadStr}`;
                 const dayReminders = reminders.filter(r => r.reminderDate === dayStr);
-                const isToday = day === 5; // Local mock date 5th August 2026
+                const isToday = isCurrentMonth && day === todayDayNumber;
 
                 return (
                   <div
                     key={day}
-                    className={`min-h-[90px] p-2 bg-white flex flex-col justify-between text-left transition-colors ${
-                      isToday ? 'bg-blue-50/40 font-bold' : ''
+                    className={`min-h-[90px] p-2 bg-white flex flex-col justify-between text-left transition-colors hover:bg-slate-50/80 ${
+                      isToday ? 'bg-slate-50/60 font-semibold' : ''
                     }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[11px] ${
-                        isToday ? 'bg-blue-600 text-white font-black' : 'text-slate-700'
+                        isToday ? 'bg-slate-900 text-white font-semibold shadow-2xs' : 'text-slate-700'
                       }`}>
                         {day}
                       </span>
                     </div>
 
-                    <div className="space-y-1 mt-1">
+                    <div className="space-y-1 mt-1 overflow-y-auto max-h-[60px]">
                       {dayReminders.map(rem => (
                         <div
                           key={rem.id}
                           onClick={() => toggleReminderStatus(rem.id)}
-                          className={`p-1 rounded text-[10px] font-semibold cursor-pointer truncate ${
+                          className={`p-1 rounded text-[10px] font-semibold cursor-pointer truncate transition-colors ${
                             rem.status === 'Completed'
                               ? 'bg-slate-100 text-slate-400 line-through'
-                              : rem.priority === 'High'
-                              ? 'bg-rose-100 text-rose-800 border border-rose-200'
-                              : 'bg-blue-100 text-blue-800 border border-blue-200'
+                              : 'bg-blue-100 text-blue-800 border border-blue-200 hover:bg-blue-200'
                           }`}
                           title={`${rem.title} (${rem.reminderTime})`}
                         >
@@ -217,6 +268,7 @@ export const RemindersPage: React.FC = () => {
           </CardContent>
         </Card>
       )}
+
 
       {/* LIST VIEW */}
       {viewMode === 'list' && (
@@ -236,9 +288,6 @@ export const RemindersPage: React.FC = () => {
                       <h3 className={`text-sm font-semibold ${rem.status === 'Completed' ? 'line-through text-slate-400' : 'text-slate-900'}`}>
                         {rem.title}
                       </h3>
-                      <Badge variant={rem.priority === 'High' ? 'destructive' : 'warning'}>
-                        {rem.priority} Priority
-                      </Badge>
                       {rem.poNumber && (
                         <span className="text-xs font-mono font-semibold text-blue-600">
                           {rem.poNumber}
@@ -253,7 +302,6 @@ export const RemindersPage: React.FC = () => {
                         <Clock className="w-3 h-3" />
                         {formatDate(rem.reminderDate, 'display')} at {rem.reminderTime}
                       </span>
-                      <span>Type: {rem.notificationType}</span>
                     </div>
                   </div>
                 </div>
@@ -301,20 +349,6 @@ export const RemindersPage: React.FC = () => {
           <div className="grid grid-cols-2 gap-3">
             <Input type="date" label="Reminder Date" value={reminderDate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setReminderDate(e.target.value)} />
             <Input type="time" label="Reminder Time" value={reminderTime} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setReminderTime(e.target.value)} />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <Select
-              label="Priority Level"
-              value={priority}
-              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setPriority(e.target.value as any)}
-              options={[{ value: 'High', label: 'High' }, { value: 'Medium', label: 'Medium' }, { value: 'Low', label: 'Low' }]}
-            />
-            <Select
-              label="Notification Channel"
-              value={notificationType}
-              onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setNotificationType(e.target.value as any)}
-              options={[{ value: 'In-App', label: 'In-App' }, { value: 'Email', label: 'Email' }, { value: 'System', label: 'System' }]}
-            />
           </div>
 
           <div className="flex justify-end gap-2 pt-4">

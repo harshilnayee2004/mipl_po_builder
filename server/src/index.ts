@@ -1,0 +1,62 @@
+import express, { Request, Response } from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import { connectDB } from './config/db';
+import { errorHandler } from './middleware/errorHandler';
+import reminderRoutes from './routes/reminderRoutes';
+import emailRoutes from './routes/emailRoutes';
+import { isEmailConfigured } from './services/emailService';
+import { initReminderScheduler } from './services/reminderScheduler';
+
+dotenv.config({ override: true });
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+
+// Connect Database
+connectDB();
+
+// Initialize Daily 10:00 AM Cron Scheduler
+initReminderScheduler();
+
+
+// Middleware
+app.use(
+  cors({
+    origin: [CLIENT_ORIGIN, 'http://localhost:3000', 'http://127.0.0.1:5173'],
+    credentials: true,
+  })
+);
+app.use(express.json({ limit: '5mb' }));
+app.use(express.urlencoded({ extended: true, limit: '5mb' }));
+
+// Health Check Endpoint
+app.get('/health', (_req: Request, res: Response) => {
+  res.status(200).json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    service: 'po-reminder-server',
+    emailServiceConfigured: isEmailConfigured(),
+  });
+});
+
+// API Routes
+app.use('/api/reminders', reminderRoutes);
+app.use('/api/email', emailRoutes);
+
+
+// 404 Handler
+app.use((_req: Request, res: Response) => {
+  res.status(404).json({ success: false, error: 'API Endpoint Not Found' });
+});
+
+// Global Error Handler
+app.use(errorHandler);
+
+// Start Server
+app.listen(PORT, () => {
+  console.log(`[Server] Reminder Service running on http://localhost:${PORT}`);
+});
+
+export default app;

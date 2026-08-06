@@ -1,0 +1,221 @@
+import cron from 'node-cron';
+import Reminder from '../models/Reminder';
+import { sendEmail, isEmailConfigured } from './emailService';
+import { renderReminderEmailHtml } from '../utils/emailTemplates';
+
+export interface SchedulerExecutionLog {
+  id: string;
+  timestamp: string;
+  isoTimestamp: string;
+  processedCount: number;
+  successCount: number;
+  failedCount: number;
+  details: Array<{ reminderId: string; title: string; status: 'sent' | 'failed' | 'skipped'; error?: string }>;
+}
+
+let lastRunTimestamp: string | null = null;
+const executionLogs: SchedulerExecutionLog[] = [];
+
+/**
+  * Calculate next date string (YYYY-MM-DD) based on repeat frequency
+  */
+const calculateNextReminderDate = (currentDateStr: string, repeat: string): string => {
+  const date = new Date(currentDateStr);
+  if (isNaN(date.getTime())) return currentDateStr;
+
+  if (repeat === 'Daily') {
+    date.setDate(date.getDate() + 1);
+  } else if (repeat === 'Weekly') {
+    date.setDate(date.getDate() + 7);
+  } else if (repeat === 'Monthly') {
+    date.setMonth(date.getMonth() + 1);
+  }
+
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+};
+
+/**
+  * Helper to get local date string YYYY-MM-DD
+  */
+const getLocalYYYYMMDD = (d: Date = new Date()): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+/**
+  * Get timestamp of when the scheduler last ran
+  */
+export const getLastRunTimestamp = (): string | null => lastRunTimestamp;
+
+/**
+  * Get recent execution logs of the scheduler
+  */
+export const getSchedulerLogs = (): SchedulerExecutionLog[] => executionLogs;
+
+/**
+  * Process and send pending reminders for today/due dates
+  */
+export const processDailyReminders = async (): Promise<{
+  runAt: string;
+  isoTimestamp: string;
+  processedCount: number;
+  successCount: number;
+  failedCount: number;
+  details: Array<{ reminderId: string; title: string; status: 'sent' | 'failed' | 'skipped'; error?: string }>;
+}> => {
+  const runDate = new Date();
+  const isoTimestamp = runDate.toISOString();
+  const formattedRunTime = runDate.toLocaleString();
+  const todayStr = getLocalYYYYMMDD(runDate);
+
+  lastRunTimestamp = formattedRunTime;
+
+  console.log(`\n===============================================================`);
+  console.log(`[Scheduler] ⏰ Scheduler was ran at ${formattedRunTime} (${isoTimestamp})`);
+  console.log(`[Scheduler] Checking pending reminders for date: ${todayStr}`);
+  console.log(`===============================================================\n`);
+
+  const details: Array<{ reminderId: string; title: string; status: 'sent' | 'failed' | 'skipped'; error?: string }> = [];
+
+  try {
+    const pendingReminders = await Reminder.find({
+      status: 'Pending',
+      reminderDate: { $lte: todayStr },
+    });
+
+    let successCount = 0;
+    let failedCount = 0;
+
+    if (pendingReminders.length === 0) {
+      console.log(`[Scheduler] [${formattedRunTime}] No pending reminders due today (${todayStr}).`);
+    } else {
+      console.log(`[Scheduler] [${formattedRunTime}] Found ${pendingReminders.length} pending reminder(s) due.`);
+
+      for (const reminder of pendingReminders) {
+        const recipient = reminder.email_to_send || process.env.EMAIL_USER;
+
+        if (!recipient || recipient === 'your_google_email@gmail.com') {
+          console.warn(`[Scheduler] Skipping reminder "${reminder.title}" (${reminder._id}): No valid email recipient configured.`);
+          details.push({
+            reminderId: reminder._id.toString(),
+            title: reminder.title,
+            status: 'skipped',
+            error: 'No valid recipient email address found or email service not configured',
+          });
+          continue;
+        }
+
+        const html = renderReminderEmailHtml({
+          title: reminder.title,
+          description: reminder.description,
+          reminderDate: reminder.reminderDate,
+          reminderTime: reminder.reminderTime,
+          poNumber: reminder.poNumber,
+          status: reminder.status,
+          repeat: reminder.repeat,
+        });
+
+        try {
+          if (isEmailConfigured()) {
+            await sendEmail({
+              to: recipient,
+              subject: `[PO Reminder] ${reminder.title} ${reminder.poNumber ? `(${reminder.poNumber})` : ''}`,
+              text: `Reminder: ${reminder.title}\nDate: ${reminder.reminderDate} at ${reminder.reminderTime}\nNotes: ${reminder.description || 'None'}`,
+              html,
+            });
+            console.log(`[Scheduler] Email sent successfully for reminder "${reminder.title}" to ${recipient}`);
+          } else {
+            console.log(`[Scheduler] Email service not configured in .env. Logging reminder alert for "${reminder.title}".`);
+          }
+
+          // Update reminder state
+          if (reminder.repeat && reminder.repeat !== 'None') {
+            const nextDate = calculateNextReminderDate(reminder.reminderDate, reminder.repeat);
+            reminder.reminderDate = nextDate;
+            await reminder.save();
+            console.log(`[Scheduler] Recurring reminder (${reminder.repeat}) updated to next date: ${nextDate}`);
+          } else {
+            reminder.status = 'Completed';
+            await reminder.save();
+            console.log(`[Scheduler] Reminder marked as Completed.`);
+          }
+
+          successCount++;
+          details.push({
+            reminderId: reminder._id.toString(),
+            title: reminder.title,
+            status: 'sent',
+          });
+        } catch (err: any) {
+          failedCount++;
+          console.error(`[Scheduler] Failed to send email for reminder "${reminder.title}":`, err.message || err);
+          details.push({
+            reminderId: reminder._id.toString(),
+            title: reminder.title,
+            status: 'failed',
+            error: err.message || String(err),
+          });
+        }
+      }
+    }
+
+    const logEntry: SchedulerExecutionLog = {
+      id: `log-${Date.now()}`,
+      timestamp: formattedRunTime,
+      isoTimestamp,
+      processedCount: pendingReminders.length,
+      successCount,
+      failedCount,
+      details,
+    };
+
+    executionLogs.unshift(logEntry);
+    if (executionLogs.length > 50) {
+      executionLogs.pop();
+    }
+
+    console.log(`[Scheduler] ✅ Finished scheduler run executed at ${formattedRunTime}. Processed: ${pendingReminders.length}, Sent: ${successCount}, Failed: ${failedCount}.\n`);
+
+    return {
+      runAt: formattedRunTime,
+      isoTimestamp,
+      processedCount: pendingReminders.length,
+      successCount,
+      failedCount,
+      details,
+    };
+  } catch (error: any) {
+    console.error(`[Scheduler] ❌ Error during scheduler run executed at ${formattedRunTime}:`, error);
+    throw error;
+  }
+};
+
+/**
+  * Initialize Node-Cron task
+  */
+export const initReminderScheduler = () => {
+  const cronExpressionRaw = process.env.REMINDER_CRON_SCHEDULE || '0 10 * * *';
+  const cronExpression = cronExpressionRaw.replace(/^"|"$/g, ''); // Strip quotes if any
+
+  if (!cron.validate(cronExpression)) {
+    console.error(`[Scheduler] Invalid cron expression: "${cronExpression}"`);
+    return;
+  }
+
+  cron.schedule(cronExpression, async () => {
+    const triggerTime = new Date();
+    console.log(`\n⏰ [Cron Trigger] Reminder scheduler triggered by cron pattern ("${cronExpression}") at ${triggerTime.toLocaleString()} (${triggerTime.toISOString()})`);
+    try {
+      await processDailyReminders();
+    } catch (err) {
+      console.error(`[Scheduler] Cron execution failed at ${triggerTime.toLocaleString()}:`, err);
+    }
+  });
+
+  console.log(`[Scheduler] Daily Reminder Scheduler initialized with cron pattern: "${cronExpression}".`);
+};

@@ -1,7 +1,5 @@
 export type POStatus = 'Draft' | 'Pending' | 'Approved' | 'Sent' | 'Completed' | 'Cancelled';
 
-export type PriorityLevel = 'High' | 'Medium' | 'Low';
-export type NotificationType = 'Email' | 'In-App' | 'System';
 export type RepeatFrequency = 'None' | 'Daily' | 'Weekly' | 'Monthly';
 
 export interface POItem {
@@ -127,8 +125,6 @@ export interface Reminder {
   description: string;
   reminderDate: string; // YYYY-MM-DD
   reminderTime: string; // HH:MM
-  priority: PriorityLevel;
-  notificationType: NotificationType;
   repeat: RepeatFrequency;
   status: 'Pending' | 'Completed' | 'Overdue';
   createdAt: string;

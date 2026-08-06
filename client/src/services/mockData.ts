@@ -429,50 +429,7 @@ export const initialPurchaseOrders: PurchaseOrder[] = [
   }
 ];
 
-export const initialReminders: Reminder[] = [
-  {
-    id: 'rem-1',
-    poId: 'po-101',
-    poNumber: 'MIPL/PO/2025-26/MINIROV/002',
-    title: 'Verify testing video from Ingenium Drives',
-    description: 'Check 50% milestone condition: Ensure motor speed and torque testing video is received before releasing 2nd milestone.',
-    reminderDate: '2026-08-05', // Today
-    reminderTime: '14:30',
-    priority: 'High',
-    notificationType: 'In-App',
-    repeat: 'None',
-    status: 'Pending',
-    createdAt: '2026-01-30T14:00:00Z'
-  },
-  {
-    id: 'rem-2',
-    poId: 'po-102',
-    poNumber: 'MIPL/PO/2025-26/AUTOROB/014',
-    title: 'Follow up on Mitsubishi PLC dispatch status',
-    description: 'Call Apex Robotics regarding expected supply date on Feb 18.',
-    reminderDate: '2026-08-08',
-    reminderTime: '11:00',
-    priority: 'Medium',
-    notificationType: 'Email',
-    repeat: 'None',
-    status: 'Pending',
-    createdAt: '2026-02-01T10:00:00Z'
-  },
-  {
-    id: 'rem-3',
-    poId: 'po-101',
-    poNumber: 'MIPL/PO/2025-26/MINIROV/002',
-    title: 'Process 1st 50% Advance Payment',
-    description: 'Finance department to disburse Rs 2,24,377 advance upon PO approval.',
-    reminderDate: '2026-08-03', // Overdue
-    reminderTime: '10:00',
-    priority: 'High',
-    notificationType: 'System',
-    repeat: 'None',
-    status: 'Overdue',
-    createdAt: '2026-01-30T10:30:00Z'
-  }
-];
+export const initialReminders: Reminder[] = [];
 
 export const initialActivityLogs: ActivityLog[] = [
   {

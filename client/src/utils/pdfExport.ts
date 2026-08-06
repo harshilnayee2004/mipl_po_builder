@@ -24,7 +24,7 @@ export function printPODocument(_elementId?: string) {
  *  • Exact colours (bg-black, custom fonts, etc.)
  *  • Identical layout to the live preview
  *
- * The user gets a standard "Export as PDF" dialog.
+ * The user gets a standard "Save as PDF" dialog.
  */
 export async function exportPOToPDF(
   po: PurchaseOrder,
@@ -131,10 +131,6 @@ export async function exportPOToPDF(
       setTimeout(function () {
         window.focus();
         window.print();
-        // Close the helper window after the dialog is dismissed
-        window.addEventListener('afterprint', function () {
-          window.close();
-        });
       }, 600);
     });
   </script>
@@ -143,19 +139,32 @@ export async function exportPOToPDF(
 
     if (onProgress) onProgress('Opening print dialog...');
 
-    // ── 6. Open the helper window ─────────────────────────────────────────────
-    const printWindow = window.open(
-      'about:blank',
-      '_blank',
-      'width=900,height=750,scrollbars=yes,toolbar=no,menubar=no'
-    );
-    if (!printWindow) {
-      throw new Error(
-        'Popup blocked. Please allow popups for this site and try again.'
-      );
+    // ── 6. Create a hidden iframe ─────────────────────────────────────────────
+    const iframe = document.createElement('iframe');
+    iframe.style.position = 'fixed';
+    iframe.style.top = '0';
+    iframe.style.left = '0';
+    iframe.style.width = '100vw';
+    iframe.style.height = '100vh';
+    iframe.style.zIndex = '-9999';
+    iframe.style.pointerEvents = 'none';
+    iframe.style.opacity = '0';
+    document.body.appendChild(iframe);
+
+    const doc = iframe.contentWindow?.document;
+    if (!doc) {
+      throw new Error('Failed to create print frame.');
     }
-    printWindow.document.write(printPage);
-    printWindow.document.close();
+
+    iframe.contentWindow?.addEventListener('afterprint', () => {
+      if (document.body.contains(iframe)) {
+        document.body.removeChild(iframe);
+      }
+    });
+
+    doc.open();
+    doc.write(printPage);
+    doc.close();
 
     if (onProgress) onProgress('Done!');
     return true;

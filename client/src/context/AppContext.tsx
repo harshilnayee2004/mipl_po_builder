@@ -7,6 +7,7 @@ import {
   initialActivityLogs, 
   defaultCompanySettings 
 } from '../services/mockData';
+import { reminderApi } from '../services/apiService';
 
 interface Toast {
   id: string;
@@ -70,7 +71,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const [reminders, setReminders] = useState<Reminder[]>(() => {
     const saved = localStorage.getItem('pf_reminders');
-    return saved ? JSON.parse(saved) : initialReminders;
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        return Array.isArray(parsed) ? parsed.filter(r => !r.id?.startsWith('rem-')) : [];
+      } catch (_e) {
+        return [];
+      }
+    }
+    return [];
   });
 
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(() => {
@@ -88,6 +97,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Force light mode on document
   useEffect(() => {
     document.documentElement.classList.remove('dark');
+  }, []);
+
+  // Load reminders from backend API on mount
+  useEffect(() => {
+    let isMounted = true;
+    reminderApi.getReminders().then(data => {
+      if (isMounted && Array.isArray(data)) {
+        const realData = data.filter(r => !r.id?.startsWith('rem-'));
+        setReminders(realData);
+      }
+    });
+    return () => {
+      isMounted = false;
+    };
   }, []);
 
   // Sync to LocalStorage
@@ -258,13 +281,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Product updated.', 'info');
   };
 
-  const addReminder = (reminderData: Omit<Reminder, 'id' | 'createdAt' | 'status'>) => {
-    const newReminder: Reminder = {
+  const addReminder = async (reminderData: Omit<Reminder, 'id' | 'createdAt' | 'status'>) => {
+    const payload = {
       ...reminderData,
-      id: 'rem_' + Date.now(),
       createdAt: new Date().toISOString(),
-      status: 'Pending'
+      status: 'Pending' as const,
     };
+
+    // Call backend API
+    const apiReminder = await reminderApi.createReminder(payload);
+
+    const newReminder: Reminder = apiReminder || {
+      ...payload,
+      id: 'rem_' + Date.now(),
+    };
+
     setReminders(prev => [newReminder, ...prev]);
 
     if (reminderData.poId && reminderData.poNumber) {
@@ -283,33 +314,35 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     showToast('Reminder scheduled.', 'success');
   };
 
-  const toggleReminderStatus = (id: string) => {
-    setReminders(prev => prev.map(r => {
-      if (r.id === id) {
-        const nextStatus = r.status === 'Completed' ? 'Pending' : 'Completed';
-        
-        if (nextStatus === 'Completed' && r.poId && r.poNumber) {
-          const newLog: ActivityLog = {
-            id: 'log_' + Date.now(),
-            poId: r.poId,
-            poNumber: r.poNumber,
-            timestamp: new Date().toISOString(),
-            action: 'Reminder Completed',
-            actor: 'System User',
-            details: `Reminder completed: "${r.title}"`
-          };
-          setActivityLogs(logs => [newLog, ...logs]);
-        }
+  const toggleReminderStatus = async (id: string) => {
+    const target = reminders.find(r => r.id === id);
+    if (!target) return;
+    const nextStatus = target.status === 'Completed' ? 'Pending' : 'Completed';
 
-        return { ...r, status: nextStatus };
-      }
-      return r;
-    }));
+    // Optimistic UI update
+    setReminders(prev => prev.map(r => r.id === id ? { ...r, status: nextStatus } : r));
+
+    // Call backend API
+    await reminderApi.updateReminder(id, { status: nextStatus });
+
+    if (nextStatus === 'Completed' && target.poId && target.poNumber) {
+      const newLog: ActivityLog = {
+        id: 'log_' + Date.now(),
+        poId: target.poId,
+        poNumber: target.poNumber,
+        timestamp: new Date().toISOString(),
+        action: 'Reminder Completed',
+        actor: 'System User',
+        details: `Reminder completed: "${target.title}"`
+      };
+      setActivityLogs(logs => [newLog, ...logs]);
+    }
   };
 
-  const deleteReminder = (id: string) => {
+  const deleteReminder = async (id: string) => {
     setReminders(prev => prev.filter(r => r.id !== id));
     showToast('Reminder removed.', 'info');
+    await reminderApi.deleteReminder(id);
   };
 
   const updateSettings = (data: Partial<CompanySettings>) => {

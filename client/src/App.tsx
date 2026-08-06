@@ -18,6 +18,7 @@ import { SettingsPage } from './pages/SettingsPage';
 // Printable Document
 import { PurchaseOrderDocument } from './components/po/PurchaseOrderDocument';
 import { POTimeline } from './components/po/POTimeline';
+import { ReminderSetupDialog } from './components/ReminderSetupDialog';
 import type { PurchaseOrder } from './types';
 import { exportPOToPDF, printPODocument } from './utils/pdfExport';
 
@@ -31,6 +32,8 @@ const MainLayout: React.FC = () => {
   // Preview & Modal state
   const [previewPOId, setPreviewPOId] = useState<string | null>(null);
   const [isExportingPDF, setIsExportingPDF] = useState<boolean>(false);
+  const [showReminderSetup, setShowReminderSetup] = useState<boolean>(false);
+  const [exportedPO, setExportedPO] = useState<PurchaseOrder | null>(null);
 
   // New PO state
   const [resetPOTrigger, setResetPOTrigger] = useState<number>(0);
@@ -67,6 +70,8 @@ const MainLayout: React.FC = () => {
       showToast('Generating Purchase Order PDF...', 'info');
       await exportPOToPDF(po, companySettings);
       showToast('PDF exported and downloaded successfully!', 'success');
+      setExportedPO(po);
+      setShowReminderSetup(true);
     } catch (err) {
       console.error(err);
       showToast('Failed to export PDF. Opening print dialog instead...', 'error');
@@ -180,7 +185,7 @@ const MainLayout: React.FC = () => {
                   variant="outline"
                   onClick={() => {
                     setPreviewPOId(null);
-                    handleNavigate('create-po', activePreviewPO.id);
+                    handleNavigate('create-po');
                   }}
                 >
                   Edit PO
@@ -194,7 +199,7 @@ const MainLayout: React.FC = () => {
                   leftIcon={isExportingPDF ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5 text-blue-600" />}
                   className="text-xs font-medium border-blue-300 text-blue-700 bg-blue-50 hover:bg-blue-100"
                 >
-                  {isExportingPDF ? 'Preparing...' : 'Export as PDF'}
+                  {isExportingPDF ? 'Preparing...' : 'Save as PDF'}
                 </Button>
 
                 <Button
@@ -258,8 +263,6 @@ const MainLayout: React.FC = () => {
                       description: `Follow up with ${reminderTargetPO.vendorName} on supply date.`,
                       reminderDate: reminderTargetPO.dateOfSupply,
                       reminderTime: '10:00',
-                      priority: 'High',
-                      notificationType: 'In-App',
                       repeat: 'None'
                     });
                     setReminderTargetPO(null);
@@ -273,6 +276,15 @@ const MainLayout: React.FC = () => {
           </div>
         )}
       </Modal>
+
+      {/* Reminder Setup Dialog after PDF Export */}
+      {exportedPO && (
+        <ReminderSetupDialog
+          isOpen={showReminderSetup}
+          onClose={() => setShowReminderSetup(false)}
+          po={exportedPO}
+        />
+      )}
     </div>
   );
 };

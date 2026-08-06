@@ -21,6 +21,7 @@ import { Button, Input, Select } from '../components/ui';
 import { numberToWordsIndian } from '../utils/formatters';
 import { PurchaseOrderDocument } from '../components/po/PurchaseOrderDocument';
 import { exportPOToPDF, printPODocument } from '../utils/pdfExport';
+import { ReminderSetupDialog } from '../components/ReminderSetupDialog';
 
 interface CreatePOPageProps {
   onNavigate: (tab: string) => void;
@@ -43,6 +44,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
   const [viewMode, setViewMode] = useState<'split' | 'form' | 'preview'>('split');
   const [zoomLevel, setZoomLevel] = useState<number>(95);
   const [isExportingPDF, setIsExportingPDF] = useState<boolean>(false);
+  const [showReminderSetup, setShowReminderSetup] = useState<boolean>(false);
 
   useEffect(() => {
     if (resetPOTrigger && resetPOTrigger > 0) {
@@ -302,6 +304,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
       showToast('Generating Purchase Order PDF...', 'info');
       await exportPOToPDF(livePO, { ...companySettings, jurisdictionCity });
       showToast('PDF exported and downloaded successfully!', 'success');
+      setShowReminderSetup(true);
     } catch (err) {
       console.error(err);
       showToast('Failed to export PDF. Opening print dialog instead...', 'error');
@@ -468,7 +471,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
             variant="outline"
             className="text-xs h-8 border-blue-300 text-blue-700 font-medium bg-blue-50 hover:bg-blue-100"
           >
-            {isExportingPDF ? 'Preparing...' : 'Export as PDF'}
+            {isExportingPDF ? 'Preparing...' : 'Save as PDF'}
           </Button>
 
         </div>
@@ -897,6 +900,14 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
         )}
 
       </div>
+
+      {showReminderSetup && (
+        <ReminderSetupDialog
+          isOpen={showReminderSetup}
+          onClose={() => setShowReminderSetup(false)}
+          po={livePO}
+        />
+      )}
     </div>
   );
 };
