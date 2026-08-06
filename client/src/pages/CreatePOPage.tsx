@@ -445,7 +445,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
       {/* TOP HEADER & ACTION TOOLBAR - Ultra Minimalist Light Workspace */}
       <header className="sticky top-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-2.5 bg-white/90 backdrop-blur-md border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
-        
+
         {/* Left Side: Title & Document Status */}
         <div className="flex items-center gap-3">
           <h1 className="text-sm font-semibold text-slate-900 tracking-tight">Purchase Order</h1>
@@ -472,33 +472,30 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
           <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200/60">
             <button
               onClick={() => setViewMode('split')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-all ${
-                viewMode === 'split'
-                  ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-all ${viewMode === 'split'
+                ? 'bg-white text-slate-900 shadow-2xs font-semibold'
+                : 'text-slate-500 hover:text-slate-800'
+                }`}
             >
               <LayoutGrid className="w-3 h-3" />
               <span>Split</span>
             </button>
             <button
               onClick={() => setViewMode('form')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-all ${
-                viewMode === 'form'
-                  ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-all ${viewMode === 'form'
+                ? 'bg-white text-slate-900 shadow-2xs font-semibold'
+                : 'text-slate-500 hover:text-slate-800'
+                }`}
             >
               <Maximize2 className="w-3 h-3" />
               <span>Builder</span>
             </button>
             <button
               onClick={() => setViewMode('preview')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-all ${
-                viewMode === 'preview'
-                  ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-all ${viewMode === 'preview'
+                ? 'bg-white text-slate-900 shadow-2xs font-semibold'
+                : 'text-slate-500 hover:text-slate-800'
+                }`}
             >
               <Eye className="w-3 h-3" />
               <span>Preview</span>
@@ -532,7 +529,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
             {/* SECTION 1: PO Header & Core Details */}
             <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
-              
+
               {/* Accordion Bar */}
               <div
                 onClick={() => toggleSection('general')}
@@ -680,7 +677,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
             {/* SECTION 2: Supplier / Name of Party */}
             <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
-              
+
               {/* Accordion Bar */}
               <div
                 onClick={() => toggleSection('party')}
@@ -716,7 +713,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                     className="overflow-hidden"
                   >
                     <div className="p-4 space-y-3 text-xs">
-                      
+
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <div>
                           <label className="block text-[11px] font-medium text-slate-500 mb-1">
@@ -813,7 +810,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
             {/* SECTION 3: Item Builder */}
             <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
-              
+
               {/* Accordion Bar */}
               <div
                 onClick={() => toggleSection('products')}
@@ -849,7 +846,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                     className="overflow-hidden"
                   >
                     <div className="p-4 space-y-3 text-xs">
-                      
+
                       {/* Items List */}
                       <div className="space-y-2.5">
                         {items.map((item, idx) => (
@@ -974,7 +971,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
             {/* SECTION 4: Terms & Conditions */}
             <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
-              
+
               {/* Accordion Bar */}
               <div
                 onClick={() => toggleSection('terms')}
@@ -1052,7 +1049,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
         {(viewMode === 'split' || viewMode === 'preview') && (
           <div className={`${viewMode === 'split' ? 'lg:col-span-6 xl:col-span-6' : 'lg:col-span-12'} sticky top-16 self-start`}>
             <div className="bg-slate-900 rounded-xl overflow-hidden shadow-lg border border-slate-800 flex flex-col max-h-[calc(100vh-5.5rem)]">
-              
+
               {/* Preview Status Bar */}
               <div className="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800 flex-shrink-0 flex-wrap gap-2">
                 <div className="flex items-center gap-2">
