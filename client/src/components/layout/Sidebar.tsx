@@ -49,7 +49,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <div className="flex flex-col">
               <span className="font-bold text-slate-900 tracking-tight text-xs leading-none flex items-center gap-1">
                 PO Builder
-                <span className="text-[9px] bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded border border-blue-200/60 font-mono font-bold">PDF</span>
               </span>
               <span className="text-[10px] text-slate-500 truncate max-w-[140px] mt-0.5 font-medium">
                 {companySettings.companyName || 'Maharshi Industries'}
