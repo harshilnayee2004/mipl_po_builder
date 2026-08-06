@@ -1,7 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { PurchaseOrder, Vendor, Product, Reminder, ActivityLog, CompanySettings, POStatus } from '../types';
 import { 
-  initialPurchaseOrders, 
   initialVendors, 
   initialProducts, 
   initialReminders, 
@@ -57,10 +56,7 @@ interface AppContextType {
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>(() => {
-    const saved = localStorage.getItem('pf_purchase_orders');
-    return saved ? JSON.parse(saved) : initialPurchaseOrders;
-  });
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
 
   const [vendors, setVendors] = useState<Vendor[]>(() => {
     const saved = localStorage.getItem('pf_vendors');
@@ -95,9 +91,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   // Sync to LocalStorage
-  useEffect(() => {
-    localStorage.setItem('pf_purchase_orders', JSON.stringify(purchaseOrders));
-  }, [purchaseOrders]);
 
   useEffect(() => {
     localStorage.setItem('pf_vendors', JSON.stringify(vendors));

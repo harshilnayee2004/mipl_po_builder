@@ -51,7 +51,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
 
   const quickPages = [
     { name: 'Dashboard', icon: FileText, page: 'dashboard' },
-    { name: 'Purchase Orders', icon: FileText, page: 'pos' },
     { name: 'PO Builder', icon: Plus, page: 'create-po' },
     { name: 'Vendors Catalog', icon: Users, page: 'vendors' },
     { name: 'Products Catalog', icon: Package, page: 'products' },
@@ -75,7 +74,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
               <CommandItem
                 key={po.id}
                 onSelect={() => {
-                  onNavigate('pos', po.id);
+                  onNavigate('create-po', po.id);
                   onClose();
                 }}
               >

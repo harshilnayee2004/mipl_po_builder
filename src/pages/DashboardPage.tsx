@@ -29,7 +29,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ onNavigate, onPrev
 
   // Metrics
   const totalPOs = purchaseOrders.length;
-  const totalSpend = purchaseOrders.reduce((sum, po) => sum + po.grandTotal, 0);
 
   const pendingApprovals = purchaseOrders.filter(po => po.status === 'Pending');
   const pendingApprovalsCount = pendingApprovals.length;

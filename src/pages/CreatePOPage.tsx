@@ -1,56 +1,54 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Plus, 
-  Trash2, 
-  Building2, 
-  Package, 
-  CreditCard, 
-  FileText, 
-  Paperclip, 
-  ChevronDown, 
-  ChevronUp, 
-  Printer,
+import {
+  Plus,
+  Trash2,
+  Building2,
+  Package,
+  FileText,
+  ChevronDown,
+  ChevronUp,
   Eye,
   LayoutGrid,
   Maximize2,
-  FileCheck,
-  UploadCloud,
-  Check,
   Download,
   ZoomIn,
   ZoomOut,
-  RotateCcw,
   Loader2
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import type { PurchaseOrder, POItem, PaymentMilestone, POAttachment } from '../types';
+import type { PurchaseOrder, POItem } from '../types';
 import { Button, Input, Select } from '../components/ui';
 import { numberToWordsIndian } from '../utils/formatters';
 import { PurchaseOrderDocument } from '../components/po/PurchaseOrderDocument';
 import { exportPOToPDF, printPODocument } from '../utils/pdfExport';
 
 interface CreatePOPageProps {
-  onNavigate: (tab: string, extraId?: string) => void;
-  onPreviewPO: (poId: string) => void;
-  editPOId?: string | null;
+  onNavigate: (tab: string) => void;
+  resetPOTrigger?: number;
 }
 
-export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPreviewPO, editPOId }) => {
-  const { 
-    purchaseOrders, 
-    vendors, 
-    products, 
-    companySettings, 
-    createPurchaseOrder, 
-    updatePurchaseOrder, 
+export const CreatePOPage: React.FC<CreatePOPageProps> = ({
+  onNavigate,
+  resetPOTrigger
+}) => {
+  const {
+    vendors,
+    products,
+    companySettings,
     generateNextPONumber,
-    showToast 
+    showToast
   } = useApp();
 
   // Layout View Mode: 'split' | 'form' | 'preview'
   const [viewMode, setViewMode] = useState<'split' | 'form' | 'preview'>('split');
   const [zoomLevel, setZoomLevel] = useState<number>(95);
   const [isExportingPDF, setIsExportingPDF] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (resetPOTrigger && resetPOTrigger > 0) {
+      handleCreateNewPO();
+    }
+  }, [resetPOTrigger]);
 
   // Collapsible Sections State
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
@@ -85,30 +83,40 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
     });
   };
 
+  // Read active form data from persistent localStorage
+  const savedFormData = (() => {
+    try {
+      const raw = localStorage.getItem('pf_po_form_data');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  })();
+
   // Form State matching the 1:1 PO document
-  const [poNumber, setPoNumber] = useState<string>('MIPL/PO/2025-26/MINIROV/002');
-  const [poDate, setPoDate] = useState<string>('2026-01-30');
-  const [dateOfSupply, setDateOfSupply] = useState<string>('2026-02-24');
-  const [reverseCharge, setReverseCharge] = useState<'Y' | 'N'>('N');
-  const [companyState, setCompanyState] = useState<string>('Gujarat');
-  const [companyStateCode, setCompanyStateCode] = useState<string>('24');
-  const [panNo, setPanNo] = useState<string>('AAJCM0488L');
-  const [companyFax, setCompanyFax] = useState<string>('079-27470714');
-  const [companyPhone, setCompanyPhone] = useState<string>('079-27470712/13');
-  const [companyEmail, setCompanyEmail] = useState<string>('info@miplsolns.com');
+  const [poNumber, setPoNumber] = useState<string>(savedFormData?.poNumber || 'MIPL/PO/2025-26/MINIROV/002');
+  const [poDate, setPoDate] = useState<string>(savedFormData?.poDate || '2026-01-30');
+  const [dateOfSupply, setDateOfSupply] = useState<string>(savedFormData?.dateOfSupply || '2026-02-24');
+  const [reverseCharge, setReverseCharge] = useState<'Y' | 'N'>(savedFormData?.reverseCharge || 'N');
+  const [companyState, setCompanyState] = useState<string>(savedFormData?.companyState || 'Gujarat');
+  const [companyStateCode, setCompanyStateCode] = useState<string>(savedFormData?.companyStateCode || '24');
+  const [panNo, setPanNo] = useState<string>(savedFormData?.panNo || 'AAJCM0488L');
+  const [companyFax, setCompanyFax] = useState<string>(savedFormData?.companyFax || '079-27470714');
+  const [companyPhone, setCompanyPhone] = useState<string>(savedFormData?.companyPhone || '079-27470712/13');
+  const [companyEmail, setCompanyEmail] = useState<string>(savedFormData?.companyEmail || 'info@miplsolns.com');
 
   // Party Details
-  const [vendorId, setVendorId] = useState<string>('v-1');
-  const [partyName, setPartyName] = useState<string>('INGENIUM DRIVES');
-  const [contactPerson, setContactPerson] = useState<string>('');
-  const [partyMobile, setPartyMobile] = useState<string>('7770048249');
-  const [partyEmail, setPartyEmail] = useState<string>('ingeniumgbs@gmail.com');
-  const [partyAddress, setPartyAddress] = useState<string>('PAP J 10/02, Opp. Sharp auto, MIDC Bhosari, Pune, Maharashtra. 411026');
-  const [partyGstNo, setPartyGstNo] = useState<string>('27FSQPK8765M1ZI');
-  const [partyState, setPartyState] = useState<string>('Maharashtra');
+  const [vendorId, setVendorId] = useState<string>(savedFormData?.vendorId || 'v-1');
+  const [partyName, setPartyName] = useState<string>(savedFormData?.partyName || 'INGENIUM DRIVES');
+  const [contactPerson, setContactPerson] = useState<string>(savedFormData?.contactPerson || '');
+  const [partyMobile, setPartyMobile] = useState<string>(savedFormData?.partyMobile || '7770048249');
+  const [partyEmail, setPartyEmail] = useState<string>(savedFormData?.partyEmail || 'ingeniumgbs@gmail.com');
+  const [partyAddress, setPartyAddress] = useState<string>(savedFormData?.partyAddress || 'PAP J 10/02, Opp. Sharp auto, MIDC Bhosari, Pune, Maharashtra. 411026');
+  const [partyGstNo, setPartyGstNo] = useState<string>(savedFormData?.partyGstNo || '27FSQPK8765M1ZI');
+  const [partyState, setPartyState] = useState<string>(savedFormData?.partyState || 'Maharashtra');
 
   // Items State (default matching screenshot)
-  const [items, setItems] = useState<POItem[]>([
+  const [items, setItems] = useState<POItem[]>(savedFormData?.items || [
     {
       id: 'row-1',
       srNo: 1,
@@ -143,43 +151,14 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
 
   // Payment Terms & Condition Fields
   const [paymentTermsText, setPaymentTermsText] = useState<string>(
-    '50% After accpetance PO.\n50% Against successful testing video before dispatch, and in case of faulty components delivered vendor shall replace the components free of cost.'
+    savedFormData?.paymentTermsText || '50% After accpetance PO.\n50% Against successful testing video before dispatch, and in case of faulty components delivered vendor shall replace the components free of cost.'
   );
 
   const [deliveryTermsText, setDeliveryTermsText] = useState<string>(
-    'The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.'
+    savedFormData?.deliveryTermsText || 'The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.'
   );
 
-  const [jurisdictionCity, setJurisdictionCity] = useState<string>('Ahmedabad');
-
-  // Pre-fill on edit mode
-  useEffect(() => {
-    if (editPOId) {
-      const existing = purchaseOrders.find(p => p.id === editPOId);
-      if (existing) {
-        setPoNumber(existing.poNumber);
-        setPoDate(existing.poDate);
-        setDateOfSupply(existing.dateOfSupply);
-        setVendorId(existing.vendorId);
-        setReverseCharge(existing.reverseCharge);
-        setCompanyState(existing.state || 'Gujarat');
-        setCompanyStateCode(existing.stateCode || '24');
-        setPanNo(existing.panNo || 'AAJCM0488L');
-        setPartyName(existing.vendorName);
-        setContactPerson(existing.contactPerson || '');
-        setPartyMobile(existing.vendorPhone);
-        setPartyEmail(existing.vendorEmail);
-        setPartyAddress(existing.vendorAddress);
-        setPartyGstNo(existing.vendorGstNo);
-        setPartyState(existing.vendorState);
-        setItems(existing.items);
-        if (existing.termsAndConditions && existing.termsAndConditions.length > 0) {
-          setDeliveryTermsText(existing.termsAndConditions.join('\n'));
-        }
-        return;
-      }
-    }
-  }, [editPOId]);
+  const [jurisdictionCity, setJurisdictionCity] = useState<string>(savedFormData?.jurisdictionCity || 'Ahmedabad');
 
   // When Vendor selector changes, auto-populate vendor details
   const handleVendorSelect = (selectedId: string) => {
@@ -218,7 +197,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
 
   // Construct Live PO for real-time document preview
   const livePO: PurchaseOrder = {
-    id: editPOId || 'preview_live',
+    id: 'preview_live',
     poNumber: poNumber || 'MIPL/PO/2025-26/MINIROV/002',
     poDate: poDate || '2026-01-30',
     dateOfSupply: dateOfSupply || '2026-02-24',
@@ -332,65 +311,110 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
     }
   };
 
-  // Save Handler
-  const handleSubmitPO = (status: 'Draft' | 'Pending' | 'Approved') => {
-    if (!partyName) {
-      showToast('Please enter the party name.', 'error');
-      return;
-    }
-
-    if (items.length === 0 || items.some(i => !i.description)) {
-      showToast('Please enter descriptions for all item rows.', 'error');
-      return;
-    }
-
-    const poPayload: Omit<PurchaseOrder, 'id' | 'createdAt' | 'updatedAt'> = {
+  // Persist active PO form data to localStorage
+  useEffect(() => {
+    const formData = {
       poNumber,
       poDate,
       dateOfSupply,
       reverseCharge,
-      state: companyState,
-      stateCode: companyStateCode,
+      companyState,
+      companyStateCode,
       panNo,
-      fax: companyFax,
-      phone: companyPhone,
-      email: companyEmail,
-      currency: 'INR',
+      companyFax,
+      companyPhone,
+      companyEmail,
 
-      vendorId: vendorId || 'v-1',
-      vendorName: partyName,
+      vendorId,
+      partyName,
       contactPerson,
-      vendorPhone: partyMobile,
-      vendorEmail: partyEmail,
-      vendorAddress: partyAddress,
-      vendorGstNo: partyGstNo,
-      vendorState: partyState,
-
-      deliveryAddress: deliveryTermsText,
-      billingAddress: '',
+      partyMobile,
+      partyEmail,
+      partyAddress,
+      partyGstNo,
+      partyState,
 
       items,
-      subtotal,
-      taxRate,
-      taxAmount,
-      roundOff,
-      grandTotal,
-      amountInWords,
-
-      paymentTermsMilestones: paymentMilestonesFormatted,
-      termsAndConditions: termsFormatted,
-      status,
-      createdBy: 'Dhvanil Patel',
-      attachments: []
+      paymentTermsText,
+      deliveryTermsText,
+      jurisdictionCity
     };
-
-    if (editPOId) {
-      updatePurchaseOrder(editPOId, poPayload);
-      onPreviewPO(editPOId);
-    } else {
-      const created = createPurchaseOrder(poPayload);
-      onPreviewPO(created.id);
+    try {
+      localStorage.setItem('pf_po_form_data', JSON.stringify(formData));
+    } catch {
+      // Ignore quota errors
     }
+  }, [
+    poNumber,
+    poDate,
+    dateOfSupply,
+    reverseCharge,
+    companyState,
+    companyStateCode,
+    panNo,
+    companyFax,
+    companyPhone,
+    companyEmail,
+    vendorId,
+    partyName,
+    contactPerson,
+    partyMobile,
+    partyEmail,
+    partyAddress,
+    partyGstNo,
+    partyState,
+    items,
+    paymentTermsText,
+    deliveryTermsText,
+    jurisdictionCity
+  ]);
+
+  const handleCreateNewPO = () => {
+    const nextNum = generateNextPONumber();
+    const today = new Date().toISOString().split('T')[0];
+    setPoNumber(nextNum);
+    setPoDate(today);
+    setDateOfSupply(today);
+    setReverseCharge('N');
+    setCompanyState('Gujarat');
+    setCompanyStateCode('24');
+    setPanNo('AAJCM0488L');
+    setCompanyFax('079-27470714');
+    setCompanyPhone('079-27470712/13');
+    setCompanyEmail('info@miplsolns.com');
+
+    setVendorId('');
+    setPartyName('');
+    setContactPerson('');
+    setPartyMobile('');
+    setPartyEmail('');
+    setPartyAddress('');
+    setPartyGstNo('');
+    setPartyState('');
+
+    setItems([
+      {
+        id: 'row-' + Date.now(),
+        srNo: 1,
+        description: '',
+        qty: 1,
+        unit: 'Pcs',
+        rate: 0,
+        taxPercent: 18,
+        total: 0
+      }
+    ]);
+    setPaymentTermsText('50% After accpetance PO.\n50% Against successful testing video before dispatch, and in case of faulty components delivered vendor shall replace the components free of cost.');
+    setDeliveryTermsText('The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.');
+    setJurisdictionCity('Ahmedabad');
+
+    try {
+      localStorage.removeItem('pf_po_form_data');
+    } catch {
+      // Ignore
+    }
+
+    onNavigate('create-po');
   };
 
   return (
@@ -400,11 +424,6 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
         <div>
           <h1 className="text-lg font-bold text-slate-900 flex items-center gap-2">
             <span>PO Builder</span>
-            {editPOId && (
-              <span className="text-xs font-normal px-2 py-0.5 bg-blue-50 text-blue-700 rounded-md border border-blue-200">
-                Editing PO #{poNumber}
-              </span>
-            )}
           </h1>
           <p className="text-xs text-slate-500">
             Split-view live form builder matching exact 1:1 document layout
@@ -417,34 +436,29 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
           <div className="flex items-center bg-slate-200/70 p-1 rounded-lg border border-slate-200/80">
             <button
               onClick={() => setViewMode('split')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all ${
-                viewMode === 'split' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-              }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all ${viewMode === 'split' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
             >
               <LayoutGrid className="w-3 h-3" />
               <span>Split</span>
             </button>
             <button
               onClick={() => setViewMode('form')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all ${
-                viewMode === 'form' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-              }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all ${viewMode === 'form' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
             >
               <Maximize2 className="w-3 h-3" />
               <span>Form</span>
             </button>
             <button
               onClick={() => setViewMode('preview')}
-              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all ${
-                viewMode === 'preview' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
-              }`}
+              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold transition-all ${viewMode === 'preview' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                }`}
             >
               <Eye className="w-3 h-3" />
               <span>Preview</span>
             </button>
           </div>
-
-
 
           <Button
             size="sm"
@@ -454,7 +468,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
             variant="outline"
             className="text-xs h-8 border-blue-300 text-blue-700 font-medium bg-blue-50 hover:bg-blue-100"
           >
-            {isExportingPDF ? 'Preparing...' : 'Save as PDF'}
+            {isExportingPDF ? 'Preparing...' : 'Export as PDF'}
           </Button>
 
         </div>
@@ -462,14 +476,14 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
 
       {/* Main Split View Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        
+
         {/* LEFT COLUMN: Editable Form matching PO Layout */}
         {(viewMode === 'split' || viewMode === 'form') && (
           <div className={`${viewMode === 'split' ? 'lg:col-span-6 xl:col-span-6' : 'lg:col-span-12'} space-y-3`}>
-            
+
             {/* SECTION 1: PO Header & Core Details */}
             <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
-              <div 
+              <div
                 onClick={() => toggleSection('general')}
                 className="flex items-center justify-between px-4 py-3 bg-slate-50/60 cursor-pointer select-none hover:bg-slate-100/50 transition-colors border-b border-slate-100"
               >
@@ -554,7 +568,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
 
             {/* SECTION 2: Name Of Party (Vendor Details) */}
             <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
-              <div 
+              <div
                 onClick={() => toggleSection('party')}
                 className="flex items-center justify-between px-4 py-3 bg-slate-50/60 cursor-pointer select-none hover:bg-slate-100/50 transition-colors border-b border-slate-100"
               >
@@ -628,7 +642,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
 
             {/* SECTION 3: Products Table */}
             <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
-              <div 
+              <div
                 onClick={() => toggleSection('products')}
                 className="flex items-center justify-between px-4 py-3 bg-slate-50/60 cursor-pointer select-none hover:bg-slate-100/50 transition-colors border-b border-slate-100"
               >
@@ -642,12 +656,12 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
                 </div>
               </div>              {openSections.products && (
                 <div className="p-4 space-y-4 text-xs">
-                  
+
                   {/* Item Cards List — Responsive & Adaptable to Split View */}
                   <div className="space-y-3">
                     {items.map((item, idx) => (
-                      <div 
-                        key={item.id || idx} 
+                      <div
+                        key={item.id || idx}
                         className="py-3 px-1 border-b border-slate-100 last:border-0 transition-all space-y-2 relative group"
                       >
                         {/* Item Card Top Bar */}
@@ -773,7 +787,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
 
             {/* SECTION 4: Terms & Conditions Section */}
             <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
-              <div 
+              <div
                 onClick={() => toggleSection('terms')}
                 className="flex items-center justify-between px-4 py-3 bg-slate-50/60 cursor-pointer select-none hover:bg-slate-100/50 transition-colors border-b border-slate-100"
               >
@@ -871,7 +885,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({ onNavigate, onPrevie
 
               {/* Document Rendering Frame */}
               <div className="p-3 sm:p-5 bg-slate-900/90 overflow-y-auto overflow-x-auto flex-1 flex justify-center items-start">
-                <div 
+                <div
                   className="bg-white shadow-2xl border border-slate-300 rounded transition-transform duration-150 origin-top"
                   style={{ transform: `scale(${zoomLevel / 100})`, width: '820px', minWidth: '820px' }}
                 >

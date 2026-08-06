@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import confetti from 'canvas-confetti';
-import { Printer, Download, X, Eye, Sparkles, ArrowLeft, Bell, Loader2 } from 'lucide-react';
+import { Printer, Download, Sparkles, Bell, Loader2 } from 'lucide-react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
@@ -9,7 +9,6 @@ import { ToastContainer, Modal, Button } from './components/ui';
 
 // Pages
 import { DashboardPage } from './pages/DashboardPage';
-import { POListPage } from './pages/POListPage';
 import { CreatePOPage } from './pages/CreatePOPage';
 import { VendorsPage } from './pages/VendorsPage';
 import { ProductsPage } from './pages/ProductsPage';
@@ -31,25 +30,26 @@ const MainLayout: React.FC = () => {
 
   // Preview & Modal state
   const [previewPOId, setPreviewPOId] = useState<string | null>(null);
-  const [editPOId, setEditPOId] = useState<string | null>(null);
   const [isExportingPDF, setIsExportingPDF] = useState<boolean>(false);
+
+  // New PO state
+  const [resetPOTrigger, setResetPOTrigger] = useState<number>(0);
 
   // Quick Add Reminder Modal for PO
   const [reminderTargetPO, setReminderTargetPO] = useState<PurchaseOrder | null>(null);
   const [remTitle, setRemTitle] = useState('');
 
-  const handleNavigate = (tab: string, extraId?: string) => {
+  const handleNavigate = (tab: string) => {
     setActiveTab(tab);
-    if (tab === 'create-po') {
-      setEditPOId(extraId || null);
-    } else if (extraId && tab === 'pos') {
-      setPreviewPOId(extraId);
-    }
+  };
+
+  const handleNewPO = () => {
+    setActiveTab('create-po');
+    setResetPOTrigger(prev => prev + 1);
   };
 
   const handlePreviewPO = (poId: string) => {
     setPreviewPOId(poId);
-    // Celebrate approval with confetti
     confetti({
       particleCount: 40,
       spread: 60,
@@ -96,6 +96,7 @@ const MainLayout: React.FC = () => {
         onNavigate={handleNavigate}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+        onNewPO={handleNewPO}
       />
 
       {/* Main Content Viewport */}
@@ -120,20 +121,10 @@ const MainLayout: React.FC = () => {
             />
           )}
 
-          {activeTab === 'pos' && (
-            <POListPage
-              onNavigate={handleNavigate}
-              onPreviewPO={handlePreviewPO}
-              onEditPO={(id) => handleNavigate('create-po', id)}
-              onAddReminderForPO={(po) => setReminderTargetPO(po)}
-            />
-          )}
-
           {activeTab === 'create-po' && (
             <CreatePOPage
               onNavigate={handleNavigate}
-              onPreviewPO={handlePreviewPO}
-              editPOId={editPOId}
+              resetPOTrigger={resetPOTrigger}
             />
           )}
 
@@ -203,7 +194,7 @@ const MainLayout: React.FC = () => {
                   leftIcon={isExportingPDF ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5 text-blue-600" />}
                   className="text-xs font-medium border-blue-300 text-blue-700 bg-blue-50 hover:bg-blue-100"
                 >
-                  {isExportingPDF ? 'Preparing...' : 'Save as PDF'}
+                  {isExportingPDF ? 'Preparing...' : 'Export as PDF'}
                 </Button>
 
                 <Button

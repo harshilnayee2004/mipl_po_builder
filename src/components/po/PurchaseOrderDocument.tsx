@@ -23,7 +23,6 @@ const companyDefaults = {
 export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({ po, settings, id = 'po-print-root' }) => {
   const isInterstate = (po.stateCode || '24') !== (po.vendorState === 'Gujarat' ? '24' : '27');
   const taxLabel = isInterstate ? `Add: Input ICGST @ ${po.taxRate || 18}%` : `Add: Input GST @ ${po.taxRate || 18}%`;
-  const addressLine2 = settings.addressLine2 || `Vijay Cross Road, Navrangpura, ${settings.city || 'Ahmedabad'}- ${settings.pincode || '380 009'}. ${settings.state || 'Gujarat'}, India`;
   const paymentTerms = po.paymentTermsMilestones?.length
     ? po.paymentTermsMilestones.map((milestone) => `${milestone.percentage > 0 ? `${milestone.percentage}% ` : ''}${milestone.condition}`)
     : ['50% After acceptance of PO.', '50% against successful testing video before dispatch; faulty components shall be replaced free of cost.'];

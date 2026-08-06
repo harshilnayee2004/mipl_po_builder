@@ -24,7 +24,7 @@ export function printPODocument(_elementId?: string) {
  *  • Exact colours (bg-black, custom fonts, etc.)
  *  • Identical layout to the live preview
  *
- * The user gets a standard "Save as PDF" dialog.
+ * The user gets a standard "Export as PDF" dialog.
  */
 export async function exportPOToPDF(
   po: PurchaseOrder,

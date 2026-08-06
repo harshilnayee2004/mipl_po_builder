@@ -20,7 +20,6 @@ export const Header: React.FC<HeaderProps> = ({
     switch (tab) {
       case 'create-po': return 'PO Builder';
       case 'reminders': return 'Reminders & Notifications';
-      case 'pos': return 'Purchase Orders & PDF History';
       default: return 'PO Builder';
     }
   };

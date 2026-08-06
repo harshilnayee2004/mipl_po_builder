@@ -1,12 +1,11 @@
 import React from 'react';
 import { 
-  FileText, 
   PlusCircle, 
   Bell, 
   ChevronLeft, 
   ChevronRight, 
   Building2,
-  Printer
+  Plus
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { clsx } from 'clsx';
@@ -16,13 +15,15 @@ interface SidebarProps {
   onNavigate: (tab: string) => void;
   collapsed: boolean;
   onToggleCollapse: () => void;
+  onNewPO?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
   activeTab,
   onNavigate,
   collapsed,
-  onToggleCollapse
+  onToggleCollapse,
+  onNewPO
 }) => {
   const { companySettings, reminders } = useApp();
 
@@ -30,8 +31,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const navItems = [
     { id: 'create-po', label: 'PO Builder', icon: PlusCircle, isPrimary: true },
+    { id: 'new-po', label: 'New PO', icon: Plus, onClick: onNewPO },
     { id: 'reminders', label: 'Set Reminders', icon: Bell, badge: overdueCount > 0 ? overdueCount : undefined },
-    { id: 'pos', label: 'PO History & PDFs', icon: FileText },
   ];
 
   return (
@@ -102,7 +103,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           return (
             <button
               key={item.id}
-              onClick={() => onNavigate(item.id)}
+              onClick={() => {
+                if (item.onClick) {
+                  item.onClick();
+                } else {
+                  onNavigate(item.id);
+                }
+              }}
               className={clsx(
                 "w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs font-medium transition-colors relative group",
                 isActive
@@ -116,14 +123,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span className="flex-1 text-left flex items-center justify-between">
                   {item.label}
                   {item.badge !== undefined && (
-                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-500 text-white">
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-blue-100 text-blue-700 font-mono">
                       {item.badge}
                     </span>
                   )}
                 </span>
               )}
               {collapsed && item.badge !== undefined && (
-                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500" />
+                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-blue-600" />
               )}
             </button>
           );
