@@ -42,7 +42,20 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
   // Layout View Mode: 'split' | 'form' | 'preview'
   const [viewMode, setViewMode] = useState<'split' | 'form' | 'preview'>('split');
-  const [zoomLevel, setZoomLevel] = useState<number>(95);
+  const [zoomLevel, setZoomLevel] = useState<number>(() => {
+    const savedZoom = localStorage.getItem('po_preview_zoom');
+    if (savedZoom) {
+      const parsed = parseInt(savedZoom, 10);
+      if (!isNaN(parsed) && parsed >= 50 && parsed <= 150) {
+        return parsed;
+      }
+    }
+    return 95;
+  });
+
+  useEffect(() => {
+    localStorage.setItem('po_preview_zoom', zoomLevel.toString());
+  }, [zoomLevel]);
   const [isExportingPDF, setIsExportingPDF] = useState<boolean>(false);
   const [showReminderSetup, setShowReminderSetup] = useState<boolean>(false);
 
