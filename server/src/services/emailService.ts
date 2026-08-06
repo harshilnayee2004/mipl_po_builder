@@ -1,10 +1,10 @@
 import nodemailer from 'nodemailer';
-import { renderTestEmailHtml } from '../utils/emailTemplates';
+import { renderTestEmailText } from '../utils/emailTemplates';
 
 export interface SendEmailOptions {
   to: string | string[];
   subject: string;
-  text?: string;
+  text: string;
   html?: string;
   attachments?: nodemailer.SendMailOptions['attachments'];
 }
@@ -108,7 +108,7 @@ export const sendEmail = async (options: SendEmailOptions) => {
     to: options.to,
     subject: options.subject,
     text: options.text,
-    html: options.html,
+    ...(options.html ? { html: options.html } : {}),
     attachments: options.attachments,
   };
 
@@ -120,17 +120,18 @@ export const sendEmail = async (options: SendEmailOptions) => {
   * Send a test email to verify setup end-to-end
   */
 export const sendTestEmail = async (toEmail: string) => {
-  const html = renderTestEmailHtml({
+  const text = renderTestEmailText({
     recipientEmail: toEmail,
     smtpConfigName: 'Google SMTP (Nodemailer)',
   });
 
   return sendEmail({
     to: toEmail,
-    subject: 'PO Builder - Nodemailer Test Email',
-    text: `PO Builder Test Email sent successfully at ${new Date().toLocaleString()}`,
-    html,
+    subject: '[PO Reminder] Dispatch Follow-up & Quality Inspection Certificate (MIPL/PO/2026-27/MINIROV/009)',
+    text,
   });
 };
 
+
 export default getTransporter;
+

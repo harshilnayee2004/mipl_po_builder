@@ -1,7 +1,7 @@
 import cron from 'node-cron';
 import Reminder from '../models/Reminder';
 import { sendEmail, isEmailConfigured } from './emailService';
-import { renderReminderEmailHtml } from '../utils/emailTemplates';
+import { renderReminderEmailText } from '../utils/emailTemplates';
 
 export interface SchedulerExecutionLog {
   id: string;
@@ -110,7 +110,7 @@ export const processDailyReminders = async (): Promise<{
           continue;
         }
 
-        const html = renderReminderEmailHtml({
+        const emailBody = renderReminderEmailText({
           title: reminder.title,
           description: reminder.description,
           reminderDate: reminder.reminderDate,
@@ -125,8 +125,7 @@ export const processDailyReminders = async (): Promise<{
             await sendEmail({
               to: recipient,
               subject: `[PO Reminder] ${reminder.title} ${reminder.poNumber ? `(${reminder.poNumber})` : ''}`,
-              text: `Reminder: ${reminder.title}\nDate: ${reminder.reminderDate} at ${reminder.reminderTime}\nNotes: ${reminder.description || 'None'}`,
-              html,
+              text: emailBody,
             });
             console.log(`[Scheduler] Email sent successfully for reminder "${reminder.title}" to ${recipient}`);
           } else {

@@ -1,7 +1,7 @@
 import dotenv from 'dotenv';
 import path from 'path';
 import nodemailer from 'nodemailer';
-import { renderTestEmailHtml } from '../src/utils/emailTemplates';
+import { renderTestEmailText } from '../src/utils/emailTemplates';
 
 // Load environment variables from server/.env
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
@@ -89,16 +89,7 @@ const testEmailSending = async () => {
     deliveryDate: '2026-08-25',
   };
 
-  const dummyReminder = {
-    title: 'Vendor Dispatch & Quality Inspection Follow-up',
-    reminderDate: '2026-08-06',
-    reminderTime: '10:00 AM',
-    notes: 'Verify vendor testing video and ensure material quality inspection certificate is attached prior to dispatch.',
-    status: 'Pending',
-    repeat: 'Weekly',
-  };
-
-  const htmlTemplate = renderTestEmailHtml({
+  const textTemplate = renderTestEmailText({
     recipientEmail: recipient,
     smtpConfigName: workingConfigName,
   });
@@ -108,9 +99,8 @@ const testEmailSending = async () => {
     const info = await activeTransporter.sendMail({
       from: `"PO Builder System" <${emailUser}>`,
       to: recipient,
-      subject: `[Test Email] PO Reminder Notification (${dummyPO.poNumber})`,
-      text: `Test Reminder Notification for PO ${dummyPO.poNumber}\nTitle: ${dummyReminder.title}\nNotes: ${dummyReminder.notes}`,
-      html: htmlTemplate,
+      subject: '[PO Reminder] Dispatch Follow-up & Quality Inspection Certificate (MIPL/PO/2026-27/MINIROV/009)',
+      text: textTemplate,
     });
 
     console.log('\n🎉 SUCCESS! Test email sent successfully.');
