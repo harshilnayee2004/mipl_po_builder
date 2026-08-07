@@ -111,7 +111,7 @@ export const processDailyReminders = async (): Promise<{
       console.log(`[Scheduler] [${formattedRunTime}] Found ${pendingReminders.length} pending reminder(s) due.`);
 
       for (const reminder of pendingReminders) {
-        const recipient = reminder.email_to_send || process.env.EMAIL_USER;
+        const recipient = reminder.email_to_send || process.env.RECEIVER_EMAIL || process.env.EMAIL_USER;
 
         if (!recipient || recipient === 'your_google_email@gmail.com') {
           console.warn(`[Scheduler] Skipping reminder "${reminder.title}" (${reminder._id}): No valid email recipient configured.`);
