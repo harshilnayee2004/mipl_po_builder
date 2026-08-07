@@ -6,6 +6,14 @@ if not exist "node_modules\concurrently" (
   call npm install
 )
 
+if not exist "server\dist" (
+  echo [Info] Building application...
+  call npm run build
+) else if not exist "client\dist" (
+  echo [Info] Building application...
+  call npm run build
+)
+
 set CHROME="C:\Program Files\Google\Chrome\Application\chrome.exe"
 set CHROME86="C:\Program Files (x86)\Google\Chrome\Application\chrome.exe"
 set EDGE="C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
@@ -20,4 +28,4 @@ if exist %CHROME% (
   start "" http://localhost:5173
 )
 
-npm start
+npm run start:prod
