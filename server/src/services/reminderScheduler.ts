@@ -212,7 +212,7 @@ export const processDailyReminders = async (): Promise<{
   * Initialize Node-Cron task
   */
 export const initReminderScheduler = () => {
-  const cronExpressionRaw = process.env.REMINDER_CRON_SCHEDULE || '*/30 * * * *';
+  const cronExpressionRaw = process.env.REMINDER_CRON_SCHEDULE || '0 * * * *';
   const cronExpression = cronExpressionRaw.replace(/^"|"$/g, ''); // Strip quotes if any
 
   if (!cron.validate(cronExpression)) {

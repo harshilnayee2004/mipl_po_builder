@@ -1,6 +1,6 @@
 # MIPL Purchase Order Builder & Reminder System
 
-Enterprise Purchase Order Generator with Automated 30-Minute Reminder Scheduler, Google Email Service, and Desktop PWA App support for **Maharshi Industries Pvt. Ltd.**
+Enterprise Purchase Order Generator with Automated 1-Hour Reminder Scheduler, Google Email Service, and Desktop PWA App support for **Maharshi Industries Pvt. Ltd.**
 
 ---
 
@@ -47,8 +47,8 @@ SMTP_SECURE=true
 EMAIL_USER=your_google_email@gmail.com
 EMAIL_PASS=your_16_digit_app_password
 
-# Reminder Cron Schedule (Every 30 Minutes)
-REMINDER_CRON_SCHEDULE="*/30 * * * *"
+# Reminder Cron Schedule (Every 1 Hour)
+REMINDER_CRON_SCHEDULE="0 * * * *"
 ```
 
 > 💡 **Google Email Note**: Generate a 16-character App Password at [https://myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
@@ -82,6 +82,6 @@ npm run start:prod
 
 ## ⏰ Smart Reminder & Cron System Features
 
-- **30-Minute Interval**: The cron scheduler automatically runs every 30 minutes (`*/30 * * * *`).
+- **1-Hour Interval**: The cron scheduler automatically runs every 1 hour (`0 * * * *`).
 - **Initial Startup Execution**: Triggers an initial reminder check within 1 minute of starting up.
 - **Read State (`is_read`)**: Notifications automatically update `is_read = true` when email alerts are sent.
