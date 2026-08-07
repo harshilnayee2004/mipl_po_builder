@@ -7,9 +7,9 @@ export interface IReminder extends Document {
   title: string;
   description: string;
   reminderDate: string;
-  reminderTime: string;
   repeat: 'None' | 'Daily' | 'Weekly' | 'Monthly';
   status: 'Pending' | 'Completed' | 'Overdue';
+  is_read?: boolean;
   email_to_send?: string;
   phone_no_to_send?: string;
 }
@@ -21,7 +21,6 @@ const ReminderSchema = new Schema<IReminder>(
     title: { type: String, required: true },
     description: { type: String, default: '' },
     reminderDate: { type: String, required: true },
-    reminderTime: { type: String, required: true },
     repeat: {
       type: String,
       enum: ['None', 'Daily', 'Weekly', 'Monthly'],
@@ -32,6 +31,7 @@ const ReminderSchema = new Schema<IReminder>(
       enum: ['Pending', 'Completed', 'Overdue'],
       default: 'Pending',
     },
+    is_read: { type: Boolean, default: false },
     email_to_send: { type: String },
     phone_no_to_send: { type: String },
   },

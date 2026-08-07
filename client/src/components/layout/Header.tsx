@@ -1,5 +1,5 @@
-import React from 'react';
-import { Search, Bell, Plus, FileText } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Search, FileText, Download, Laptop, Check } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { Button } from '../ui';
 
@@ -14,7 +14,52 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenCommandPalette,
   onNavigate
 }) => {
-  const { reminders } = useApp();
+  const { showToast } = useApp();
+  const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
+  const [isStandalone, setIsStandalone] = useState(false);
+  const [isInstalled, setIsInstalled] = useState(false);
+
+  useEffect(() => {
+    // Check if running as standalone app
+    const checkStandalone = window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as any).standalone === true;
+    setIsStandalone(checkStandalone);
+
+    const handleBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+    };
+
+    const handleAppInstalled = () => {
+      setIsInstalled(true);
+      setDeferredPrompt(null);
+      showToast('PO Builder Desktop App installed successfully!', 'success');
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  const handleInstallClick = async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+        setIsInstalled(true);
+        showToast('App installation started!', 'success');
+      }
+      setDeferredPrompt(null);
+    } else if (isStandalone || isInstalled) {
+      showToast('App is already installed and running as a desktop app!', 'info');
+    } else {
+      showToast('To install PO Builder: Click the Install icon in your browser address bar or Menu → Save and Share → Install page as app.', 'info');
+    }
+  };
 
   const getBreadcrumbTitle = (tab: string) => {
     switch (tab) {
@@ -23,8 +68,6 @@ export const Header: React.FC<HeaderProps> = ({
       default: return 'PO Builder';
     }
   };
-
-  const pendingReminders = reminders.filter(r => r.status !== 'Completed').length;
 
   return (
     <header className="h-14 bg-white border-b border-slate-200/80 px-6 flex items-center justify-between sticky top-0 z-20 no-print backdrop-blur-md bg-white/90">
@@ -47,7 +90,7 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Command Palette Trigger Search Box */}
         <button
           onClick={onOpenCommandPalette}
-          className="hidden sm:flex items-center gap-3 px-3 py-1.5 bg-slate-50/80 hover:bg-slate-100/80 border border-slate-200/60 rounded-lg text-xs text-slate-500 transition-all w-56 justify-between group"
+          className="hidden sm:flex items-center gap-3 px-3 py-1.5 bg-slate-50/80 hover:bg-slate-100/80 border border-slate-200/60 rounded-lg text-xs text-slate-500 transition-all w-52 justify-between group"
         >
           <span className="flex items-center gap-2">
             <Search className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 transition-colors" />
@@ -58,9 +101,19 @@ export const Header: React.FC<HeaderProps> = ({
           </kbd>
         </button>
 
-
-
-
+        {/* Download / Install Desktop App Button (hidden when installed or in standalone mode) */}
+        {!isStandalone && !isInstalled && (
+          <Button
+            onClick={handleInstallClick}
+            variant="outline"
+            size="sm"
+            className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border-blue-200 bg-blue-50/60 hover:bg-blue-100 text-blue-700 hover:text-blue-800 transition-all shadow-2xs"
+            title="Install PO Builder as Desktop Application"
+          >
+            <Download className="w-3.5 h-3.5 text-blue-600 animate-bounce" />
+            <span>Install App</span>
+          </Button>
+        )}
 
         {/* User Profile Avatar */}
         <div className="h-7 w-7 rounded-full bg-blue-600 text-white font-semibold text-xs flex items-center justify-center shadow-2xs">

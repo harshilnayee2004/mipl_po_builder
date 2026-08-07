@@ -48,7 +48,6 @@ export const ReminderSetupDialog: React.FC<ReminderSetupDialogProps> = ({ isOpen
           title: `Delivery Reminder (${days} days before)`,
           description: `Dear Sir/Madam, This is a delivery reminder for Order # ${po.poNumber} dated ${po.poDate} by ${po.vendorName} on GeM.`,
           reminderDate: d.toISOString().split('T')[0],
-          reminderTime: '10:00',
           repeat: 'None'
         });
       });

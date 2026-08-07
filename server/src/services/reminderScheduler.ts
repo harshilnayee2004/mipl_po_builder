@@ -1,7 +1,9 @@
 import cron from 'node-cron';
+import mongoose from 'mongoose';
 import Reminder from '../models/Reminder';
 import { sendEmail, isEmailConfigured } from './emailService';
 import { renderReminderEmailText } from '../utils/emailTemplates';
+import { isDbConnected } from '../config/db';
 
 export interface SchedulerExecutionLog {
   id: string;
@@ -82,6 +84,18 @@ export const processDailyReminders = async (): Promise<{
 
   const details: Array<{ reminderId: string; title: string; status: 'sent' | 'failed' | 'skipped'; error?: string }> = [];
 
+  if (!isDbConnected || mongoose.connection.readyState !== 1) {
+    console.warn(`[Scheduler] ⚠️ Skipping reminder processing: Database is offline or not connected.`);
+    return {
+      runAt: formattedRunTime,
+      isoTimestamp,
+      processedCount: 0,
+      successCount: 0,
+      failedCount: 0,
+      details: [],
+    };
+  }
+
   try {
     const pendingReminders = await Reminder.find({
       status: 'Pending',
@@ -114,7 +128,6 @@ export const processDailyReminders = async (): Promise<{
           title: reminder.title,
           description: reminder.description,
           reminderDate: reminder.reminderDate,
-          reminderTime: reminder.reminderTime,
           poNumber: reminder.poNumber,
           status: reminder.status,
           repeat: reminder.repeat,
@@ -133,6 +146,7 @@ export const processDailyReminders = async (): Promise<{
           }
 
           // Update reminder state
+          reminder.is_read = true; // Mark notification true when email is sent
           if (reminder.repeat && reminder.repeat !== 'None') {
             const nextDate = calculateNextReminderDate(reminder.reminderDate, reminder.repeat);
             reminder.reminderDate = nextDate;
@@ -198,7 +212,7 @@ export const processDailyReminders = async (): Promise<{
   * Initialize Node-Cron task
   */
 export const initReminderScheduler = () => {
-  const cronExpressionRaw = process.env.REMINDER_CRON_SCHEDULE || '0 10 * * *';
+  const cronExpressionRaw = process.env.REMINDER_CRON_SCHEDULE || '*/30 * * * *';
   const cronExpression = cronExpressionRaw.replace(/^"|"$/g, ''); // Strip quotes if any
 
   if (!cron.validate(cronExpression)) {
@@ -217,4 +231,14 @@ export const initReminderScheduler = () => {
   });
 
   console.log(`[Scheduler] Daily Reminder Scheduler initialized with cron pattern: "${cronExpression}".`);
+
+  // Always run cron job for the first time within 1 minute of startup
+  setTimeout(async () => {
+    console.log(`\n🚀 [Initial Startup Run] Triggering reminder processing on startup (within 1 min)...`);
+    try {
+      await processDailyReminders();
+    } catch (err) {
+      console.error(`[Scheduler] Initial startup cron execution failed:`, err);
+    }
+  }, 5000);
 };

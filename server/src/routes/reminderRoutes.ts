@@ -50,7 +50,7 @@ router.get('/', async (req: Request, res: Response, _next: NextFunction) => {
       filter.poId = poId;
     }
 
-    const reminders = await Reminder.find(filter).sort({ reminderDate: 1, reminderTime: 1 });
+    const reminders = await Reminder.find(filter).sort({ reminderDate: 1 });
     res.json({ success: true, data: reminders });
   } catch (_error) {
     res.json({ success: true, data: [], dbConnected: false });

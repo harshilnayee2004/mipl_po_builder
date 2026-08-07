@@ -21,6 +21,31 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
+
+  input, textarea, select, [contenteditable="true"] {
+    caret-color: #475569 !important;
+    color: #0f172a !important;
+    cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='20' viewBox='0 0 16 20'%3E%3Cpath fill='%23475569' d='M5 2h6v1.5H9v13h2V18H5v-1.5h2v-13H5V2z'/%3E%3C/svg%3E") 8 10, text !important;
+  }
+}
+
+/* Text selection highlight */
+::-moz-selection {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+}
+::selection {
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+}
+
+input::-moz-selection, textarea::-moz-selection {
+  background-color: #93c5fd !important;
+  color: #0f172a !important;
+}
+input::selection, textarea::selection {
+  background-color: #93c5fd !important;
+  color: #0f172a !important;
 }
 
 /* Custom minimal scrollbar */

@@ -245,7 +245,6 @@ const MainLayout: React.FC = () => {
                       title: remTitle,
                       description: `Follow up with ${reminderTargetPO.vendorName} on supply date.`,
                       reminderDate: reminderTargetPO.dateOfSupply,
-                      reminderTime: '10:00',
                       repeat: 'None'
                     });
                     setReminderTargetPO(null);

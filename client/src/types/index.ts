@@ -124,9 +124,9 @@ export interface Reminder {
   title: string;
   description: string;
   reminderDate: string; // YYYY-MM-DD
-  reminderTime: string; // HH:MM
   repeat: RepeatFrequency;
   status: 'Pending' | 'Completed' | 'Overdue';
+  is_read?: boolean;
   createdAt: string;
 }
 

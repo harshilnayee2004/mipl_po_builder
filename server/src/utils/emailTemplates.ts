@@ -2,7 +2,6 @@ export interface ReminderEmailParams {
   title: string;
   description?: string;
   reminderDate: string;
-  reminderTime: string;
   poNumber?: string;
   vendorName?: string;
   status?: string;
@@ -24,7 +23,6 @@ export const renderReminderEmailText = (params: ReminderEmailParams): string => 
     title,
     description,
     reminderDate,
-    reminderTime,
     poNumber,
     vendorName,
     status = 'Pending',
@@ -41,7 +39,7 @@ export const renderReminderEmailText = (params: ReminderEmailParams): string => 
   if (vendorName) {
     text += `• Vendor: ${vendorName}\n`;
   }
-  text += `• Schedule: ${reminderDate} at ${reminderTime}\n`;
+  text += `• Schedule: ${reminderDate}\n`;
   text += `• Frequency: ${repeat === 'None' ? 'One-time' : repeat}\n`;
   text += `• Status: ${status}\n`;
 
@@ -74,7 +72,6 @@ export const renderTestEmailText = (params: TestEmailParams): string => {
     poNumber: 'MIPL/PO/2026-27/MINIROV/009',
     vendorName: 'INGENIUM DRIVES',
     reminderDate: dateStr,
-    reminderTime: '10:00 AM',
     status: 'Pending',
     repeat: 'Weekly',
     description: 'Please verify vendor testing video and ensure material quality inspection certificate is attached prior to dispatch.',

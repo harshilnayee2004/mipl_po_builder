@@ -25,7 +25,6 @@ export const RemindersPage: React.FC = () => {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [reminderDate, setReminderDate] = useState(new Date().toISOString().split('T')[0]);
-  const [reminderTime, setReminderTime] = useState('11:00');
   const [repeat, setRepeat] = useState<RepeatFrequency>('None');
   const [poId, setPoId] = useState('');
 
@@ -88,7 +87,6 @@ export const RemindersPage: React.FC = () => {
     setTitle('');
     setDescription('');
     setReminderDate(todayStr);
-    setReminderTime('11:00');
     setRepeat('None');
     setPoId(purchaseOrders.length > 0 ? purchaseOrders[0].id : '');
     setIsModalOpen(true);
@@ -104,7 +102,6 @@ export const RemindersPage: React.FC = () => {
       title,
       description,
       reminderDate,
-      reminderTime,
       repeat
     });
 
@@ -255,7 +252,7 @@ export const RemindersPage: React.FC = () => {
                               ? 'bg-slate-100 text-slate-400 line-through'
                               : 'bg-blue-100 text-blue-800 border border-blue-200 hover:bg-blue-200'
                           }`}
-                          title={`${rem.title} (${rem.reminderTime})`}
+                          title={rem.title}
                         >
                           • {rem.title}
                         </div>
@@ -300,7 +297,7 @@ export const RemindersPage: React.FC = () => {
                     <div className="flex items-center gap-3 text-[11px] text-slate-400 mt-2">
                       <span className="flex items-center gap-1">
                         <Clock className="w-3 h-3" />
-                        {formatDate(rem.reminderDate, 'display')} at {rem.reminderTime}
+                        {formatDate(rem.reminderDate, 'display')}
                       </span>
                     </div>
                   </div>
@@ -346,9 +343,8 @@ export const RemindersPage: React.FC = () => {
               className="w-full text-xs p-2 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-1 focus:ring-blue-600"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
+          <div>
             <Input type="date" label="Reminder Date" value={reminderDate} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setReminderDate(e.target.value)} />
-            <Input type="time" label="Reminder Time" value={reminderTime} onChange={(e: React.ChangeEvent<HTMLInputElement>) => setReminderTime(e.target.value)} />
           </div>
 
           <div className="flex justify-end gap-2 pt-4">
