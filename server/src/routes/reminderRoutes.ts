@@ -1,6 +1,5 @@
 import { Router, Request, Response, NextFunction } from 'express';
-import mongoose from 'mongoose';
-import Reminder from '../models/Reminder';
+import { prisma } from '../config/db';
 import {
   processDailyReminders,
   getSchedulerLogs,
@@ -35,22 +34,23 @@ router.post('/trigger-cron', async (_req: Request, res: Response, next: NextFunc
   }
 });
 
-
-
 // GET /api/reminders - List reminders
 router.get('/', async (req: Request, res: Response, _next: NextFunction) => {
   try {
     const { status, poId } = req.query;
-    const filter: Record<string, unknown> = {};
+    const where: any = {};
 
-    if (status) {
-      filter.status = status;
+    if (status && typeof status === 'string') {
+      where.status = status;
     }
-    if (poId) {
-      filter.poId = poId;
+    if (poId && typeof poId === 'string') {
+      where.poId = poId;
     }
 
-    const reminders = await Reminder.find(filter).sort({ reminderDate: 1 });
+    const reminders = await prisma.reminder.findMany({
+      where,
+      orderBy: { reminderDate: 'asc' },
+    });
     res.json({ success: true, data: reminders });
   } catch (_error) {
     res.json({ success: true, data: [], dbConnected: false });
@@ -61,12 +61,10 @@ router.get('/', async (req: Request, res: Response, _next: NextFunction) => {
 router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      res.status(404).json({ success: false, error: 'Invalid Reminder ID' });
-      return;
-    }
 
-    const reminder = await Reminder.findById(id);
+    const reminder = await prisma.reminder.findUnique({
+      where: { id },
+    });
     if (!reminder) {
       res.status(404).json({ success: false, error: 'Reminder not found' });
       return;
@@ -80,13 +78,39 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
 // POST /api/reminders - Create reminder
 router.post('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const bodyData = { ...req.body };
-    if (bodyData.id && !mongoose.Types.ObjectId.isValid(bodyData.id)) {
-      delete bodyData.id;
+    const {
+      poId,
+      poNumber,
+      title,
+      description,
+      reminderDate,
+      repeat,
+      status,
+      is_read,
+      email_to_send,
+      phone_no_to_send,
+    } = req.body;
+
+    if (!title || !reminderDate) {
+      res.status(400).json({ success: false, error: 'Title and reminderDate are required' });
+      return;
     }
 
-    const reminder = new Reminder(bodyData);
-    await reminder.save();
+    const reminder = await prisma.reminder.create({
+      data: {
+        poId,
+        poNumber,
+        title,
+        description: description || '',
+        reminderDate,
+        repeat: repeat || 'None',
+        status: status || 'Pending',
+        is_read: is_read || false,
+        email_to_send,
+        phone_no_to_send,
+      },
+    });
+
     res.status(201).json({ success: true, data: reminder });
   } catch (error) {
     next(error);
@@ -97,21 +121,20 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 router.put('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      res.status(404).json({ success: false, error: 'Invalid Reminder ID' });
-      return;
-    }
+    const updateData = { ...req.body };
+    delete updateData.id;
 
-    const reminder = await Reminder.findByIdAndUpdate(id, req.body, {
-      new: true,
-      runValidators: true,
+    const reminder = await prisma.reminder.update({
+      where: { id },
+      data: updateData,
     });
-    if (!reminder) {
+
+    res.json({ success: true, data: reminder });
+  } catch (error: any) {
+    if (error.code === 'P2025') {
       res.status(404).json({ success: false, error: 'Reminder not found' });
       return;
     }
-    res.json({ success: true, data: reminder });
-  } catch (error) {
     next(error);
   }
 });
@@ -120,18 +143,17 @@ router.put('/:id', async (req: Request, res: Response, next: NextFunction) => {
 router.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { id } = req.params;
-    if (!mongoose.Types.ObjectId.isValid(id)) {
-      res.status(404).json({ success: false, error: 'Invalid Reminder ID' });
-      return;
-    }
 
-    const reminder = await Reminder.findByIdAndDelete(id);
-    if (!reminder) {
+    await prisma.reminder.delete({
+      where: { id },
+    });
+
+    res.json({ success: true, message: 'Reminder deleted successfully' });
+  } catch (error: any) {
+    if (error.code === 'P2025') {
       res.status(404).json({ success: false, error: 'Reminder not found' });
       return;
     }
-    res.json({ success: true, message: 'Reminder deleted successfully' });
-  } catch (error) {
     next(error);
   }
 });

@@ -1,9 +1,7 @@
 import cron from 'node-cron';
-import mongoose from 'mongoose';
-import Reminder from '../models/Reminder';
-import { sendEmail, isEmailConfigured } from './emailService';
+import { prisma, isDbConnected } from '../config/db';
+import { sendEmailOptimized, isEmailConfigured, parseRecipientEmails } from './emailService';
 import { renderReminderEmailText } from '../utils/emailTemplates';
-import { isDbConnected } from '../config/db';
 
 export interface SchedulerExecutionLog {
   id: string;
@@ -84,7 +82,7 @@ export const processDailyReminders = async (): Promise<{
 
   const details: Array<{ reminderId: string; title: string; status: 'sent' | 'failed' | 'skipped'; error?: string }> = [];
 
-  if (!isDbConnected || mongoose.connection.readyState !== 1) {
+  if (!isDbConnected) {
     console.warn(`[Scheduler] ⚠️ Skipping reminder processing: Database is offline or not connected.`);
     return {
       runAt: formattedRunTime,
@@ -97,9 +95,11 @@ export const processDailyReminders = async (): Promise<{
   }
 
   try {
-    const pendingReminders = await Reminder.find({
-      status: 'Pending',
-      reminderDate: { $lte: todayStr },
+    const pendingReminders = await prisma.reminder.findMany({
+      where: {
+        status: 'Pending',
+        reminderDate: { lte: todayStr },
+      },
     });
 
     let successCount = 0;
@@ -111,12 +111,12 @@ export const processDailyReminders = async (): Promise<{
       console.log(`[Scheduler] [${formattedRunTime}] Found ${pendingReminders.length} pending reminder(s) due.`);
 
       for (const reminder of pendingReminders) {
-        const recipient = reminder.email_to_send || process.env.RECEIVER_EMAIL || process.env.EMAIL_USER;
+        const recipients = parseRecipientEmails(reminder.email_to_send);
 
-        if (!recipient || recipient === 'your_google_email@gmail.com') {
-          console.warn(`[Scheduler] Skipping reminder "${reminder.title}" (${reminder._id}): No valid email recipient configured.`);
+        if (recipients.length === 0) {
+          console.warn(`[Scheduler] Skipping reminder "${reminder.title}" (${reminder.id}): No valid email recipient configured.`);
           details.push({
-            reminderId: reminder._id.toString(),
+            reminderId: reminder.id,
             title: reminder.title,
             status: 'skipped',
             error: 'No valid recipient email address found or email service not configured',
@@ -128,39 +128,51 @@ export const processDailyReminders = async (): Promise<{
           title: reminder.title,
           description: reminder.description,
           reminderDate: reminder.reminderDate,
-          poNumber: reminder.poNumber,
+          poNumber: reminder.poNumber || undefined,
           status: reminder.status,
           repeat: reminder.repeat,
         });
 
         try {
           if (isEmailConfigured()) {
-            await sendEmail({
-              to: recipient,
+            const sendResult = await sendEmailOptimized({
+              to: recipients,
               subject: `[PO Reminder] ${reminder.title} ${reminder.poNumber ? `(${reminder.poNumber})` : ''}`,
               text: emailBody,
             });
-            console.log(`[Scheduler] Email sent successfully for reminder "${reminder.title}" to ${recipient}`);
+            console.log(`[Scheduler] Email sent successfully for reminder "${reminder.title}" to ${recipients.length} recipient(s): ${recipients.join(', ')}`);
+            if (sendResult.failedCount > 0) {
+              console.warn(`[Scheduler] Partial warning: ${sendResult.failedCount} recipient(s) failed out of ${sendResult.total}`);
+            }
           } else {
             console.log(`[Scheduler] Email service not configured in .env. Logging reminder alert for "${reminder.title}".`);
           }
 
-          // Update reminder state
-          reminder.is_read = true; // Mark notification true when email is sent
+          // Update reminder state in Prisma
           if (reminder.repeat && reminder.repeat !== 'None') {
             const nextDate = calculateNextReminderDate(reminder.reminderDate, reminder.repeat);
-            reminder.reminderDate = nextDate;
-            await reminder.save();
+            await prisma.reminder.update({
+              where: { id: reminder.id },
+              data: {
+                is_read: true,
+                reminderDate: nextDate,
+              },
+            });
             console.log(`[Scheduler] Recurring reminder (${reminder.repeat}) updated to next date: ${nextDate}`);
           } else {
-            reminder.status = 'Completed';
-            await reminder.save();
+            await prisma.reminder.update({
+              where: { id: reminder.id },
+              data: {
+                is_read: true,
+                status: 'Completed',
+              },
+            });
             console.log(`[Scheduler] Reminder marked as Completed.`);
           }
 
           successCount++;
           details.push({
-            reminderId: reminder._id.toString(),
+            reminderId: reminder.id,
             title: reminder.title,
             status: 'sent',
           });
@@ -168,7 +180,7 @@ export const processDailyReminders = async (): Promise<{
           failedCount++;
           console.error(`[Scheduler] Failed to send email for reminder "${reminder.title}":`, err.message || err);
           details.push({
-            reminderId: reminder._id.toString(),
+            reminderId: reminder.id,
             title: reminder.title,
             status: 'failed',
             error: err.message || String(err),

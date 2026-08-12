@@ -18,12 +18,20 @@ import { ReminderSetupDialog } from './components/ReminderSetupDialog';
 import type { PurchaseOrder } from './types';
 import { exportPOToPDF, printPODocument } from './utils/pdfExport';
 
+import { AuthLoadingScreen } from './components/auth/AuthLoadingScreen';
+import { LogoutModal } from './components/auth/LogoutModal';
+
 const MainLayout: React.FC = () => {
   const { purchaseOrders, companySettings, toasts, removeToast, activityLogs, addReminder, showToast } = useApp();
+  const { logout } = useAuth();
 
   const [activeTab, setActiveTab] = useState<string>('create-po');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+
+  // Logout Modal State
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState<boolean>(false);
+  const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
 
   // Preview & Modal state
   const [previewPOId, setPreviewPOId] = useState<string | null>(null);
@@ -45,6 +53,19 @@ const MainLayout: React.FC = () => {
   const handleNewPO = () => {
     setActiveTab('create-po');
     setResetPOTrigger(prev => prev + 1);
+  };
+
+  const handleConfirmLogout = async () => {
+    try {
+      setIsLoggingOut(true);
+      await logout();
+      showToast('Successfully signed out.', 'info');
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsLoggingOut(false);
+      setIsLogoutModalOpen(false);
+    }
   };
 
   const handlePreviewPO = (poId: string) => {
@@ -98,6 +119,7 @@ const MainLayout: React.FC = () => {
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
         onNewPO={handleNewPO}
+        onRequestLogout={() => setIsLogoutModalOpen(true)}
       />
 
       {/* Main Content Viewport */}
@@ -106,6 +128,7 @@ const MainLayout: React.FC = () => {
           activeTab={activeTab}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
           onNavigate={handleNavigate}
+          onRequestLogout={() => setIsLogoutModalOpen(true)}
         />
 
         <main
@@ -125,6 +148,14 @@ const MainLayout: React.FC = () => {
           {activeTab === 'reminders' && <RemindersPage />}
         </main>
       </div>
+
+      {/* Sign Out Confirmation Modal */}
+      <LogoutModal
+        isOpen={isLogoutModalOpen}
+        onClose={() => setIsLogoutModalOpen(false)}
+        onConfirm={handleConfirmLogout}
+        isLoading={isLoggingOut}
+      />
 
       {/* PURCHASE ORDER PREVIEW MODAL (Document Replica) */}
       <Modal
@@ -271,12 +302,33 @@ const MainLayout: React.FC = () => {
   );
 };
 
+// Auth
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { LoginPage } from './pages/LoginPage';
+
+const AuthGuard: React.FC = () => {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <AuthLoadingScreen />;
+  }
+
+  if (!isAuthenticated) {
+    return <LoginPage />;
+  }
+
+  return <MainLayout />;
+};
+
 export function App() {
   return (
-    <AppProvider>
-      <MainLayout />
-    </AppProvider>
+    <AuthProvider>
+      <AppProvider>
+        <AuthGuard />
+      </AppProvider>
+    </AuthProvider>
   );
 }
 
 export default App;
+

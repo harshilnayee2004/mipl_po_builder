@@ -1,25 +1,33 @@
-services:
-  mongodb:
-    image: mongo:latest
-    container_name: po_builder_mongodb
-    restart: always
-    ports:
-      - "27017:27017"
-    environment:
-      MONGO_INITDB_DATABASE: po-builder
-    volumes:
-      - mongodb_data:/data/db
+version: '3.8'
 
-  mongo-express:
-    image: mongo-express:latest
-    container_name: po_builder_mongo_express
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: po_builder_postgres
     restart: always
     ports:
-      - "8081:8081"
+      - "5433:5432"
     environment:
-      ME_CONFIG_MONGODB_URL: mongodb://mongodb:27017
-      ME_CONFIG_BASICAUTH: "false"
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-po_builder}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - po_builder_network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-po_builder}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
 volumes:
-  mongodb_data:
+  postgres_data:
+    name: po_builder_postgres_data
     driver: local
+
+networks:
+  po_builder_network:
+    name: po_builder_network
+    driver: bridge

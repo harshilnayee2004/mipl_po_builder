@@ -5,7 +5,9 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api'
 export const reminderApi = {
   async getReminders(): Promise<Reminder[]> {
     try {
-      const response = await fetch(`${API_BASE_URL}/reminders`);
+      const response = await fetch(`${API_BASE_URL}/reminders`, {
+        credentials: 'include',
+      });
       if (!response.ok) throw new Error('Failed to fetch reminders');
       const json = await response.json();
       return json.success && Array.isArray(json.data) ? json.data : [];
@@ -25,6 +27,7 @@ export const reminderApi = {
       const response = await fetch(`${API_BASE_URL}/reminders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify(payload),
       });
       if (!response.ok) throw new Error('Failed to create reminder');
@@ -44,6 +47,7 @@ export const reminderApi = {
       const response = await fetch(`${API_BASE_URL}/reminders/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify(reminderData),
       });
       if (!response.ok) throw new Error('Failed to update reminder');
@@ -62,6 +66,7 @@ export const reminderApi = {
     try {
       const response = await fetch(`${API_BASE_URL}/reminders/${id}`, {
         method: 'DELETE',
+        credentials: 'include',
       });
       const json = await response.json();
       return !!json.success;

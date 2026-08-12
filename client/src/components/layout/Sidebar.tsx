@@ -4,9 +4,11 @@ import {
   Bell,
   ChevronLeft,
   ChevronRight,
-  Plus
+  Plus,
+  LogOut
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
 import { clsx } from 'clsx';
 
 interface SidebarProps {
@@ -15,6 +17,7 @@ interface SidebarProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
   onNewPO?: () => void;
+  onRequestLogout?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -22,9 +25,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onNavigate,
   collapsed,
   onToggleCollapse,
-  onNewPO
+  onNewPO,
+  onRequestLogout
 }) => {
   const { companySettings, reminders } = useApp();
+  const { user, logout } = useAuth();
+
+  const handleLogout = () => {
+    if (onRequestLogout) {
+      onRequestLogout();
+    } else {
+      logout();
+    }
+  };
 
   const overdueCount = reminders.filter(r => r.status === 'Overdue' || (r.status === 'Pending' && r.reminderDate < new Date().toISOString().split('T')[0])).length;
 
@@ -135,16 +148,46 @@ export const Sidebar: React.FC<SidebarProps> = ({
         })}
       </div>
 
-      {/* Footer Collapse Toggle */}
-      <div className="p-3 border-t border-slate-200/80 flex items-center justify-between">
-        <button
-          onClick={onToggleCollapse}
-          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors mx-auto"
-          title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-        >
-          {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-        </button>
+      {/* User Session Footer */}
+      <div className="p-3 border-t border-slate-200/80 space-y-2">
+        {!collapsed && user && (
+          <div className="flex items-center justify-between px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-100">
+            <div className="flex flex-col truncate pr-2">
+              <span className="text-xs font-bold text-slate-900 truncate">{user.name}</span>
+              <span className="text-[10px] text-slate-500 truncate">{user.email}</span>
+            </div>
+            <button
+              onClick={handleLogout}
+              className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+              title="Sign Out"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {collapsed && (
+          <button
+            onClick={handleLogout}
+            className="w-full flex justify-center p-2.5 rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+            title="Sign Out"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
+        )}
+
+        {/* Collapse Toggle Button */}
+        <div className="flex items-center justify-between pt-1">
+          <button
+            onClick={onToggleCollapse}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors mx-auto"
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          >
+            {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+          </button>
+        </div>
       </div>
     </aside>
   );
 };
+

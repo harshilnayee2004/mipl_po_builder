@@ -1,9 +1,10 @@
 import { Router, Request, Response, NextFunction } from 'express';
 import {
   verifyEmailConnection,
-  sendEmail,
+  sendEmailOptimized,
   sendTestEmail,
   isEmailConfigured,
+  parseRecipientEmails,
 } from '../services/emailService';
 
 const router = Router();
@@ -21,7 +22,7 @@ router.get('/verify', async (_req: Request, res: Response, next: NextFunction) =
   }
 });
 
-// POST /api/email/send - Send a custom email
+// POST /api/email/send - Send a custom email (supports comma-separated recipients & rate limiting)
 router.post('/send', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { to, subject, text, html } = req.body;
@@ -43,31 +44,27 @@ router.post('/send', async (req: Request, res: Response, next: NextFunction) => 
       return;
     }
 
-    const info = await sendEmail({ to, subject, text, html });
+    const multiResult = await sendEmailOptimized({ to, subject, text, html });
     res.json({
-      success: true,
-      message: 'Email sent successfully',
-      data: {
-        messageId: info.messageId,
-        accepted: info.accepted,
-        rejected: info.rejected,
-      },
+      success: multiResult.successCount > 0,
+      message: `Email process completed. Sent: ${multiResult.successCount}, Failed: ${multiResult.failedCount}`,
+      data: multiResult,
     });
   } catch (error) {
     next(error);
   }
 });
 
-// POST /api/email/test - Send test email
+// POST /api/email/test - Send test email (supports comma-separated recipients & rate limiting)
 router.post('/test', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { to } = req.body;
-    const recipient = to || process.env.EMAIL_USER;
+    const recipients = parseRecipientEmails(to);
 
-    if (!recipient || recipient === 'your_google_email@gmail.com') {
+    if (recipients.length === 0) {
       res.status(400).json({
         success: false,
-        error: 'Please provide a valid recipient email address in request body {"to": "user@example.com"}',
+        error: 'Please provide valid recipient email address(es) in request body {"to": "user1@example.com, user2@example.com"} or configure RECEIVER_EMAIL in .env',
       });
       return;
     }
@@ -81,14 +78,11 @@ router.post('/test', async (req: Request, res: Response, next: NextFunction) => 
       return;
     }
 
-    const info = await sendTestEmail(recipient);
+    const multiResult = await sendTestEmail(to);
     res.json({
       success: true,
-      message: `Test email sent successfully to ${recipient}`,
-      data: {
-        messageId: info.messageId,
-        accepted: info.accepted,
-      },
+      message: `Test email process completed for ${recipients.length} recipient(s). Sent: ${multiResult.successCount}, Failed: ${multiResult.failedCount}`,
+      data: multiResult,
     });
   } catch (error) {
     next(error);
@@ -96,3 +90,4 @@ router.post('/test', async (req: Request, res: Response, next: NextFunction) => 
 });
 
 export default router;
+

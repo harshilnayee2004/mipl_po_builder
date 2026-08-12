@@ -1,12 +1,16 @@
 import express, { Request, Response } from 'express';
 import cors from 'cors';
+import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import { connectDB } from './config/db';
 import { errorHandler } from './middleware/errorHandler';
+import authRoutes from './routes/authRoutes';
 import reminderRoutes from './routes/reminderRoutes';
 import emailRoutes from './routes/emailRoutes';
 import { isEmailConfigured } from './services/emailService';
 import { initReminderScheduler } from './services/reminderScheduler';
+import { seedInitialUser } from './scripts/seedUser';
+import { protect } from './middleware/authMiddleware';
 
 dotenv.config({ override: true });
 
@@ -14,12 +18,13 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
 
-// Connect Database
-connectDB();
+// Connect Database & Seed System User
+connectDB().then(() => {
+  seedInitialUser();
+});
 
 // Initialize Daily 10:00 AM Cron Scheduler
 initReminderScheduler();
-
 
 // Middleware
 app.use(
@@ -28,6 +33,7 @@ app.use(
     credentials: true,
   })
 );
+app.use(cookieParser());
 app.use(express.json({ limit: '5mb' }));
 app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 
@@ -42,9 +48,9 @@ app.get('/health', (_req: Request, res: Response) => {
 });
 
 // API Routes
-app.use('/api/reminders', reminderRoutes);
-app.use('/api/email', emailRoutes);
-
+app.use('/api/auth', authRoutes);
+app.use('/api/reminders', protect, reminderRoutes);
+app.use('/api/email', protect, emailRoutes);
 
 // 404 Handler
 app.use((_req: Request, res: Response) => {
@@ -56,7 +62,7 @@ app.use(errorHandler);
 
 // Start Server
 app.listen(PORT, () => {
-  console.log(`[Server] Reminder Service running on http://localhost:${PORT}`);
+  console.log(`[Server] Service running on http://localhost:${PORT}`);
 });
 
 export default app;

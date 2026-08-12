@@ -1,23 +1,30 @@
-import React, { useState, useEffect } from 'react';
-import { Search, FileText, Download, Laptop, Check } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Search, FileText, Download, LogOut, User } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
 import { Button } from '../ui';
 
 interface HeaderProps {
   activeTab: string;
   onOpenCommandPalette: () => void;
   onNavigate: (tab: string) => void;
+  onRequestLogout?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   activeTab,
   onOpenCommandPalette,
-  onNavigate
+  onNavigate,
+  onRequestLogout
 }) => {
   const { showToast } = useApp();
+  const { user, logout } = useAuth();
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isStandalone, setIsStandalone] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
+  const [isProfileOpen, setIsProfileOpen] = useState(false);
+
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Check if running as standalone app
@@ -45,6 +52,17 @@ export const Header: React.FC<HeaderProps> = ({
     };
   }, []);
 
+  // Close profile dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsProfileOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   const handleInstallClick = async () => {
     if (deferredPrompt) {
       deferredPrompt.prompt();
@@ -67,6 +85,15 @@ export const Header: React.FC<HeaderProps> = ({
       case 'reminders': return 'Reminders & Notifications';
       default: return 'PO Builder';
     }
+  };
+
+  const getInitials = (name?: string) => {
+    if (!name) return 'MI';
+    const parts = name.trim().split(' ');
+    if (parts.length >= 2) {
+      return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+    }
+    return name.slice(0, 2).toUpperCase();
   };
 
   return (
@@ -101,7 +128,7 @@ export const Header: React.FC<HeaderProps> = ({
           </kbd>
         </button>
 
-        {/* Download / Install Desktop App Button (hidden when installed or in standalone mode) */}
+        {/* Download / Install Desktop App Button */}
         {!isStandalone && !isInstalled && (
           <Button
             onClick={handleInstallClick}
@@ -115,11 +142,46 @@ export const Header: React.FC<HeaderProps> = ({
           </Button>
         )}
 
-        {/* User Profile Avatar */}
-        <div className="h-7 w-7 rounded-full bg-blue-600 text-white font-semibold text-xs flex items-center justify-center shadow-2xs">
-          MI
+        {/* User Profile Dropdown */}
+        <div className="relative" ref={dropdownRef}>
+          <button
+            onClick={() => setIsProfileOpen(!isProfileOpen)}
+            className="flex items-center gap-2 p-1 rounded-lg hover:bg-slate-100 transition-colors"
+            title="User Profile & Settings"
+          >
+            <div className="h-8 w-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-2xs">
+              {getInitials(user?.name)}
+            </div>
+          </button>
+
+          {isProfileOpen && (
+            <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-slate-200 py-1 z-50 text-xs">
+              <div className="px-4 py-2 border-b border-slate-100">
+                <p className="font-bold text-slate-900 truncate">{user?.name || 'Maharshi Admin'}</p>
+                <p className="text-slate-500 text-[11px] truncate mt-0.5">{user?.email || 'admin@maharshi.com'}</p>
+              </div>
+
+              <div className="py-1">
+                <button
+                  onClick={() => {
+                    setIsProfileOpen(false);
+                    if (onRequestLogout) {
+                      onRequestLogout();
+                    } else {
+                      logout();
+                    }
+                  }}
+                  className="w-full text-left px-4 py-2 text-red-600 hover:bg-red-50 flex items-center gap-2 font-medium transition-colors"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Sign Out</span>
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </header>
   );
 };
+

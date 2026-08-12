@@ -1,0 +1,39 @@
+// Prisma Schema for Maharshi Industries PO Builder (PostgreSQL)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  name      String
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("users")
+}
+
+model Reminder {
+  id               String   @id @default(uuid())
+  poId             String?
+  poNumber         String?
+  title            String
+  description      String   @default("")
+  reminderDate     String
+  repeat           String   @default("None") // 'None' | 'Daily' | 'Weekly' | 'Monthly'
+  status           String   @default("Pending") // 'Pending' | 'Completed' | 'Overdue'
+  is_read          Boolean  @default(false)
+  email_to_send    String?
+  phone_no_to_send String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@map("reminders")
+}

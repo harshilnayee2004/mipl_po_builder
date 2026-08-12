@@ -8,8 +8,8 @@ Enterprise Purchase Order Generator with Automated 1-Hour Reminder Scheduler, Go
 
 Before setting up the application, ensure you have installed:
 1. **Node.js** (v18.0.0 or higher): [https://nodejs.org](https://nodejs.org)
-2. **MongoDB Community Server**: [https://www.mongodb.com/try/download/community](https://www.mongodb.com/try/download/community)  
-   *(or a MongoDB Atlas connection URI)*
+2. **PostgreSQL Database**: [https://www.postgresql.org/download/](https://www.postgresql.org/download/)  
+   *(or run via `docker-compose up -d`)*
 
 ---
 
@@ -37,7 +37,7 @@ Check the `server/.env` file and update your configuration if needed:
 
 ```env
 PORT=5000
-MONGODB_URI=mongodb://127.0.0.1:27017/po-builder
+DATABASE_URL="postgresql://postgres:postgres@localhost:5432/po_builder?schema=public"
 CLIENT_ORIGIN=http://localhost:5173
 
 # Email Service Configuration (Google Nodemailer)
