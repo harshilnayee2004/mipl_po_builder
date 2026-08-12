@@ -1,0 +1,408 @@
+import React, { useState, useEffect } from 'react';
+import confetti from 'canvas-confetti';
+import { Printer, Download, Sparkles, Bell, Loader2, ChevronRight } from 'lucide-react';
+import { AppProvider, useApp } from './context/AppContext';
+import { Sidebar } from './components/layout/Sidebar';
+import { Header } from './components/layout/Header';
+import { CommandPalette } from './components/layout/CommandPalette';
+import { Toaster, Modal, Button, TooltipProvider } from './components/ui';
+
+// Pages
+import { CreatePOPage } from './pages/CreatePOPage';
+import { POListPage } from './pages/POListPage';
+import { RemindersPage } from './pages/RemindersPage';
+
+// Printable Document
+import { PurchaseOrderDocument } from './components/po/PurchaseOrderDocument';
+import { POTimeline } from './components/po/POTimeline';
+import { ReminderSetupDialog } from './components/ReminderSetupDialog';
+import type { PurchaseOrder } from './types';
+import { exportPOToPDF, printPODocument } from './utils/pdfExport';
+
+import { AuthLoadingScreen } from './components/auth/AuthLoadingScreen';
+import { LogoutModal } from './components/auth/LogoutModal';
+
+const MainLayout: React.FC = () => {
+  const { purchaseOrders, companySettings, toasts, removeToast, activityLogs, addReminder, showToast } = useApp();
+  const { logout } = useAuth();
+
+  const [activeTab, setActiveTab] = useState<string>('create-po');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+
+  // Logout Modal State
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState<boolean>(false);
+  const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
+
+  // Preview & Modal state
+  const [previewPOId, setPreviewPOId] = useState<string | null>(null);
+  const [isExportingPDF, setIsExportingPDF] = useState<boolean>(false);
+  const [showReminderSetup, setShowReminderSetup] = useState<boolean>(false);
+  const [exportedPO, setExportedPO] = useState<PurchaseOrder | null>(null);
+
+  // New PO state
+  const [resetPOTrigger, setResetPOTrigger] = useState<number>(0);
+
+  // Quick Add Reminder Modal for PO
+  const [reminderTargetPO, setReminderTargetPO] = useState<PurchaseOrder | null>(null);
+  const [remTitle, setRemTitle] = useState('');
+
+  // Editing PO state (persisted to localStorage)
+  const [editingPoId, setEditingPoId] = useState<string | null>(() => {
+    return localStorage.getItem('pf_editing_po_id') || null;
+  });
+
+  useEffect(() => {
+    if (editingPoId) {
+      localStorage.setItem('pf_editing_po_id', editingPoId);
+    } else {
+      localStorage.removeItem('pf_editing_po_id');
+    }
+  }, [editingPoId]);
+
+  const handleNavigate = (tab: string, extraId?: string) => {
+    if (extraId === 'NEW') {
+      handleNewPO();
+    } else if (extraId) {
+      setEditingPoId(extraId);
+      setActiveTab(tab);
+    } else {
+      setActiveTab(tab);
+    }
+  };
+
+  const handleNewPO = () => {
+    setEditingPoId(null);
+    localStorage.removeItem('pf_editing_po_id');
+    localStorage.removeItem('pf_po_form_data');
+    setActiveTab('create-po');
+    setResetPOTrigger(prev => prev + 1);
+  };
+
+  const handleConfirmLogout = async () => {
+    try {
+      setIsLoggingOut(true);
+      await logout();
+      showToast('Successfully signed out.', 'info');
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsLoggingOut(false);
+      setIsLogoutModalOpen(false);
+    }
+  };
+
+  const handlePreviewPO = (poId: string) => {
+    setPreviewPOId(poId);
+    confetti({
+      particleCount: 40,
+      spread: 60,
+      origin: { y: 0.6 }
+    });
+  };
+
+  const handlePrintDocument = () => {
+    printPODocument();
+  };
+
+  const handleExportPDF = async (po: PurchaseOrder) => {
+    try {
+      setIsExportingPDF(true);
+      showToast('Generating Purchase Order PDF...', 'info');
+      await exportPOToPDF(po, companySettings);
+      showToast('PDF exported and downloaded successfully!', 'success');
+      setExportedPO(po);
+      setShowReminderSetup(true);
+    } catch (err) {
+      console.error(err);
+      showToast('Failed to export PDF. Opening print dialog instead...', 'error');
+      printPODocument();
+    } finally {
+      setIsExportingPDF(false);
+    }
+  };
+
+  const activePreviewPO = purchaseOrders.find(p => p.id === previewPOId);
+
+  return (
+    <div className="flex h-screen bg-slate-50 text-slate-900 overflow-hidden font-sans">
+      {/* Toast Notifications */}
+      <Toaster />
+
+      {/* Global Command Palette (Ctrl+K) */}
+      <CommandPalette
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        onOpen={() => setIsCommandPaletteOpen(true)}
+        onNavigate={handleNavigate}
+      />
+
+      {/* Collapsible Sidebar */}
+      <Sidebar
+        activeTab={activeTab}
+        onNavigate={handleNavigate}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+        onNewPO={handleNewPO}
+        onRequestLogout={() => setIsLogoutModalOpen(true)}
+      />
+
+      {/* Main Content Viewport */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+        <Header
+          activeTab={activeTab}
+          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+          onNavigate={handleNavigate}
+          onRequestLogout={() => setIsLogoutModalOpen(true)}
+        />
+
+        <main
+          className={
+            activeTab === 'create-po'
+              ? 'flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 pb-4 sm:pb-6 lg:pb-8 pt-0'
+              : 'flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8'
+          }
+        >
+          {/* Always mounted – hidden when on another tab to avoid remount resetting state */}
+          <div className={activeTab === 'create-po' ? 'contents' : 'hidden'}>
+            <CreatePOPage
+              onNavigate={handleNavigate}
+              resetPOTrigger={resetPOTrigger}
+              editingPoId={editingPoId}
+              onClearEditPO={() => setEditingPoId(null)}
+            />
+          </div>
+
+          {(activeTab === 'po-history' || activeTab === 'po-list') && (
+            <POListPage
+              onNavigate={handleNavigate}
+              onPreviewPO={handlePreviewPO}
+              onEditPO={(poId) => {
+                setEditingPoId(poId);
+                setActiveTab('create-po');
+              }}
+              onAddReminderForPO={(po) => setReminderTargetPO(po)}
+            />
+          )}
+
+          {activeTab === 'reminders' && <RemindersPage />}
+        </main>
+      </div>
+
+      {/* Floating PO-in-progress indicator */}
+      {activeTab !== 'create-po' && (
+        <div className="fixed bottom-6 right-6 z-40 animate-in slide-in-from-bottom-3 fade-in duration-250">
+          <button
+            onClick={() => setActiveTab('create-po')}
+            className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-full shadow-md shadow-black/[0.06] hover:border-slate-300 hover:shadow-lg hover:shadow-black/[0.09] hover:-translate-y-px transition-all duration-150 group cursor-pointer"
+            title="Return to PO Builder"
+          >
+            {/* Pulse dot */}
+            <span className="relative flex h-2 w-2 flex-shrink-0">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-50" />
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500" />
+            </span>
+
+            {/* Label + PO number */}
+            <span className="text-xs font-medium text-slate-500 group-hover:text-slate-700 transition-colors">
+              PO in progress
+              {purchaseOrders.find(p => p.id === editingPoId)?.poNumber && (
+                <>
+                  <span className="mx-1.5 text-slate-300">·</span>
+                  <span className="font-mono font-semibold text-slate-800">
+                    {purchaseOrders.find(p => p.id === editingPoId)!.poNumber}
+                  </span>
+                </>
+              )}
+            </span>
+
+            <ChevronRight className="w-3 h-3 text-slate-400 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+          </button>
+        </div>
+      )}
+
+      {/* Sign Out Confirmation Modal */}
+      <LogoutModal
+        isOpen={isLogoutModalOpen}
+        onClose={() => setIsLogoutModalOpen(false)}
+        onConfirm={handleConfirmLogout}
+        isLoading={isLoggingOut}
+      />
+
+      {/* PURCHASE ORDER PREVIEW MODAL (Document Replica) */}
+      <Modal
+        isOpen={!!previewPOId}
+        onClose={() => setPreviewPOId(null)}
+        maxWidth="full"
+        title={
+          <div className="flex items-center gap-3">
+            <span className="font-mono font-bold text-blue-600">
+              {activePreviewPO?.poNumber}
+            </span>
+            <span className="text-xs text-slate-500 font-normal">
+              1:1 Printable Document Template Replica
+            </span>
+          </div>
+        }
+      >
+        {activePreviewPO && (
+          <div className="space-y-6">
+            {/* Top Toolbar Actions */}
+            <div className="flex items-center justify-between bg-slate-100 p-3 rounded-xl border border-slate-200 no-print">
+              <div className="text-xs text-slate-600 flex items-center gap-2 font-medium">
+                <Sparkles className="w-4 h-4 text-amber-500" />
+                <span>Visual preview matched to Maharshi Industries PO layout</span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  leftIcon={<Bell className="w-3.5 h-3.5 text-blue-600" />}
+                  onClick={() => {
+                    setReminderTargetPO(activePreviewPO);
+                  }}
+                >
+                  Set Reminder
+                </Button>
+
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    setPreviewPOId(null);
+                    handleNavigate('create-po');
+                  }}
+                >
+                  Edit PO
+                </Button>
+
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={isExportingPDF}
+                  onClick={() => handleExportPDF(activePreviewPO)}
+                  leftIcon={isExportingPDF ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5 text-blue-600" />}
+                  className="text-xs font-medium border-blue-300 text-blue-700 bg-blue-50 hover:bg-blue-100"
+                >
+                  {isExportingPDF ? 'Preparing...' : 'Save as PDF'}
+                </Button>
+
+                <Button
+                  size="sm"
+                  onClick={handlePrintDocument}
+                  leftIcon={<Printer className="w-4 h-4" />}
+                  className="bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-2xs"
+                >
+                  Print PO
+                </Button>
+              </div>
+            </div>
+
+            {/* Document Rendering */}
+            <div className="bg-slate-200 p-4 sm:p-8 rounded-xl overflow-x-auto flex justify-center">
+              <div className="bg-white shadow-2xl border border-slate-300 rounded max-w-[820px] w-full">
+                <PurchaseOrderDocument po={activePreviewPO} settings={companySettings} id="po-modal-print-root" />
+              </div>
+            </div>
+
+            {/* Activity History below preview */}
+            <div className="border-t border-slate-200 pt-6 no-print">
+              <h3 className="text-sm font-bold text-slate-900 mb-4">
+                Activity Audit Log for {activePreviewPO.poNumber}
+              </h3>
+              <POTimeline logs={activityLogs.filter(l => l.poId === activePreviewPO.id)} />
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* QUICK ADD REMINDER MODAL FOR PO */}
+      <Modal
+        isOpen={!!reminderTargetPO}
+        onClose={() => setReminderTargetPO(null)}
+        title={`Add Reminder for ${reminderTargetPO?.poNumber}`}
+        maxWidth="md"
+      >
+        {reminderTargetPO && (
+          <div className="space-y-4 text-xs">
+            <div>
+              <label className="block font-semibold mb-1">Reminder Title</label>
+              <input
+                type="text"
+                value={remTitle}
+                onChange={e => setRemTitle(e.target.value)}
+                placeholder="e.g. Verify dispatch testing video..."
+                className="w-full h-9 px-3 border border-slate-200 rounded-lg bg-white text-slate-900 text-sm focus:outline-none focus:ring-1 focus:ring-blue-600"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-4">
+              <Button variant="outline" onClick={() => setReminderTargetPO(null)}>Cancel</Button>
+              <Button
+                onClick={() => {
+                  if (remTitle) {
+                    addReminder({
+                      poId: reminderTargetPO.id,
+                      poNumber: reminderTargetPO.poNumber,
+                      title: remTitle,
+                      description: `Follow up with ${reminderTargetPO.vendorName} on supply date.`,
+                      reminderDate: reminderTargetPO.dateOfSupply,
+                      repeat: 'None'
+                    });
+                    setReminderTargetPO(null);
+                    setRemTitle('');
+                  }
+                }}
+              >
+                Add Reminder
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* Reminder Setup Dialog after PDF Export */}
+      {exportedPO && (
+        <ReminderSetupDialog
+          isOpen={showReminderSetup}
+          onClose={() => setShowReminderSetup(false)}
+          po={exportedPO}
+        />
+      )}
+    </div>
+  );
+};
+
+// Auth
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { LoginPage } from './pages/LoginPage';
+
+const AuthGuard: React.FC = () => {
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <AuthLoadingScreen />;
+  }
+
+  if (!isAuthenticated) {
+    return <LoginPage />;
+  }
+
+  return <MainLayout />;
+};
+
+export function App() {
+  return (
+    <TooltipProvider>
+      <AuthProvider>
+        <AppProvider>
+          <AuthGuard />
+        </AppProvider>
+      </AuthProvider>
+    </TooltipProvider>
+  );
+}
+
+export default App;
+

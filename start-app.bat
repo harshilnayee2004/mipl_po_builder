@@ -9,7 +9,7 @@ if not exist "node_modules\concurrently" (
 if not exist "server\dist" (
   echo [Info] Building application...
   call npm run build
-) else if not exist "client\dist" (
+) else if not exist "pob-client\dist" (
   echo [Info] Building application...
   call npm run build
 )

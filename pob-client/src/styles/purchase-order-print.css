@@ -1,0 +1,370 @@
+.po-document {
+  box-sizing: border-box;
+  width: 210mm;
+  min-height: 297mm;
+  padding: 8mm;
+  background: #fff;
+  color: #000;
+  font-family: Calibri, "Segoe UI", sans-serif;
+  font-size: 9pt;
+  line-height: 1.2;
+}
+
+.po-document *,
+.po-document *::before,
+.po-document *::after {
+  box-sizing: border-box;
+}
+
+.po-document .po-table {
+  width: 194mm;
+  table-layout: fixed;
+  border-collapse: collapse;
+  border-spacing: 0;
+  margin: 0;
+}
+
+.po-document .po-table th,
+.po-document .po-table td {
+  border: 0.25mm solid #000;
+  padding: 1.1mm 1.4mm;
+  vertical-align: middle;
+  font-size: 9pt;
+  font-weight: 400;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+}
+
+.po-document .po-table th {
+  font-weight: 700;
+}
+
+.po-document .po-header-table {
+  border-bottom: 0;
+}
+
+.po-document .po-header-table td {
+  border-bottom: 0;
+}
+
+.po-document .po-logo-column {
+  width: 28mm;
+}
+
+.po-document .po-header-copy-column {
+  width: 138mm;
+}
+
+.po-document .po-header-table {
+  border: 0.25mm solid #000;
+}
+
+.po-document .po-header-table th,
+.po-document .po-header-table td {
+  border: 0;
+}
+
+.po-document .po-header-table td {
+  padding: 0;
+}
+
+.po-document .po-logo-cell {
+  height: 27mm;
+  padding: 0.4mm 0;
+  text-align: center;
+}
+
+.po-document .po-company-cell {
+  padding: 0.35mm 0;
+  text-align: center;
+  font-size: 8pt;
+}
+
+.po-document .po-company-cell p,
+.po-document .po-contact-cell p,
+.po-document .po-terms-table p {
+  margin: 0;
+}
+
+.po-document .po-company-wordmark {
+  display: block;
+  width: 104mm;
+  height: 12mm;
+  margin: 0 auto 0.2mm;
+  object-fit: contain;
+}
+
+.po-document .po-company-logo {
+  display: block;
+  width: 23mm;
+  height: 23mm;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.po-document .po-iso-logo {
+  display: block;
+  width: 22mm;
+  height: 22mm;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.po-document .po-contact-cell {
+  padding: 0.15mm 1.2mm 0.12mm;
+  text-align: center;
+  font-size: 8pt;
+}
+
+.po-document .po-contact-primary,
+.po-document .po-contact-cin {
+  display: block;
+}
+
+.po-document .po-contact-primary {
+  margin-bottom: 0;
+}
+
+.po-document .po-blue-rule {
+  display: block;
+  height: 0.6mm;
+  margin-top: 0.05mm;
+  background: #002060;
+}
+
+.po-document .po-title-table td {
+  padding: 1.2mm;
+  background: #000;
+  color: #fff;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 1.2pt;
+  font-size: 14pt;
+  font-weight: 700;
+}
+
+.po-document .po-title-table .po-gstin {
+  padding: 0.9mm;
+  background: #fff;
+  color: #000;
+  letter-spacing: 0;
+  font-size: 10pt;
+}
+
+.po-document .po-info-label {
+  width: 35mm;
+}
+
+.po-document .po-info-value {
+  width: 62mm;
+}
+
+.po-document .po-info-table th {
+  text-align: left;
+}
+
+.po-document .po-info-table tr> :nth-child(3) {
+  text-align: right;
+}
+
+.po-document .po-vendor-label {
+  width: 35mm;
+}
+
+.po-document .po-vendor-value {
+  width: 62mm;
+}
+
+.po-document .po-vendor-label-small {
+  width: 24mm;
+}
+
+.po-document .po-vendor-value-small {
+  width: 73mm;
+}
+
+.po-document .po-vendor-table thead th {
+  text-align: left;
+  font-size: 10pt;
+}
+
+.po-document .po-uppercase {
+  text-transform: uppercase;
+}
+
+.po-document .po-preserve-lines {
+  white-space: pre-line;
+}
+
+.po-document .po-item-number {
+  width: 14mm;
+}
+
+.po-document .po-item-description {
+  width: 100mm;
+}
+
+.po-document .po-item-quantity {
+  width: 19mm;
+}
+
+.po-document .po-item-rate {
+  width: 29mm;
+}
+
+.po-document .po-item-total {
+  width: 32mm;
+}
+
+.po-document .po-items-table thead th {
+  height: 11mm;
+  text-align: center;
+}
+
+.po-document .po-items-table tbody td {
+  min-height: 8mm;
+  padding-top: 1.5mm;
+  padding-bottom: 1.5mm;
+}
+
+.po-document .po-center {
+  text-align: center;
+}
+
+.po-document .po-number,
+.po-document .po-totals-table td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.po-document .po-totals-label {
+  width: 162mm;
+}
+
+.po-document .po-totals-value {
+  width: 32mm;
+}
+
+.po-document .po-totals-table th {
+  text-align: right;
+}
+
+.po-document .po-totals-table tfoot th,
+.po-document .po-totals-table tfoot td {
+  font-size: 10pt;
+  font-weight: 700;
+}
+
+.po-document .po-full-column {
+  width: 194mm;
+}
+
+.po-document .po-amount-table th {
+  text-align: left;
+  font-size: 9pt;
+}
+
+.po-document .po-amount-table span {
+  font-weight: 400;
+}
+
+.po-document .po-term-number {
+  width: 10mm;
+}
+
+.po-document .po-term-label {
+  width: 40mm;
+}
+
+.po-document .po-term-content {
+  width: 144mm;
+}
+
+.po-document .po-terms-table thead th {
+  text-align: left;
+}
+
+.po-document .po-terms-table tbody>tr>th:first-child {
+  text-align: center;
+}
+
+.po-document .po-terms-table td {
+  vertical-align: top;
+}
+
+.po-document .po-stamp-column {
+  width: 74mm;
+}
+
+.po-document .po-signature-column {
+  width: 120mm;
+}
+
+.po-document .po-signature-table td {
+  height: 34mm;
+  padding: 2mm;
+  text-align: center;
+}
+
+.po-document .po-stamp-image {
+  display: block;
+  width: 28mm;
+  height: 28mm;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.po-document .po-signature-image {
+  display: block;
+  width: 55mm;
+  height: 28mm;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.po-document .po-jurisdiction-table th {
+  padding: 1.2mm;
+  text-align: center;
+  text-transform: uppercase;
+  letter-spacing: 0.4pt;
+  font-size: 10pt;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 8mm;
+}
+
+@media print {
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    background: #fff;
+  }
+
+  .po-document {
+    margin: -8mm;
+  }
+
+  .po-document .po-table {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .po-document img {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+
+@media screen {
+  .po-document .po-contact-primary {
+    margin-bottom: 0.35mm;
+  }
+
+  .po-document .po-contact-cin {
+    margin-bottom: 1.5mm;
+  }
+}

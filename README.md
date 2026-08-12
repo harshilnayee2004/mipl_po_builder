@@ -25,8 +25,8 @@ npm install
 # Install server dependencies
 cd server && npm install
 
-# Install client dependencies
-cd ../client && npm install
+# Install pob-client dependencies
+cd ../pob-client && npm install
 ```
 
 ---
