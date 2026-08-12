@@ -124,7 +124,7 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
 
         {/* Download / Install Desktop App Button */}
-        {!isStandalone && !isInstalled && (
+        {!isStandalone && !isInstalled && deferredPrompt && (
           <Button
             onClick={handleInstallClick}
             variant="outline"
@@ -132,7 +132,7 @@ export const Header: React.FC<HeaderProps> = ({
             className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border-blue-200 bg-blue-50/60 hover:bg-blue-100 text-blue-700 hover:text-blue-800 transition-all shadow-2xs"
             title="Install PO Builder as Desktop Application"
           >
-            <Download className="w-3.5 h-3.5 text-blue-600 animate-bounce" />
+            <Download className="w-3.5 h-3.5 text-blue-600" />
             <span>Install App</span>
           </Button>
         )}
