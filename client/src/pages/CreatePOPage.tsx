@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { PurchaseOrder, POItem } from '../types';
-import { Button, Input, Select } from '../components/ui';
+import { Button, Input, Select, DatePicker, Textarea } from '../components/ui';
 import { numberToWordsIndian } from '../utils/formatters';
 import { PurchaseOrderDocument } from '../components/po/PurchaseOrderDocument';
 import { exportPOToPDF, printPODocument } from '../utils/pdfExport';
@@ -582,11 +582,11 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                           <label className="block text-[11px] font-medium text-slate-500 mb-1">
                             PO Date :-
                           </label>
-                          <input
-                            type="date"
+                          <DatePicker
                             value={poDate}
-                            onChange={(e) => setPoDate(e.target.value)}
-                            className="w-full text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
+                            onChange={(val) => setPoDate(val)}
+                            placeholder="Select PO Date"
+                            className="h-8 text-xs bg-white border-slate-200"
                           />
                         </div>
 
@@ -594,11 +594,11 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                           <label className="block text-[11px] font-medium text-slate-500 mb-1">
                             Date Of Supply :
                           </label>
-                          <input
-                            type="date"
+                          <DatePicker
                             value={dateOfSupply}
-                            onChange={(e) => setDateOfSupply(e.target.value)}
-                            className="w-full text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
+                            onChange={(val) => setDateOfSupply(val)}
+                            placeholder="Select Supply Date"
+                            className="h-8 text-xs bg-white border-slate-200"
                           />
                         </div>
 
@@ -606,14 +606,15 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                           <label className="block text-[11px] font-medium text-slate-500 mb-1">
                             Reverse Charge (Y/N) :-
                           </label>
-                          <select
+                          <Select
                             value={reverseCharge}
-                            onChange={(e) => setReverseCharge(e.target.value as 'Y' | 'N')}
-                            className="w-full text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
-                          >
-                            <option value="N">N (No)</option>
-                            <option value="Y">Y (Yes)</option>
-                          </select>
+                            onValueChange={(val) => setReverseCharge(val as 'Y' | 'N')}
+                            options={[
+                              { value: 'N', label: 'N (No)' },
+                              { value: 'Y', label: 'Y (Yes)' }
+                            ]}
+                            className="h-8 text-xs bg-white border-slate-200"
+                          />
                         </div>
                       </div>
 
@@ -713,6 +714,20 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                     className="overflow-hidden"
                   >
                     <div className="p-4 space-y-3 text-xs">
+
+                      {/* Saved Vendor Selection List */}
+                      <div className="pb-3 border-b border-slate-100">
+                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                          Select Saved Vendor / Supplier :-
+                        </label>
+                        <Select
+                          value={vendorId}
+                          onValueChange={(val) => handleVendorSelect(val)}
+                          placeholder="Choose vendor from list..."
+                          options={vendors.map(v => ({ value: v.id, label: `${v.name}${v.gstin ? ` (${v.gstin})` : ''}` }))}
+                          className="h-8 text-xs bg-white border-slate-200"
+                        />
+                      </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <div>
@@ -861,6 +876,16 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                               </div>
 
                               <div className="flex items-center gap-2">
+                                {products && products.length > 0 && (
+                                  <div className="w-52">
+                                    <Select
+                                      placeholder="Pick catalog item..."
+                                      onValueChange={(prodId) => handleSelectPresetProduct(idx, prodId)}
+                                      options={products.map(p => ({ value: p.id, label: `${p.code} - ${p.name}` }))}
+                                      className="h-7 text-[11px] bg-slate-50 border-slate-200"
+                                    />
+                                  </div>
+                                )}
 
                                 <button
                                   type="button"
@@ -875,11 +900,11 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
                             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-start">
                               <div className="sm:col-span-7">
-                                <textarea
+                                <Textarea
                                   rows={2}
                                   value={item.description}
                                   onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
-                                  className="w-full text-xs p-2 border border-slate-200 rounded bg-white leading-relaxed focus:border-slate-400 focus:outline-none"
+                                  className="w-full text-xs p-2 bg-white leading-relaxed border-slate-200 min-h-14"
                                   placeholder="Item description & specifications..."
                                 />
                               </div>
@@ -1009,11 +1034,11 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                         <label className="block text-[11px] font-medium text-slate-500 mb-1">
                           1. Payment Terms :-
                         </label>
-                        <textarea
+                        <Textarea
                           rows={4}
                           value={paymentTermsText}
                           onChange={(e) => setPaymentTermsText(e.target.value)}
-                          className="w-full text-xs p-2 border border-slate-200 rounded bg-white font-mono leading-relaxed focus:border-slate-400 focus:outline-none"
+                          className="w-full text-xs p-2 bg-white font-mono leading-relaxed border-slate-200"
                         />
                       </div>
 
@@ -1021,11 +1046,11 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                         <label className="block text-[11px] font-medium text-slate-500 mb-1">
                           2. Terms & Condition :- (Delivery / Spec Terms)
                         </label>
-                        <textarea
+                        <Textarea
                           rows={4}
                           value={deliveryTermsText}
                           onChange={(e) => setDeliveryTermsText(e.target.value)}
-                          className="w-full text-xs p-2 border border-slate-200 rounded bg-white font-mono leading-relaxed focus:border-slate-400 focus:outline-none"
+                          className="w-full text-xs p-2 bg-white font-mono leading-relaxed border-slate-200"
                         />
                       </div>
 

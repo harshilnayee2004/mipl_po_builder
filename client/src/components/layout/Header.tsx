@@ -1,8 +1,17 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Search, FileText, Download, LogOut, User } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Search, FileText, Download, LogOut } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { Button } from '../ui';
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuItem,
+  DropdownMenuGroup,
+} from '../ui';
 
 interface HeaderProps {
   activeTab: string;
@@ -22,9 +31,6 @@ export const Header: React.FC<HeaderProps> = ({
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isStandalone, setIsStandalone] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
-
-  const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Check if running as standalone app
@@ -50,17 +56,6 @@ export const Header: React.FC<HeaderProps> = ({
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
-  }, []);
-
-  // Close profile dropdown on outside click
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsProfileOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
   const handleInstallClick = async () => {
@@ -142,44 +137,44 @@ export const Header: React.FC<HeaderProps> = ({
           </Button>
         )}
 
-        {/* User Profile Dropdown */}
-        <div className="relative" ref={dropdownRef}>
-          <button
-            onClick={() => setIsProfileOpen(!isProfileOpen)}
-            className="flex items-center gap-2 p-1 rounded-lg hover:bg-slate-100 transition-colors"
-            title="User Profile & Settings"
+        {/* User Profile Dropdown Menu */}
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <button
+                className="flex items-center gap-2 p-1 rounded-lg hover:bg-slate-100 transition-colors outline-none cursor-pointer"
+                title="User Profile & Settings"
+              />
+            }
           >
             <div className="h-8 w-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-2xs">
               {getInitials(user?.name)}
             </div>
-          </button>
-
-          {isProfileOpen && (
-            <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-slate-200 py-1 z-50 text-xs">
-              <div className="px-4 py-2 border-b border-slate-100">
-                <p className="font-bold text-slate-900 truncate">{user?.name || 'Maharshi Admin'}</p>
-                <p className="text-slate-500 text-[11px] truncate mt-0.5">{user?.email || 'admin@maharshi.com'}</p>
-              </div>
-
-              <div className="py-1">
-                <button
-                  onClick={() => {
-                    setIsProfileOpen(false);
-                    if (onRequestLogout) {
-                      onRequestLogout();
-                    } else {
-                      logout();
-                    }
-                  }}
-                  className="w-full text-left px-4 py-2 text-red-600 hover:bg-red-50 flex items-center gap-2 font-medium transition-colors"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign Out</span>
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-56 p-1">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="px-3 py-2">
+                <p className="font-bold text-slate-900 truncate text-xs">{user?.name || 'Maharshi Admin'}</p>
+                <p className="text-slate-500 text-[11px] font-normal truncate mt-0.5">{user?.email || 'admin@maharshi.com'}</p>
+              </DropdownMenuLabel>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              className="cursor-pointer font-medium px-3 py-2 text-xs"
+              onClick={() => {
+                if (onRequestLogout) {
+                  onRequestLogout();
+                } else {
+                  logout();
+                }
+              }}
+            >
+              <LogOut className="w-3.5 h-3.5 mr-2 text-rose-600" />
+              <span>Sign Out</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </header>
   );

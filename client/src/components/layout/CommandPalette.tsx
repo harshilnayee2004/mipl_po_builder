@@ -13,26 +13,29 @@ import {
 interface CommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
+  onOpen?: () => void;
   onNavigate: (page: string, extraId?: string) => void;
 }
 
-export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose, onNavigate }) => {
+export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose, onOpen, onNavigate }) => {
   const { purchaseOrders } = useApp();
   const [query, setQuery] = useState('');
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
         e.preventDefault();
-        if (isOpen) onClose();
-        else {
+        if (isOpen) {
+          onClose();
+        } else {
           setQuery('');
+          onOpen?.();
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, onOpen]);
 
   const filteredPOs = purchaseOrders.filter(po => 
     po.poNumber.toLowerCase().includes(query.toLowerCase()) ||

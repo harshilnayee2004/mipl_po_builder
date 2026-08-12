@@ -1,83 +1,92 @@
-import * as React from 'react';
-import { cva, type VariantProps } from 'class-variance-authority';
-import { cn } from '@/lib/utils';
-import type { POStatus } from '../../types';
+import * as React from "react"
+import { mergeProps } from "@base-ui/react/merge-props"
+import { useRender } from "@base-ui/react/use-render"
+import { cva, type VariantProps } from "class-variance-authority"
+
+import { cn } from "@/lib/utils"
 
 const badgeVariants = cva(
-  "inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 select-none",
+  "group/badge inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 overflow-hidden rounded-4xl border border-transparent px-2 py-0.5 text-xs font-medium whitespace-nowrap transition-all focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&>svg]:pointer-events-none [&>svg]:size-3!",
   {
     variants: {
       variant: {
-        default:
-          "border-transparent bg-slate-900 text-white shadow-2xs hover:bg-slate-800",
+        default: "bg-primary text-primary-foreground [a]:hover:bg-primary/80",
         secondary:
-          "border-transparent bg-slate-100 text-slate-900 hover:bg-slate-200/80",
+          "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
         destructive:
-          "border-rose-200 bg-rose-50 text-rose-700",
-        outline: "text-slate-950 border-slate-200",
-        success: "border-emerald-200 bg-emerald-50 text-emerald-700",
-        warning: "border-amber-200 bg-amber-50 text-amber-700",
-        purple: "border-purple-200 bg-purple-50 text-purple-700",
+          "bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20",
+        outline:
+          "border-border text-foreground [a]:hover:bg-muted [a]:hover:text-muted-foreground",
+        ghost:
+          "hover:bg-muted hover:text-muted-foreground dark:hover:bg-muted/50",
+        link: "text-primary underline-offset-4 hover:underline",
+        success: "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300",
+        warning: "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950 dark:text-amber-300",
+        info: "bg-blue-100 text-blue-800 border-blue-200 dark:bg-blue-950 dark:text-blue-300",
+        purple: "bg-purple-100 text-purple-800 border-purple-200 dark:bg-purple-950 dark:text-purple-300",
       },
     },
     defaultVariants: {
       variant: "default",
     },
   }
-);
+)
 
 export interface BadgeProps
-  extends React.HTMLAttributes<HTMLDivElement>,
+  extends useRender.ComponentProps<"span">,
     VariantProps<typeof badgeVariants> {
-  status?: POStatus;
+  status?: string
 }
 
-function Badge({ className, variant, status, children, ...props }: BadgeProps) {
-  if (status) {
-    let statusStyle = "bg-slate-100 text-slate-700 border-slate-200";
-    switch (status) {
-      case 'Draft':
-        statusStyle = "bg-slate-100 text-slate-700 border-slate-200";
-        break;
-      case 'Pending':
-        statusStyle = "bg-amber-50 text-amber-700 border-amber-200";
-        break;
-      case 'Approved':
-        statusStyle = "bg-blue-50 text-blue-700 border-blue-200";
-        break;
-      case 'Sent':
-        statusStyle = "bg-indigo-50 text-indigo-700 border-indigo-200";
-        break;
-      case 'Completed':
-        statusStyle = "bg-emerald-50 text-emerald-700 border-emerald-200";
-        break;
-      case 'Cancelled':
-        statusStyle = "bg-rose-50 text-rose-700 border-rose-200";
-        break;
-    }
+function Badge({
+  className,
+  variant,
+  status,
+  children,
+  render,
+  ...props
+}: BadgeProps) {
+  let resolvedVariant = variant || "default"
+  let content = children
 
-    return (
-      <div className={cn(badgeVariants({ variant: "outline" }), statusStyle, className)} {...props}>
-        <span className="flex items-center gap-1.5">
-          <span className={cn("w-1.5 h-1.5 rounded-full", {
-            'bg-slate-400': status === 'Draft',
-            'bg-amber-500': status === 'Pending',
-            'bg-blue-500': status === 'Approved',
-            'bg-indigo-500': status === 'Sent',
-            'bg-emerald-500': status === 'Completed',
-            'bg-rose-500': status === 'Cancelled',
-          })} />
-          {status}
-        </span>
-      </div>
-    );
+  if (status && !variant) {
+    content = children || status
+    switch (status) {
+      case "Approved":
+      case "Completed":
+        resolvedVariant = "success"
+        break
+      case "Pending":
+        resolvedVariant = "warning"
+        break
+      case "Sent":
+        resolvedVariant = "purple"
+        break
+      case "Cancelled":
+        resolvedVariant = "destructive"
+        break
+      case "Draft":
+      default:
+        resolvedVariant = "secondary"
+        break
+    }
   }
 
-  return (
-    <div className={cn(badgeVariants({ variant }), className)} {...props}>
-      {children}
-    </div>
-  );
+  return useRender({
+    defaultTagName: "span",
+    props: mergeProps<"span">(
+      {
+        className: cn(badgeVariants({ variant: resolvedVariant }), className),
+        children: content,
+      },
+      props
+    ),
+    render,
+    state: {
+      slot: "badge",
+      variant: resolvedVariant,
+    },
+  })
 }
 
-export { Badge, badgeVariants };
+export { Badge, badgeVariants }

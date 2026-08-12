@@ -8,6 +8,7 @@ import {
   defaultCompanySettings 
 } from '../services/mockData';
 import { reminderApi } from '../services/apiService';
+import { toast as shadcnToast } from '../components/ui/toast';
 
 interface Toast {
   id: string;
@@ -136,11 +137,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [companySettings]);
 
   const showToast = (message: string, type: 'success' | 'error' | 'info' | 'warning' = 'info') => {
-    const id = 'toast_' + Date.now() + Math.random().toString(36).substr(2, 4);
-    setToasts(prev => [...prev, { id, type, message }]);
-    setTimeout(() => {
-      removeToast(id);
-    }, 4000);
+    shadcnToast.add({
+      title: type.charAt(0).toUpperCase() + type.slice(1),
+      description: message,
+      type: type
+    });
   };
 
   const removeToast = (id: string) => {

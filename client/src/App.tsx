@@ -5,7 +5,7 @@ import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { CommandPalette } from './components/layout/CommandPalette';
-import { ToastContainer, Modal, Button } from './components/ui';
+import { Toaster, Modal, Button, TooltipProvider } from './components/ui';
 
 // Pages
 import { CreatePOPage } from './pages/CreatePOPage';
@@ -103,12 +103,13 @@ const MainLayout: React.FC = () => {
   return (
     <div className="flex h-screen bg-slate-50 text-slate-900 overflow-hidden font-sans">
       {/* Toast Notifications */}
-      <ToastContainer toasts={toasts} onRemove={removeToast} />
+      <Toaster />
 
       {/* Global Command Palette (Ctrl+K) */}
       <CommandPalette
         isOpen={isCommandPaletteOpen}
         onClose={() => setIsCommandPaletteOpen(false)}
+        onOpen={() => setIsCommandPaletteOpen(true)}
         onNavigate={handleNavigate}
       />
 
@@ -322,11 +323,13 @@ const AuthGuard: React.FC = () => {
 
 export function App() {
   return (
-    <AuthProvider>
-      <AppProvider>
-        <AuthGuard />
-      </AppProvider>
-    </AuthProvider>
+    <TooltipProvider>
+      <AuthProvider>
+        <AppProvider>
+          <AuthGuard />
+        </AppProvider>
+      </AuthProvider>
+    </TooltipProvider>
   );
 }
 

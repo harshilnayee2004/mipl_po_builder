@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { PurchaseOrder } from '../types';
-import { Card, Button, Input, Select, Badge } from '../components/ui';
+import { Card, Button, Input, Select, Badge, DatePicker } from '../components/ui';
 import { formatCurrency, formatDate } from '../utils/formatters';
 
 interface POListPageProps {
@@ -160,10 +160,11 @@ export const POListPage: React.FC<POListPageProps> = ({
           />
 
           {/* Date Picker Filter */}
-          <Input
-            type="date"
+          <DatePicker
             value={dateFilter}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setDateFilter(e.target.value)}
+            onChange={(val) => setDateFilter(val)}
+            placeholder="Filter by date..."
+            className="h-8 text-xs bg-white border-slate-200"
           />
         </div>
 
