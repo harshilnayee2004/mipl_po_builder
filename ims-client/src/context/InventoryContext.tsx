@@ -14,26 +14,26 @@ interface InventoryContextType {
   items: InventoryItem[];
   usersList: User[];
   selectedProjectId: string | null; // null = General Items, 'ALL' = All Items, string = Specific Project
-  activeTab: 'projects' | 'general' | 'items' | 'po-sync';
+  activeTab: 'projects' | 'items' | 'po-sync' | 'users';
   searchQuery: string;
   isLoadingProjects: boolean;
   isLoadingItems: boolean;
   toasts: ToastMessage[];
-  
+
   // Actions
-  setActiveTab: (tab: 'projects' | 'general' | 'items' | 'po-sync') => void;
+  setActiveTab: (tab: 'projects' | 'items' | 'po-sync' | 'users') => void;
   setSelectedProjectId: (id: string | null) => void;
   setSearchQuery: (query: string) => void;
   showToast: (message: string, type?: ToastMessage['type']) => void;
   removeToast: (id: string) => void;
-  
+
   // Refreshes
   refreshProjects: () => Promise<void>;
   refreshItems: (params?: { projectId?: string; isGeneral?: boolean }) => Promise<void>;
   refreshUsers: () => Promise<void>;
 
   // RBAC Helpers
-  getUserProjectRole: (projectId?: string | null) => 'EDITOR' | 'VIEWER' | null;
+  getUserProjectRole: (projectId?: string | null) => 'TL' | 'EDITOR' | 'VIEWER' | null;
   canEditProject: (projectId?: string | null) => boolean;
 }
 
@@ -46,7 +46,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [items, setItems] = useState<InventoryItem[]>([]);
   const [usersList, setUsersList] = useState<User[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>('ALL');
-  const [activeTab, setActiveTab] = useState<'projects' | 'general' | 'items' | 'po-sync'>('projects');
+  const [activeTab, setActiveTab] = useState<'projects' | 'items' | 'po-sync' | 'users'>('projects');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const [isLoadingProjects, setIsLoadingProjects] = useState<boolean>(false);
@@ -123,7 +123,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // RBAC Helper functions
   const getUserProjectRole = useCallback(
-    (projectId?: string | null): 'EDITOR' | 'VIEWER' | null => {
+    (projectId?: string | null): 'TL' | 'EDITOR' | 'VIEWER' | null => {
       if (!user) return null;
       if (user.isAdmin) return 'EDITOR';
       if (!projectId) return user.hasImsAccess ? 'EDITOR' : null;
@@ -137,7 +137,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const canEditProject = useCallback(
     (projectId?: string | null): boolean => {
       const role = getUserProjectRole(projectId);
-      return role === 'EDITOR';
+      return role === 'EDITOR' || role === 'TL';
     },
     [getUserProjectRole]
   );

@@ -11,6 +11,15 @@ export interface UserProfile {
     projectId: string;
     role: ProjectRole;
   }>;
+  memberships?: Array<{
+    projectId: string;
+    role: ProjectRole;
+    project: {
+      id: string;
+      name: string;
+      code: string;
+    };
+  }>;
 }
 
 export interface User {

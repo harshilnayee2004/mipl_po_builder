@@ -8,6 +8,7 @@ import {
   CommandGroup,
   CommandItem,
 } from '../ui/command';
+import { useEffect, useState } from 'react';
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -36,7 +37,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose, onOpen]);
 
-  const filteredPOs = purchaseOrders.filter(po => 
+  const filteredPOs = purchaseOrders.filter(po =>
     po.poNumber.toLowerCase().includes(query.toLowerCase()) ||
     po.vendorName.toLowerCase().includes(query.toLowerCase())
   ).slice(0, 4);

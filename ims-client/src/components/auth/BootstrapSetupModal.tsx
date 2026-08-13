@@ -53,7 +53,7 @@ export const BootstrapSetupModal: React.FC = () => {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
       <Card className="w-full max-w-md shadow-xl overflow-hidden p-0">
-        
+
         {/* Header */}
         <div className="bg-slate-900 p-6 text-white text-center">
           <div className="w-12 h-12 rounded-xl bg-white/10 p-2 mx-auto mb-3 flex items-center justify-center border border-white/20">
@@ -61,7 +61,7 @@ export const BootstrapSetupModal: React.FC = () => {
           </div>
           <h2 className="text-lg font-bold tracking-tight">System Initialization Setup</h2>
           <p className="text-xs text-slate-300 mt-1">
-            Create the first System Administrator account for ProcureFlow.
+            Create the first System Administrator account for Inventory Management System.
           </p>
         </div>
 

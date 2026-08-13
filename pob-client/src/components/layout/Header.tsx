@@ -93,16 +93,18 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="h-14 bg-white border-b border-slate-200/80 px-6 flex items-center justify-between sticky top-0 z-20 no-print backdrop-blur-md bg-white/90">
+    <header className="h-14 bg-background/95 border-b border-border/80 px-6 flex items-center justify-between sticky top-0 z-20 no-print backdrop-blur-md">
       {/* Left: Title & Breadcrumbs */}
       <div className="flex items-center gap-3">
-        <div className="flex items-center gap-2 text-xs text-slate-500">
-          <FileText className="w-3.5 h-3.5 text-slate-500" />
-          <span className="hover:text-slate-900 cursor-pointer font-medium transition-colors" onClick={() => onNavigate('create-po')}>
+        <div className="p-1.5 bg-muted text-muted-foreground border border-border/40 rounded-md">
+          <FileText className="w-4 h-4" />
+        </div>
+        <div className="flex items-center gap-2 text-xs font-medium select-none">
+          <span className="text-muted-foreground/80 hover:text-foreground transition-colors cursor-pointer font-medium" onClick={() => onNavigate('create-po')}>
             PO Builder
           </span>
-          <span className="text-slate-300">/</span>
-          <span className="font-semibold text-slate-900">
+          <span className="text-muted-foreground/40">/</span>
+          <span className="font-semibold text-foreground">
             {getBreadcrumbTitle(activeTab)}
           </span>
         </div>
@@ -110,19 +112,6 @@ export const Header: React.FC<HeaderProps> = ({
 
       {/* Right Actions Bar */}
       <div className="flex items-center gap-3">
-        {/* Command Palette Trigger Search Box */}
-        <button
-          onClick={onOpenCommandPalette}
-          className="hidden sm:flex items-center gap-3 px-3 py-1.5 bg-slate-50/80 hover:bg-slate-100/80 border border-slate-200/60 rounded-lg text-xs text-slate-500 transition-all w-52 justify-between group"
-        >
-          <span className="flex items-center gap-2">
-            <Search className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-600 transition-colors" />
-            <span>Search...</span>
-          </span>
-          <kbd className="px-1.5 py-0.5 text-[10px] font-semibold text-slate-400 bg-white rounded border border-slate-200/60 font-mono">
-            Ctrl+K
-          </kbd>
-        </button>
 
         {/* Download / Install Desktop App Button */}
         {!isStandalone && !isInstalled && deferredPrompt && (
@@ -130,10 +119,10 @@ export const Header: React.FC<HeaderProps> = ({
             onClick={handleInstallClick}
             variant="outline"
             size="sm"
-            className="flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg border-blue-200 bg-blue-50/60 hover:bg-blue-100 text-blue-700 hover:text-blue-800 transition-all shadow-2xs"
+            className="flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md border border-border bg-background hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-all cursor-pointer shadow-3xs"
             title="Install PO Builder as Desktop Application"
           >
-            <Download className="w-3.5 h-3.5 text-blue-600" />
+            <Download className="w-3.5 h-3.5 text-muted-foreground" />
             <span>Install App</span>
           </Button>
         )}
@@ -143,26 +132,26 @@ export const Header: React.FC<HeaderProps> = ({
           <DropdownMenuTrigger
             render={
               <button
-                className="flex items-center gap-2 p-1 rounded-lg hover:bg-slate-100 transition-colors outline-none cursor-pointer"
+                className="flex items-center gap-2 p-1 rounded-md hover:bg-sidebar-accent transition-colors outline-none cursor-pointer"
                 title="User Profile & Settings"
               />
             }
           >
-            <div className="h-8 w-8 rounded-full bg-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-2xs">
+            <div className="h-8 w-8 rounded-full bg-linear-to-br from-indigo-500 to-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-3xs select-none">
               {getInitials(user?.name)}
             </div>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56 p-1">
+          <DropdownMenuContent align="end" className="w-56 p-1 border border-border bg-popover text-popover-foreground rounded-md shadow-md animate-in fade-in-50 duration-100">
             <DropdownMenuGroup>
               <DropdownMenuLabel className="px-3 py-2">
-                <p className="font-bold text-slate-900 truncate text-xs">{user?.name || 'Maharshi Admin'}</p>
-                <p className="text-slate-500 text-[11px] font-normal truncate mt-0.5">{user?.email || 'admin@maharshi.com'}</p>
+                <p className="font-bold text-foreground truncate text-xs">{user?.name || 'Maharshi Admin'}</p>
+                <p className="text-muted-foreground text-[11px] font-normal truncate mt-0.5">{user?.email || 'admin@maharshi.com'}</p>
               </DropdownMenuLabel>
             </DropdownMenuGroup>
-            <DropdownMenuSeparator />
+            <DropdownMenuSeparator className="my-1 border-t border-border" />
             <DropdownMenuItem
               variant="destructive"
-              className="cursor-pointer font-medium px-3 py-2 text-xs"
+              className="cursor-pointer font-medium px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition-colors flex items-center rounded-sm"
               onClick={() => {
                 if (onRequestLogout) {
                   onRequestLogout();
@@ -180,4 +169,4 @@ export const Header: React.FC<HeaderProps> = ({
     </header>
   );
 };
-
+export default Header;

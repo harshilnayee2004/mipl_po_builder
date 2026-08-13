@@ -70,7 +70,7 @@ export const POSyncPage: React.FC = () => {
       if (targetProjectId !== 'GENERAL') {
         navigate(`/projects/${targetProjectId}/items`);
       } else {
-        navigate('/inventory/general');
+        navigate('/inventory');
       }
     } catch (err: any) {
       setError(err.message || 'Failed to sync PO items.');
@@ -81,7 +81,7 @@ export const POSyncPage: React.FC = () => {
 
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      
+
       {/* Header Card */}
       <Card className="p-6">
         <div className="flex items-center gap-3">

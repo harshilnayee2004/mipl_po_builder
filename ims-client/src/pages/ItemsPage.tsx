@@ -151,14 +151,11 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
             />
           </div>
 
-          {/* Scope Dropdown */}
           <Select
-            value={selectedProjectId || 'GENERAL'}
+            value={selectedProjectId || 'ALL'}
             onValueChange={(val) => {
               if (val === 'ALL') {
                 navigate('/inventory');
-              } else if (val === 'GENERAL') {
-                navigate('/inventory/general');
               } else {
                 navigate(`/projects/${val}/items`);
               }
@@ -167,7 +164,6 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
             className="w-[240px] h-9 text-xs"
             options={[
               { value: 'ALL', label: 'All Projects & General Items' },
-              { value: 'GENERAL', label: 'General Items (No Project)' },
               ...projects.map((p) => ({
                 value: p.id,
                 label: `${p.name} (${p.code})`,

@@ -1,11 +1,11 @@
 import React, { useState, useMemo } from 'react';
-import { 
-  Search, 
-  Plus, 
-  Eye, 
-  Edit3, 
-  Trash2, 
-  Bell, 
+import {
+  Search,
+  Plus,
+  Eye,
+  Edit3,
+  Trash2,
+  Bell,
   FileSpreadsheet,
   ChevronDown,
   ChevronRight,
@@ -69,7 +69,7 @@ export const POListPage: React.FC<POListPageProps> = ({
   const filteredOrders = useMemo(() => {
     return purchaseOrders.filter(po => {
       // Search
-      const matchesSearch = 
+      const matchesSearch =
         po.poNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
         po.vendorName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         (po.createdBy && po.createdBy.toLowerCase().includes(searchQuery.toLowerCase())) ||
@@ -128,7 +128,7 @@ export const POListPage: React.FC<POListPageProps> = ({
     const url = window.URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `ProcureFlow_POs_${new Date().toISOString().split('T')[0]}.csv`;
+    a.download = `MIPL_POs_${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
     showToast('Exported Purchase Orders to CSV!', 'success');
   };
@@ -242,16 +242,14 @@ export const POListPage: React.FC<POListPageProps> = ({
               <button
                 key={pill.id}
                 onClick={() => setSelectedStatus(pill.id)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 whitespace-nowrap ${
-                  isActive
+                className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-2 whitespace-nowrap ${isActive
                     ? 'bg-slate-900 text-white shadow-xs'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                }`}
+                  }`}
               >
                 <span>{pill.label}</span>
-                <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-mono ${
-                  isActive ? 'bg-slate-700 text-slate-100' : 'bg-slate-200/80 text-slate-600'
-                }`}>
+                <span className={`px-1.5 py-0.2 text-[10px] rounded-full font-mono ${isActive ? 'bg-slate-700 text-slate-100' : 'bg-slate-200/80 text-slate-600'
+                  }`}>
                   {count}
                 </span>
               </button>
@@ -329,10 +327,9 @@ export const POListPage: React.FC<POListPageProps> = ({
                   return (
                     <React.Fragment key={po.id}>
                       {/* Main Table Row */}
-                      <tr 
-                        className={`hover:bg-slate-50/80 transition-colors group cursor-pointer ${
-                          isExpanded ? 'bg-slate-50/90' : ''
-                        }`}
+                      <tr
+                        className={`hover:bg-slate-50/80 transition-colors group cursor-pointer ${isExpanded ? 'bg-slate-50/90' : ''
+                          }`}
                         onClick={() => toggleRowExpansion(po.id)}
                       >
                         {/* Expand Row Indicator */}

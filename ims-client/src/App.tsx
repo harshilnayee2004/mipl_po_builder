@@ -83,9 +83,6 @@ const RouterContextSync: React.FC = () => {
     
     if (path.startsWith('/projects') && !path.includes('/items')) {
       setActiveTab('projects');
-    } else if (path === '/inventory/general') {
-      setActiveTab('general');
-      setSelectedProjectId('GENERAL');
     } else if (path === '/inventory') {
       setActiveTab('items');
       setSelectedProjectId('ALL');
@@ -104,9 +101,7 @@ const RouterContextSync: React.FC = () => {
   // Re-fetch items if the query path changes
   useEffect(() => {
     const path = location.pathname;
-    if (path === '/inventory/general') {
-      refreshItems({ isGeneral: true });
-    } else if (path === '/inventory') {
+    if (path === '/inventory') {
       refreshItems();
     } else if (path.startsWith('/projects/') && path.endsWith('/items') && params.projectId) {
       refreshItems({ projectId: params.projectId });
@@ -184,20 +179,6 @@ const MainLayout: React.FC = () => {
                   <ProjectsPage
                     onOpenCreateProject={() => setIsCreateProjectOpen(true)}
                     onOpenManageMembers={(project) => setManageMembersProject(project)}
-                  />
-                </>
-              }
-            />
-
-            <Route
-              path="/inventory/general"
-              element={
-                <>
-                  <RouterContextSync />
-                  <ItemsPage
-                    onOpenAddItem={handleOpenAddItem}
-                    onOpenEditItem={handleOpenEditItem}
-                    onOpenPOSync={() => setIsPOSyncOpen(true)}
                   />
                 </>
               }

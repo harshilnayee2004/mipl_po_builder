@@ -72,11 +72,6 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
   const [showReminderSetup, setShowReminderSetup] = useState<boolean>(false);
   const [showCompanyDetails, setShowCompanyDetails] = useState<boolean>(false);
 
-  useEffect(() => {
-    if (resetPOTrigger && resetPOTrigger > 0) {
-      handleCreateNewPO();
-    }
-  }, [resetPOTrigger, handleCreateNewPO]);
 
   // Collapsible Sections State
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
@@ -564,6 +559,12 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
     showToast(`Created new Purchase Order ${nextNum}`, 'success');
   }, [generateNextPONumber, showToast]);
+
+  useEffect(() => {
+    if (resetPOTrigger && resetPOTrigger > 0) {
+      handleCreateNewPO();
+    }
+  }, [resetPOTrigger, handleCreateNewPO]);
 
   return (
     <div className="space-y-4 max-w-[1700px] mx-auto pb-12 font-sans text-slate-900 antialiased">
