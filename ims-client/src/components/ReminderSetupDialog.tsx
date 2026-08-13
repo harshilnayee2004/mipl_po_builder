@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Modal, Button } from './ui';
 import type { PurchaseOrder } from '../types';
 import { useApp } from '../context/AppContext';
-import { BellRing, CalendarDays, Check, PackageCheck } from 'lucide-react';
+import { BellRing, Check, PackageCheck } from 'lucide-react';
 
 interface ReminderSetupDialogProps {
   isOpen: boolean;

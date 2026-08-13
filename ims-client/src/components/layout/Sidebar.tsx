@@ -1,14 +1,15 @@
 import React from 'react';
 import {
   FolderKanban,
-  Layers,
   Package,
   RefreshCw,
   ChevronLeft,
   ChevronRight,
   LogOut,
   ShieldCheck,
-  UserCheck
+  UserCheck,
+  Users,
+  Crown,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useInventory } from '../../context/InventoryContext';
@@ -30,12 +31,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const navigate = useNavigate();
   const location = useLocation();
 
+  const userMemberships = user?.memberships || user?.projectMemberships || [];
+  const isCanManageUsers = !!user?.isAdmin || userMemberships.some((m) => m.role === 'TL');
+  const isTLOnly = !user?.isAdmin && userMemberships.some((m) => m.role === 'TL');
+
   const getPathForTab = (tabId: string) => {
     switch (tabId) {
       case 'projects': return '/projects';
       case 'general': return '/inventory/general';
       case 'items': return '/inventory';
       case 'po-sync': return '/po-sync';
+      case 'users': return '/users';
       default: return '/projects';
     }
   };
@@ -46,6 +52,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     if (tabId === 'general') return path === '/inventory/general';
     if (tabId === 'items') return path === '/inventory' || (path.startsWith('/projects/') && path.endsWith('/items'));
     if (tabId === 'po-sync') return path === '/po-sync';
+    if (tabId === 'users') return path === '/users';
     return false;
   };
 
@@ -67,7 +74,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'PO Synchronization',
       icon: RefreshCw,
     },
+    ...(isCanManageUsers
+      ? [
+          {
+            id: 'users',
+            label: 'User Management',
+            icon: Users,
+          },
+        ]
+      : []),
   ];
+
 
   return (
     <aside
@@ -162,16 +179,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <span className="text-xs font-bold text-slate-900 truncate flex items-center gap-1">
                 {user.name}
                 {user.isAdmin && <span title="System Admin"><ShieldCheck className="w-3 h-3 text-amber-600" /></span>}
+                {isTLOnly && <span title="Team Leader"><Crown className="w-3 h-3 text-purple-600" /></span>}
               </span>
               <span className="text-[10px] text-slate-500 truncate flex items-center gap-0.5 mt-0.5 font-medium">
                 {user.isAdmin ? (
                   <span className="text-amber-700 font-semibold">System Administrator</span>
+                ) : isTLOnly ? (
+                  <span className="text-purple-700 font-semibold flex items-center gap-0.5">
+                    <Crown className="w-2.5 h-2.5" /> Team Leader
+                  </span>
                 ) : (
                   <span className="text-emerald-700 flex items-center gap-0.5">
                     <UserCheck className="w-2.5 h-2.5" /> IMS Authorized
                   </span>
                 )}
               </span>
+
             </div>
             <button
               onClick={onRequestLogout}

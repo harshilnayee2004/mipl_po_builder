@@ -97,7 +97,7 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const user = await prisma.user.findUnique({
+    let user = await prisma.user.findUnique({
       where: { email: email.toLowerCase().trim() },
     });
 
@@ -113,6 +113,12 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
     }
 
     const token = generateToken(user.id);
+
+
+    const memberships = await prisma.projectMember.findMany({
+      where: { userId: user.id },
+      select: { projectId: true, role: true },
+    });
 
     res.cookie('token', token, {
       httpOnly: true,
@@ -130,6 +136,8 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
         isAdmin: user.isAdmin,
         hasPoAccess: user.hasPoAccess,
         hasImsAccess: user.hasImsAccess,
+        projectMemberships: memberships,
+        memberships,
       },
       token,
     });
@@ -175,9 +183,11 @@ router.get('/me', protect, async (req: AuthRequest, res: Response): Promise<void
       hasPoAccess: req.user.hasPoAccess,
       hasImsAccess: req.user.hasImsAccess,
       projectMemberships: memberships,
+      memberships,
     },
   });
 });
 
 export default router;
+
 

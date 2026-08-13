@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import { FileText, Users, Package, Bell, Settings, Plus, ArrowRight, History } from 'lucide-react';
+import { FileText, Bell, Plus, ArrowRight, History } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
   CommandDialog,

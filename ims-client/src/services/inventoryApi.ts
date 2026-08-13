@@ -60,6 +60,8 @@ export const inventoryApi = {
     isAdmin?: boolean;
     hasPoAccess?: boolean;
     hasImsAccess?: boolean;
+    projectAssignments?: Array<{ projectId: string; role: 'TL' | 'EDITOR' | 'VIEWER' }>;
+    adminPassword?: string;
   }): Promise<User> {
     return fetchJson<User>(`${API_BASE_URL}/users`, {
       method: 'POST',
@@ -76,6 +78,7 @@ export const inventoryApi = {
       isAdmin?: boolean;
       hasPoAccess?: boolean;
       hasImsAccess?: boolean;
+      adminPassword?: string;
     }>
   ): Promise<User> {
     return fetchJson<User>(`${API_BASE_URL}/users/${id}`, {
@@ -113,12 +116,13 @@ export const inventoryApi = {
     });
   },
 
-  async addOrUpdateMember(projectId: string, userId: string, role: 'VIEWER' | 'EDITOR'): Promise<ProjectMember> {
+  async addOrUpdateMember(projectId: string, userId: string, role: 'TL' | 'EDITOR' | 'VIEWER'): Promise<ProjectMember> {
     return fetchJson<ProjectMember>(`${API_BASE_URL}/projects/${projectId}/members`, {
       method: 'POST',
       body: JSON.stringify({ userId, role }),
     });
   },
+
 
   async removeMember(projectId: string, userId: string): Promise<void> {
     await fetchJson(`${API_BASE_URL}/projects/${projectId}/members/${userId}`, {

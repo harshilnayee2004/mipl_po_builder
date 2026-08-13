@@ -3,7 +3,6 @@ import type { PurchaseOrder, Vendor, Product, Reminder, ActivityLog, CompanySett
 import { 
   initialVendors, 
   initialProducts, 
-  initialReminders, 
   initialActivityLogs, 
   initialPurchaseOrders,
   defaultCompanySettings 
@@ -80,7 +79,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       try {
         const parsed = JSON.parse(saved);
         return Array.isArray(parsed) ? parsed.filter(r => !r.id?.startsWith('rem-')) : [];
-      } catch (_e) {
+      } catch {
         return [];
       }
     }

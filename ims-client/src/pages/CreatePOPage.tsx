@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus,
@@ -15,18 +15,13 @@ import {
   ZoomIn,
   ZoomOut,
   Loader2,
-  Printer,
   RotateCcw,
   UserCheck,
-  ExternalLink,
-  ChevronRight,
-  Save,
-  History,
   X
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { PurchaseOrder, POItem } from '../types';
-import { Button, Input, Select, DatePicker, Textarea } from '../components/ui';
+import { Input, Select, DatePicker, Textarea } from '../components/ui';
 import { numberToWordsIndian } from '../utils/formatters';
 import { PurchaseOrderDocument } from '../components/po/PurchaseOrderDocument';
 import { exportPOToPDF, printPODocument } from '../utils/pdfExport';
@@ -40,7 +35,7 @@ interface CreatePOPageProps {
 }
 
 export const CreatePOPage: React.FC<CreatePOPageProps> = ({
-  onNavigate,
+  onNavigate: _onNavigate,
   resetPOTrigger,
   editingPoId,
   onClearEditPO
@@ -81,7 +76,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     if (resetPOTrigger && resetPOTrigger > 0) {
       handleCreateNewPO();
     }
-  }, [resetPOTrigger]);
+  }, [resetPOTrigger, handleCreateNewPO]);
 
   // Collapsible Sections State
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
@@ -95,7 +90,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     setOpenSections(prev => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const expandAll = () => {
+  const _expandAll = () => {
     setOpenSections({
       general: true,
       party: true,
@@ -104,7 +99,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     });
   };
 
-  const collapseAll = () => {
+  const _collapseAll = () => {
     setOpenSections({
       general: false,
       party: false,
@@ -230,10 +225,10 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
         showToast(`Editing Purchase Order ${target.poNumber}`, 'info');
       }
     }
-  }, [editingPoId, purchaseOrders]);
+  }, [editingPoId, purchaseOrders, showToast]);
 
   // When Vendor selector changes, auto-populate vendor details
-  const handleVendorSelect = (selectedId: string) => {
+  const _handleVendorSelect = (selectedId: string) => {
     setVendorId(selectedId);
     const v = vendors.find(item => item.id === selectedId);
     if (v) {
@@ -401,7 +396,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     setItems(updated);
   };
 
-  const handleSelectPresetProduct = (index: number, productId: string) => {
+  const _handleSelectPresetProduct = (index: number, productId: string) => {
     const prod = products.find(p => p.id === productId);
     if (!prod) return;
 
@@ -440,7 +435,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
   };
 
   // Print Action
-  const handlePrintDocument = () => {
+  const _handlePrintDocument = () => {
     printPODocument('po-print-root');
   };
 
@@ -497,6 +492,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
       // Ignore quota errors
     }
   }, [
+    editingPoId,
     poNumber,
     poDate,
     dateOfSupply,
@@ -521,7 +517,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     jurisdictionCity
   ]);
 
-  const handleCreateNewPO = () => {
+  const handleCreateNewPO = useCallback(() => {
     const nextNum = generateNextPONumber();
     const today = new Date().toISOString().split('T')[0];
     setPoNumber(nextNum);
@@ -567,7 +563,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     }
 
     showToast(`Created new Purchase Order ${nextNum}`, 'success');
-  };
+  }, [generateNextPONumber, showToast]);
 
   return (
     <div className="space-y-4 max-w-[1700px] mx-auto pb-12 font-sans text-slate-900 antialiased">

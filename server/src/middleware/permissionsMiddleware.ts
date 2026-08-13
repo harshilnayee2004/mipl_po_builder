@@ -93,8 +93,9 @@ export const requireProjectPermission = (requiredRole: 'VIEWER' | 'EDITOR' = 'VI
         return;
       }
 
-      if (requiredRole === 'EDITOR' && membership.role !== 'EDITOR') {
-        res.status(403).json({ success: false, error: 'Access denied: Editor permission required for this project' });
+      // 'TL' and 'EDITOR' roles both satisfy 'EDITOR' requirement. 'VIEWER' does not.
+      if (requiredRole === 'EDITOR' && membership.role !== 'EDITOR' && membership.role !== 'TL') {
+        res.status(403).json({ success: false, error: 'Access denied: Editor or Team Leader permission required for this project' });
         return;
       }
 
@@ -104,3 +105,78 @@ export const requireProjectPermission = (requiredRole: 'VIEWER' | 'EDITOR' = 'VI
     }
   };
 };
+
+/**
+ * Require system admin role OR Team Leader role in at least one project
+ */
+export const requireAdminOrTL = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  if (!req.user) {
+    res.status(401).json({ success: false, error: 'Authentication required' });
+    return;
+  }
+
+  if (req.user.isAdmin) {
+    next();
+    return;
+  }
+
+  try {
+    const tlMembership = await prisma.projectMember.findFirst({
+      where: {
+        userId: req.user.id,
+        role: 'TL',
+      },
+    });
+
+    if (!tlMembership) {
+      res.status(403).json({ success: false, error: 'Access denied: Administrator or Team Leader role required' });
+      return;
+    }
+
+    next();
+  } catch (error) {
+    res.status(500).json({ success: false, error: 'Error checking authorization' });
+  }
+};
+
+/**
+ * Require system admin role OR Team Leader role for a specific project
+ */
+export const requireProjectTLOrAdmin = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+  if (!req.user) {
+    res.status(401).json({ success: false, error: 'Authentication required' });
+    return;
+  }
+
+  if (req.user.isAdmin) {
+    next();
+    return;
+  }
+
+  const projectId = req.params.projectId || req.params.id || req.body.projectId || req.query.projectId;
+  if (!projectId) {
+    res.status(400).json({ success: false, error: 'Project ID is required' });
+    return;
+  }
+
+  try {
+    const membership = await prisma.projectMember.findUnique({
+      where: {
+        projectId_userId: {
+          projectId: String(projectId),
+          userId: req.user.id,
+        },
+      },
+    });
+
+    if (!membership || membership.role !== 'TL') {
+      res.status(403).json({ success: false, error: 'Access denied: Team Leader permission required for this project' });
+      return;
+    }
+
+    next();
+  } catch (error) {
+    res.status(500).json({ success: false, error: 'Error checking project Team Leader authorization' });
+  }
+};
+

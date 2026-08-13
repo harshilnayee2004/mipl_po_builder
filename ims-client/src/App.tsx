@@ -14,13 +14,13 @@ import { LogoutModal } from './components/auth/LogoutModal';
 import { ProjectsPage } from './pages/ProjectsPage';
 import { ItemsPage } from './pages/ItemsPage';
 import { POSyncPage } from './pages/POSyncPage';
+import { UsersPage } from './pages/UsersPage';
 
 // Modals
 import { CreateProjectModal } from './components/modals/CreateProjectModal';
 import { ManageMembersModal } from './components/modals/ManageMembersModal';
 import { InventoryItemModal } from './components/modals/InventoryItemModal';
 import { POSyncModal } from './components/modals/POSyncModal';
-import { UserManagementModal } from './components/modals/UserManagementModal';
 import type { Project, InventoryItem } from './types/inventory';
 import { X, CheckCircle, AlertCircle, Info, AlertTriangle } from 'lucide-react';
 
@@ -58,6 +58,20 @@ const ToastContainer: React.FC = () => {
   );
 };
 
+// Guard component for User Management route
+const ProtectedUsersRoute: React.FC = () => {
+  const { user } = useAuth();
+  const userMemberships = user?.memberships || user?.projectMemberships || [];
+  const isCanManageUsers = !!user?.isAdmin || userMemberships.some((m) => m.role === 'TL');
+
+  if (!isCanManageUsers) {
+    return <AccessDeniedView />;
+  }
+
+  return <UsersPage />;
+};
+
+
 // Synchronizes the router state (path parameters) with the legacy Context state
 const RouterContextSync: React.FC = () => {
   const location = useLocation();
@@ -82,6 +96,8 @@ const RouterContextSync: React.FC = () => {
       }
     } else if (path === '/po-sync') {
       setActiveTab('po-sync');
+    } else if (path === '/users') {
+      setActiveTab('users');
     }
   }, [location.pathname, params.projectId, setActiveTab, setSelectedProjectId]);
 
@@ -114,7 +130,6 @@ const MainLayout: React.FC = () => {
   const [defaultItemProjectId, setDefaultItemProjectId] = useState<string | null>(null);
 
   const [isPOSyncOpen, setIsPOSyncOpen] = useState(false);
-  const [isUserManagementOpen, setIsUserManagementOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
@@ -153,9 +168,9 @@ const MainLayout: React.FC = () => {
       {/* Main Viewport */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Header
-          onOpenUserManagement={() => setIsUserManagementOpen(true)}
           onRequestLogout={() => setIsLogoutModalOpen(true)}
         />
+
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
           <Routes>
@@ -226,10 +241,21 @@ const MainLayout: React.FC = () => {
               }
             />
 
+            <Route
+              path="/users"
+              element={
+                <>
+                  <RouterContextSync />
+                  <ProtectedUsersRoute />
+                </>
+              }
+            />
+
             <Route path="*" element={<Navigate to="/projects" replace />} />
           </Routes>
         </main>
       </div>
+
 
       {/* Modals */}
       <CreateProjectModal
@@ -253,11 +279,6 @@ const MainLayout: React.FC = () => {
       <POSyncModal
         isOpen={isPOSyncOpen}
         onClose={() => setIsPOSyncOpen(false)}
-      />
-
-      <UserManagementModal
-        isOpen={isUserManagementOpen}
-        onClose={() => setIsUserManagementOpen(false)}
       />
 
       <LogoutModal

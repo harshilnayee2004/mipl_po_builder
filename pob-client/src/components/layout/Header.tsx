@@ -56,7 +56,7 @@ export const Header: React.FC<HeaderProps> = ({
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
       window.removeEventListener('appinstalled', handleAppInstalled);
     };
-  }, []);
+  }, [showToast]);
 
   const handleInstallClick = async () => {
     if (deferredPrompt) {

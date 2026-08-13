@@ -23,7 +23,7 @@ import { AuthLoadingScreen } from './components/auth/AuthLoadingScreen';
 import { LogoutModal } from './components/auth/LogoutModal';
 
 const MainLayout: React.FC = () => {
-  const { purchaseOrders, companySettings, toasts, removeToast, activityLogs, addReminder, showToast } = useApp();
+  const { purchaseOrders, companySettings, activityLogs, addReminder, showToast } = useApp();
   const { logout } = useAuth();
 
   const [activeTab, setActiveTab] = useState<string>('create-po');

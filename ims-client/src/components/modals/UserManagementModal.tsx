@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Users, UserPlus, Shield, ShieldCheck, Loader2 } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Users, Shield, ShieldCheck, Loader2 } from 'lucide-react';
 import type { User } from '../../types/inventory';
 import { inventoryApi } from '../../services/inventoryApi';
 import { useInventory } from '../../context/InventoryContext';
@@ -7,10 +7,7 @@ import { useInventory } from '../../context/InventoryContext';
 // shadcn UI Components
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
 
 interface UserManagementModalProps {
   isOpen: boolean;
@@ -24,22 +21,16 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
   const [isLoading, setIsLoading] = useState(false);
 
   // New User Form State
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [_showAddForm, setShowAddForm] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [hasPoAccess, setHasPoAccess] = useState(true);
-  const [hasImsAccess, setHasImsAccess] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isAdmin, _setIsAdmin] = useState(false);
+  const [hasPoAccess, _setHasPoAccess] = useState(true);
+  const [hasImsAccess, _setHasImsAccess] = useState(true);
+  const [_isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (isOpen) {
-      loadUsers();
-    }
-  }, [isOpen]);
-
-  const loadUsers = async () => {
+  const loadUsers = useCallback(async () => {
     setIsLoading(true);
     try {
       const list = await inventoryApi.getUsers();
@@ -49,9 +40,15 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [showToast]);
 
-  const handleCreateUser = async (e: React.FormEvent) => {
+  useEffect(() => {
+    if (isOpen) {
+      loadUsers();
+    }
+  }, [isOpen, loadUsers]);
+
+  const _handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !email || !password) return;
 
@@ -115,88 +112,9 @@ export const UserManagementModal: React.FC<UserManagementModalProps> = ({ isOpen
           
           <div className="flex items-center justify-between">
             <h4 className="text-sm font-bold text-foreground">User Accounts ({users.length})</h4>
-            <Button
-              onClick={() => setShowAddForm(!showAddForm)}
-              size="sm"
-              leftIcon={<UserPlus className="w-4 h-4" />}
-            >
-              {showAddForm ? 'Cancel' : 'Create New User'}
-            </Button>
+            <span className="text-xs text-muted-foreground font-normal">Users automatically appear once logged in</span>
           </div>
 
-          {/* Add User Form */}
-          {showAddForm && (
-            <form onSubmit={handleCreateUser} className="p-4 bg-muted/40 border border-border rounded-xl space-y-3">
-              <h5 className="text-xs font-bold text-primary uppercase tracking-wider">New User Registration</h5>
-              
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <Input
-                  type="text"
-                  required
-                  placeholder="Full Name *"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="h-9 text-xs font-medium"
-                />
-                <Input
-                  type="email"
-                  required
-                  placeholder="Email Address *"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="h-9 text-xs font-medium"
-                />
-                <Input
-                  type="password"
-                  required
-                  placeholder="Password *"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="h-9 text-xs font-medium"
-                />
-              </div>
-
-              {/* Module Access Checkboxes */}
-              <div className="flex flex-wrap items-center gap-6 pt-2 text-xs">
-                <label className="flex items-center gap-2 cursor-pointer text-foreground font-medium">
-                  <Checkbox
-                    checked={hasPoAccess}
-                    onCheckedChange={(checked) => setHasPoAccess(!!checked)}
-                  />
-                  <span>PO Builder Access</span>
-                </label>
-
-                <label className="flex items-center gap-2 cursor-pointer text-foreground font-medium">
-                  <Checkbox
-                    checked={hasImsAccess}
-                    onCheckedChange={(checked) => setHasImsAccess(!!checked)}
-                  />
-                  <span>Inventory Access</span>
-                </label>
-
-                <label className="flex items-center gap-2 cursor-pointer text-amber-800 font-bold">
-                  <Checkbox
-                    checked={isAdmin}
-                    onCheckedChange={(checked) => {
-                      const val = !!checked;
-                      setIsAdmin(val);
-                      if (val) {
-                        setHasPoAccess(true);
-                        setHasImsAccess(true);
-                      }
-                    }}
-                  />
-                  <span>System Admin (Full Access to Everything)</span>
-                </label>
-              </div>
-
-              <div className="flex justify-end pt-2">
-                <Button type="submit" isLoading={isSubmitting} size="sm">
-                  Save User Account
-                </Button>
-              </div>
-            </form>
-          )}
 
           {/* User List Table */}
           {isLoading ? (

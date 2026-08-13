@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { RefreshCw, Plus, Trash2, Loader2, ArrowRight } from 'lucide-react';
+import { RefreshCw, Plus, Trash2, ArrowRight } from 'lucide-react';
 import { useInventory } from '../context/InventoryContext';
 import { inventoryApi } from '../services/inventoryApi';
 import { useNavigate } from 'react-router-dom';
 
 // shadcn UI Components
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

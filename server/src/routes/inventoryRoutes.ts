@@ -143,8 +143,8 @@ router.post('/items', async (req: AuthRequest, res: Response): Promise<void> => 
         },
       });
 
-      if (!membership || membership.role !== 'EDITOR') {
-        res.status(403).json({ success: false, error: 'Access denied: Editor permission required for this project' });
+      if (!membership || (membership.role !== 'EDITOR' && membership.role !== 'TL')) {
+        res.status(403).json({ success: false, error: 'Access denied: Editor or Team Leader permission required for this project' });
         return;
       }
     }
@@ -174,7 +174,7 @@ router.post('/items', async (req: AuthRequest, res: Response): Promise<void> => 
 
 // @route   PUT /api/inventory/items/:id
 // @desc    Update an inventory item
-// @access  Private (IMS Users with Editor role on project)
+// @access  Private (IMS Users with Editor or TL role on project)
 router.put('/items/:id', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
@@ -193,8 +193,8 @@ router.put('/items/:id', async (req: AuthRequest, res: Response): Promise<void> 
         },
       });
 
-      if (!membership || membership.role !== 'EDITOR') {
-        res.status(403).json({ success: false, error: 'Access denied: Editor permission required to update item' });
+      if (!membership || (membership.role !== 'EDITOR' && membership.role !== 'TL')) {
+        res.status(403).json({ success: false, error: 'Access denied: Editor or Team Leader permission required to update item' });
         return;
       }
     }
@@ -229,7 +229,7 @@ router.put('/items/:id', async (req: AuthRequest, res: Response): Promise<void> 
 
 // @route   DELETE /api/inventory/items/:id
 // @desc    Delete an inventory item
-// @access  Private (IMS Users with Editor role)
+// @access  Private (IMS Users with Editor or TL role)
 router.delete('/items/:id', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
@@ -248,11 +248,12 @@ router.delete('/items/:id', async (req: AuthRequest, res: Response): Promise<voi
         },
       });
 
-      if (!membership || membership.role !== 'EDITOR') {
-        res.status(403).json({ success: false, error: 'Access denied: Editor permission required to delete item' });
+      if (!membership || (membership.role !== 'EDITOR' && membership.role !== 'TL')) {
+        res.status(403).json({ success: false, error: 'Access denied: Editor or Team Leader permission required to delete item' });
         return;
       }
     }
+
 
     await prisma.inventoryItem.delete({ where: { id } });
     res.json({ success: true, message: 'Inventory item deleted successfully' });

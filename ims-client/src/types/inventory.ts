@@ -1,4 +1,4 @@
-export type ProjectRole = 'VIEWER' | 'EDITOR';
+export type ProjectRole = 'TL' | 'EDITOR' | 'VIEWER';
 
 export interface UserProfile {
   id: string;

@@ -26,6 +26,12 @@ export const seedInitialUser = async (): Promise<void> => {
         },
       });
       console.log(`[Auth Seed] Default system user created: ${adminEmail}`);
+    } else if (!existingUser.isAdmin) {
+      await prisma.user.update({
+        where: { id: existingUser.id },
+        data: { isAdmin: true, hasPoAccess: true, hasImsAccess: true },
+      });
+      console.log(`[Auth Seed] Promoted ${adminEmail} to System Administrator`);
     } else {
       console.log(`[Auth Seed] System user already exists: ${adminEmail}`);
     }

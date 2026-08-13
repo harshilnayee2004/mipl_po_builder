@@ -10,7 +10,8 @@ export interface InputProps extends React.ComponentProps<"input"> {
 }
 
 function Input({ className, type, label, leftIcon, rightIcon, id, ...props }: InputProps) {
-  const inputId = id || React.useId()
+  const generatedId = React.useId()
+  const inputId = id || generatedId
 
   const inputEl = (
     <InputPrimitive

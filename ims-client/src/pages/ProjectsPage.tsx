@@ -1,16 +1,35 @@
 import React, { useState } from 'react';
-import { FolderKanban, Plus, Users, Package, ArrowRight, ShieldCheck, Eye, Trash2, Search, Loader2 } from 'lucide-react';
+import {
+  FolderOpen,
+  Plus,
+  Users,
+  Package,
+  ArrowRight,
+  ShieldCheck,
+  Crown,
+  Eye,
+  Edit3,
+  Trash2,
+  Search,
+  Loader2,
+} from 'lucide-react';
 import { useInventory } from '../context/InventoryContext';
 import { useAuth } from '../context/AuthContext';
 import type { Project } from '../types/inventory';
 import { inventoryApi } from '../services/inventoryApi';
 import { useNavigate } from 'react-router-dom';
 
-// shadcn UI Components
-import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 
 interface ProjectsPageProps {
   onOpenCreateProject: () => void;
@@ -26,8 +45,6 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
   const {
     projects,
     isLoadingProjects,
-    setSelectedProjectId,
-    setActiveTab,
     getUserProjectRole,
     canEditProject,
     showToast,
@@ -44,182 +61,203 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
   );
 
   const handleDeleteProject = async (project: Project) => {
-    if (!window.confirm(`Are you sure you want to delete project '${project.name}' (${project.code})?`)) {
-      return;
-    }
-
+    if (!window.confirm(`Delete project '${project.name}' (${project.code})? This cannot be undone.`)) return;
     try {
       await inventoryApi.deleteProject(project.id);
-      showToast(`Project '${project.name}' deleted successfully`, 'info');
+      showToast(`Project '${project.name}' deleted`, 'info');
       await refreshProjects();
     } catch (err: any) {
       showToast(err.message || 'Failed to delete project', 'error');
     }
   };
 
+  const getRoleBadge = (projectId: string) => {
+    const role = getUserProjectRole(projectId);
+    if (user?.isAdmin) return (
+      <Badge variant="warning" className="gap-1 text-[10px]">
+        <ShieldCheck className="size-3" />Admin
+      </Badge>
+    );
+    if (role === 'TL') return (
+      <Badge variant="purple" className="gap-1 text-[10px]">
+        <Crown className="size-3" />Team Leader
+      </Badge>
+    );
+    if (role === 'EDITOR') return (
+      <Badge variant="info" className="gap-1 text-[10px]">
+        <Edit3 className="size-3" />Editor
+      </Badge>
+    );
+    return (
+      <Badge variant="secondary" className="gap-1 text-[10px]">
+        <Eye className="size-3" />Viewer
+      </Badge>
+    );
+  };
+
   return (
-    <div className="space-y-6">
-      
-      {/* Top Action Bar Header Card */}
-      <Card className="p-4 sm:p-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-lg font-bold text-foreground flex items-center gap-2">
-              <FolderKanban className="w-5 h-5 text-primary" />
-              <span>Assigned Projects</span>
-            </h1>
-            <p className="text-xs text-muted-foreground mt-0.5 font-medium">
-              Manage project item requirements and team authorization levels.
-            </p>
-          </div>
+    <div className="space-y-4 pb-10">
 
-          <div className="flex items-center gap-3">
-            <div className="relative flex-1 sm:w-64">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search projects..."
-                className="pl-9 h-9 text-xs"
-              />
-            </div>
-
-            <Button
-              onClick={onOpenCreateProject}
-              size="sm"
-              leftIcon={<Plus className="w-4 h-4" />}
-            >
-              New Project
-            </Button>
-          </div>
+      {/* ── Header ─────────────────────────────────────────── */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-base font-semibold text-foreground">Projects</h1>
+          <p className="text-xs text-muted-foreground mt-0.5">Manage project inventory and team assignments</p>
         </div>
-      </Card>
 
-      {/* Projects Grid */}
-      {isLoadingProjects ? (
-        <div className="p-12 text-center text-muted-foreground">
-          <Loader2 className="w-8 h-8 animate-spin mx-auto mb-3 text-primary" />
-          <p className="text-xs font-medium">Loading project inventory databases...</p>
-        </div>
-      ) : filteredProjects.length === 0 ? (
-        <Card className="p-12 text-center">
-          <FolderKanban className="w-12 h-12 text-muted-foreground/40 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-foreground">No Projects Found</h3>
-          <p className="text-xs text-muted-foreground max-w-md mx-auto mt-1 mb-4">
-            {search
-              ? `No projects matching search '${search}'`
-              : 'You do not have any assigned projects yet. System administrators or project editors can create and assign projects.'}
-          </p>
-          <Button
-            onClick={onOpenCreateProject}
-            size="sm"
-            leftIcon={<Plus className="w-4 h-4" />}
-          >
-            Create First Project
+        <div className="flex items-center gap-2">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search projects…"
+              className="pl-8 h-8 w-52 text-xs"
+            />
+          </div>
+          <Button size="sm" onClick={onOpenCreateProject} className="gap-1.5">
+            <Plus className="size-3.5" />
+            New Project
           </Button>
-        </Card>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredProjects.map((project) => {
-            const role = getUserProjectRole(project.id);
-            const canEdit = canEditProject(project.id);
-            const itemCount = project._count?.items ?? project.items?.length ?? 0;
-            const memberCount = project.members?.length ?? 0;
-
-            return (
-              <Card
-                key={project.id}
-                className="flex flex-col justify-between hover:border-border/80 shadow-2xs hover:shadow-sm transition-all group p-5"
-              >
-                <div>
-                  {/* Card Top: Code + Role Badge */}
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <Badge variant="info" className="font-mono text-xs font-bold">
-                      {project.code}
-                    </Badge>
-
-                    {role === 'EDITOR' || user?.isAdmin ? (
-                      <Badge variant="success" className="text-[10px]">
-                        <ShieldCheck className="w-3 h-3 mr-1" /> Editor
-                      </Badge>
-                    ) : (
-                      <Badge variant="secondary" className="text-[10px]">
-                        <Eye className="w-3 h-3 mr-1" /> Viewer
-                      </Badge>
-                    )}
-                  </div>
-
-                  {/* Title & Description */}
-                  <h3 className="font-extrabold text-base text-foreground group-hover:text-primary transition-colors line-clamp-1">
-                    {project.name}
-                  </h3>
-
-                  <p className="text-xs text-muted-foreground mt-1 line-clamp-2 min-h-[2rem] font-medium">
-                    {project.description || 'No detailed project description specified.'}
-                  </p>
-                </div>
-
-                {/* Card Bottom: Stats & Actions */}
-                <div className="mt-5 pt-4 border-t border-border space-y-3">
-                  <div className="flex items-center justify-between text-xs text-muted-foreground font-medium">
-                    <div className="flex items-center gap-1.5">
-                      <Package className="w-4 h-4 text-primary" />
-                      <span>
-                        <strong className="text-foreground font-bold">{itemCount}</strong> items required
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      <Users className="w-4 h-4 text-indigo-600" />
-                      <span>
-                        <strong className="text-foreground font-bold">{memberCount}</strong> members
-                      </span>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Button
-                      onClick={() => {
-                        navigate(`/projects/${project.id}/items`);
-                      }}
-                      variant="outline"
-                      size="sm"
-                      className="flex-1 text-xs text-primary border-primary/20 hover:bg-primary/5"
-                      rightIcon={<ArrowRight className="w-3.5 h-3.5" />}
-                    >
-                      View Items
-                    </Button>
-
-                    {canEdit && (
-                      <Button
-                        onClick={() => onOpenManageMembers(project)}
-                        variant="outline"
-                        size="icon-sm"
-                        title="Manage Project Members & Permissions"
-                      >
-                        <Users className="w-4 h-4 text-muted-foreground" />
-                      </Button>
-                    )}
-
-                    {canEdit && (
-                      <Button
-                        onClick={() => handleDeleteProject(project)}
-                        variant="outline"
-                        size="icon-sm"
-                        className="hover:bg-destructive/10 hover:text-destructive"
-                        title="Delete Project"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    )}
-                  </div>
-                </div>
-
-              </Card>
-            );
-          })}
         </div>
+      </div>
+
+      {/* ── Content ────────────────────────────────────────── */}
+      <div className="rounded-lg border border-border bg-background overflow-hidden">
+        {isLoadingProjects ? (
+          <div className="flex flex-col items-center justify-center py-16 gap-2 text-muted-foreground">
+            <Loader2 className="size-5 animate-spin" />
+            <span className="text-xs">Loading projects…</span>
+          </div>
+        ) : filteredProjects.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 gap-3 text-muted-foreground">
+            <FolderOpen className="size-7 opacity-40" />
+            <div className="text-center">
+              <p className="text-xs font-medium text-foreground">
+                {search ? `No projects matching "${search}"` : 'No projects yet'}
+              </p>
+              {!search && (
+                <p className="text-xs text-muted-foreground mt-0.5">Create your first project to get started</p>
+              )}
+            </div>
+            {!search && (
+              <Button size="sm" onClick={onOpenCreateProject} className="gap-1.5 mt-1">
+                <Plus className="size-3.5" />
+                Create Project
+              </Button>
+            )}
+          </div>
+        ) : (
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-4">Project</TableHead>
+                <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-4">Your Role</TableHead>
+                <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-4">Stats</TableHead>
+                <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-4 text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredProjects.map((project) => {
+                const canEdit = canEditProject(project.id);
+                const itemCount = project._count?.items ?? project.items?.length ?? 0;
+                const memberCount = project.members?.length ?? 0;
+
+                return (
+                  <TableRow key={project.id}>
+
+                    {/* Project identity */}
+                    <TableCell className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <div className="size-8 rounded-lg bg-muted border border-border flex items-center justify-center flex-shrink-0">
+                          <FolderOpen className="size-3.5 text-muted-foreground" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm font-medium text-foreground">{project.name}</span>
+                            <Badge variant="outline" className="font-mono text-[10px] h-4 px-1.5">{project.code}</Badge>
+                          </div>
+                          {project.description ? (
+                            <p className="text-xs text-muted-foreground truncate max-w-xs mt-0.5">{project.description}</p>
+                          ) : (
+                            <p className="text-xs text-muted-foreground/50 italic mt-0.5">No description</p>
+                          )}
+                        </div>
+                      </div>
+                    </TableCell>
+
+                    {/* Role */}
+                    <TableCell className="px-4 py-3">
+                      {getRoleBadge(project.id)}
+                    </TableCell>
+
+                    {/* Stats */}
+                    <TableCell className="px-4 py-3">
+                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                        <span className="flex items-center gap-1">
+                          <Package className="size-3.5" />
+                          <strong className="text-foreground font-semibold">{itemCount}</strong> items
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Users className="size-3.5" />
+                          <strong className="text-foreground font-semibold">{memberCount}</strong> members
+                        </span>
+                      </div>
+                    </TableCell>
+
+                    {/* Actions */}
+                    <TableCell className="px-4 py-3 text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => navigate(`/projects/${project.id}/items`)}
+                          className="gap-1 text-muted-foreground hover:text-foreground"
+                        >
+                          View Items
+                          <ArrowRight className="size-3" />
+                        </Button>
+
+                        {canEdit && (
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={() => onOpenManageMembers(project)}
+                            title="Manage members"
+                            className="text-muted-foreground hover:text-foreground"
+                          >
+                            <Users className="size-3.5" />
+                          </Button>
+                        )}
+
+                        {canEdit && (
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={() => handleDeleteProject(project)}
+                            title="Delete project"
+                            className="text-muted-foreground hover:text-destructive"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        )}
+      </div>
+
+      {/* Footer count */}
+      {!isLoadingProjects && filteredProjects.length > 0 && (
+        <p className="text-xs text-muted-foreground px-0.5">
+          {filteredProjects.length} project{filteredProjects.length !== 1 ? 's' : ''}
+          {search && ` matching "${search}"`}
+        </p>
       )}
 
     </div>

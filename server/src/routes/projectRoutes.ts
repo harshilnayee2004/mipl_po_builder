@@ -1,9 +1,10 @@
 import { Router, Response } from 'express';
 import { prisma } from '../config/db';
 import { protect, AuthRequest } from '../middleware/authMiddleware';
-import { requireModuleAccess, requireProjectPermission } from '../middleware/permissionsMiddleware';
+import { requireModuleAccess, requireProjectPermission, requireProjectTLOrAdmin } from '../middleware/permissionsMiddleware';
 
 const router = Router();
+
 
 router.use(protect);
 router.use(requireModuleAccess('ims'));
@@ -191,9 +192,9 @@ router.delete('/:id', requireProjectPermission('EDITOR'), async (req: AuthReques
 });
 
 // @route   POST /api/projects/:id/members
-// @desc    Add or update a project member role ('VIEWER' | 'EDITOR')
-// @access  Private (Project Editor or Admin)
-router.post('/:id/members', requireProjectPermission('EDITOR'), async (req: AuthRequest, res: Response): Promise<void> => {
+// @desc    Add or update a project member role ('TL' | 'EDITOR' | 'VIEWER')
+// @access  Private (Project TL or Admin)
+router.post('/:id/members', requireProjectTLOrAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id: projectId } = req.params;
     const { userId, role } = req.body;
@@ -203,7 +204,35 @@ router.post('/:id/members', requireProjectPermission('EDITOR'), async (req: Auth
       return;
     }
 
-    const memberRole = role.toUpperCase() === 'EDITOR' ? 'EDITOR' : 'VIEWER';
+    const rawRole = String(role).toUpperCase().trim();
+    let memberRole: 'TL' | 'EDITOR' | 'VIEWER' = 'VIEWER';
+    if (rawRole === 'TL' || rawRole === 'TEAM_LEADER') {
+      memberRole = 'TL';
+    } else if (rawRole === 'EDITOR') {
+      memberRole = 'EDITOR';
+    } else {
+      memberRole = 'VIEWER';
+    }
+
+    // Constraint: There can be ONLY ONE TL per project.
+    // If setting role to TL, check if another member is already TL for this project and demote them to EDITOR.
+    if (memberRole === 'TL') {
+      const existingTL = await prisma.projectMember.findFirst({
+        where: {
+          projectId,
+          role: 'TL',
+          userId: { not: userId },
+        },
+      });
+
+      if (existingTL) {
+        // Demote existing TL to EDITOR
+        await prisma.projectMember.update({
+          where: { id: existingTL.id },
+          data: { role: 'EDITOR' },
+        });
+      }
+    }
 
     const member = await prisma.projectMember.upsert({
       where: {
@@ -228,8 +257,8 @@ router.post('/:id/members', requireProjectPermission('EDITOR'), async (req: Auth
 
 // @route   DELETE /api/projects/:id/members/:userId
 // @desc    Remove user from project
-// @access  Private (Project Editor or Admin)
-router.delete('/:id/members/:userId', requireProjectPermission('EDITOR'), async (req: AuthRequest, res: Response): Promise<void> => {
+// @access  Private (Project TL or Admin)
+router.delete('/:id/members/:userId', requireProjectTLOrAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id: projectId, userId } = req.params;
 
@@ -250,3 +279,4 @@ router.delete('/:id/members/:userId', requireProjectPermission('EDITOR'), async 
 });
 
 export default router;
+
