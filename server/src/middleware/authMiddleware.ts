@@ -1,7 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/db';
-import { User as PrismaUser } from '@prisma/client';
+import { User as PrismaUser } from '../../prisma/client';
 
 export interface AuthRequest extends Request {
   user?: Omit<PrismaUser, 'password'>;
@@ -47,6 +47,9 @@ export const protect = async (
         id: true,
         name: true,
         email: true,
+        isAdmin: true,
+        hasPoAccess: true,
+        hasImsAccess: true,
         createdAt: true,
         updatedAt: true,
       },

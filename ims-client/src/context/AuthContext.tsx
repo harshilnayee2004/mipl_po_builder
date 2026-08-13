@@ -1,18 +1,16 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-
-export interface UserProfile {
-  id: string;
-  name: string;
-  email: string;
-}
+import type { UserProfile } from '../types/inventory';
+import { inventoryApi } from '../services/inventoryApi';
 
 interface AuthContextType {
   user: UserProfile | null;
   isAuthenticated: boolean;
   isLoading: boolean;
+  setupRequired: boolean;
   error: string | null;
   login: (email: string, password: string) => Promise<boolean>;
   logout: () => Promise<void>;
+  performSetup: (name: string, email: string, password: string) => Promise<boolean>;
   checkAuth: () => Promise<void>;
 }
 
@@ -23,29 +21,29 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [setupRequired, setSetupRequired] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
   const checkAuth = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/auth/me`, {
-        method: 'GET',
-        credentials: 'include',
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data.success && data.user) {
-          setUser(data.user);
-          setError(null);
-        } else {
-          setUser(null);
-        }
-      } else {
+      // 1. Check if first time setup is needed
+      const setupStatus = await inventoryApi.checkSetupStatus();
+      if (setupStatus.setupRequired) {
+        setSetupRequired(true);
         setUser(null);
+        setIsLoading(false);
+        return;
+      } else {
+        setSetupRequired(false);
       }
+
+      // 2. Fetch authenticated user
+      const me = await inventoryApi.getMe();
+      setUser(me);
+      setError(null);
     } catch (err) {
-      console.warn('[AuthContext] Auth check failed or server unreachable:', err);
+      console.warn('[AuthContext] Auth check failed:', err);
       setUser(null);
     } finally {
       setIsLoading(false);
@@ -62,9 +60,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const res = await fetch(`${API_BASE_URL}/auth/login`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
         body: JSON.stringify({ email, password }),
       });
@@ -86,6 +82,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setError('Server unreachable. Please ensure backend server is running.');
       setIsLoading(false);
       return false;
+    }
+  };
+
+  const performSetup = async (name: string, email: string, password: string): Promise<boolean> => {
+    setIsLoading(true);
+    setError(null);
+    try {
+      const adminUser = await inventoryApi.performSetup(name, email, password);
+      setUser(adminUser);
+      setSetupRequired(false);
+      setError(null);
+      return true;
+    } catch (err: any) {
+      console.error('[AuthContext] Setup error:', err);
+      setError(err.message || 'First-time setup failed.');
+      return false;
+    } finally {
+      setIsLoading(false);
     }
   };
 
@@ -111,9 +125,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         user,
         isAuthenticated: !!user,
         isLoading,
+        setupRequired,
         error,
         login,
         logout,
+        performSetup,
         checkAuth,
       }}
     >

@@ -20,6 +20,9 @@ export const seedInitialUser = async (): Promise<void> => {
           name: adminName,
           email: adminEmail,
           password: hashedPassword,
+          isAdmin: true,
+          hasPoAccess: true,
+          hasImsAccess: true,
         },
       });
       console.log(`[Auth Seed] Default system user created: ${adminEmail}`);

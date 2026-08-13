@@ -1,408 +1,310 @@
 import React, { useState, useEffect } from 'react';
-import confetti from 'canvas-confetti';
-import { Printer, Download, Sparkles, Bell, Loader2, ChevronRight } from 'lucide-react';
-import { AppProvider, useApp } from './context/AppContext';
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { InventoryProvider, useInventory } from './context/InventoryContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
-import { CommandPalette } from './components/layout/CommandPalette';
-import { Toaster, Modal, Button, TooltipProvider } from './components/ui';
-
-// Pages
-import { CreatePOPage } from './pages/CreatePOPage';
-import { POListPage } from './pages/POListPage';
-import { RemindersPage } from './pages/RemindersPage';
-
-// Printable Document
-import { PurchaseOrderDocument } from './components/po/PurchaseOrderDocument';
-import { POTimeline } from './components/po/POTimeline';
-import { ReminderSetupDialog } from './components/ReminderSetupDialog';
-import type { PurchaseOrder } from './types';
-import { exportPOToPDF, printPODocument } from './utils/pdfExport';
-
+import { BootstrapSetupModal } from './components/auth/BootstrapSetupModal';
+import { AccessDeniedView } from './components/auth/AccessDeniedView';
 import { AuthLoadingScreen } from './components/auth/AuthLoadingScreen';
+import { LoginPage } from './pages/LoginPage';
 import { LogoutModal } from './components/auth/LogoutModal';
 
-const MainLayout: React.FC = () => {
-  const { purchaseOrders, companySettings, toasts, removeToast, activityLogs, addReminder, showToast } = useApp();
-  const { logout } = useAuth();
+// Pages
+import { ProjectsPage } from './pages/ProjectsPage';
+import { ItemsPage } from './pages/ItemsPage';
+import { POSyncPage } from './pages/POSyncPage';
 
-  const [activeTab, setActiveTab] = useState<string>('create-po');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
-  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+// Modals
+import { CreateProjectModal } from './components/modals/CreateProjectModal';
+import { ManageMembersModal } from './components/modals/ManageMembersModal';
+import { InventoryItemModal } from './components/modals/InventoryItemModal';
+import { POSyncModal } from './components/modals/POSyncModal';
+import { UserManagementModal } from './components/modals/UserManagementModal';
+import type { Project, InventoryItem } from './types/inventory';
+import { X, CheckCircle, AlertCircle, Info, AlertTriangle } from 'lucide-react';
 
-  // Logout Modal State
-  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState<boolean>(false);
-  const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
+const ToastContainer: React.FC = () => {
+  const { toasts, removeToast } = useInventory();
 
-  // Preview & Modal state
-  const [previewPOId, setPreviewPOId] = useState<string | null>(null);
-  const [isExportingPDF, setIsExportingPDF] = useState<boolean>(false);
-  const [showReminderSetup, setShowReminderSetup] = useState<boolean>(false);
-  const [exportedPO, setExportedPO] = useState<PurchaseOrder | null>(null);
+  return (
+    <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full">
+      {toasts.map((toast) => (
+        <div
+          key={toast.id}
+          className={`pointer-events-auto p-4 rounded-xl shadow-lg border flex items-start gap-3 text-xs font-medium backdrop-blur-md animate-in slide-in-from-bottom-2 duration-200 ${
+            toast.type === 'success'
+              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+              : toast.type === 'error'
+              ? 'bg-red-50 border-red-200 text-red-900'
+              : toast.type === 'warning'
+              ? 'bg-amber-50 border-amber-200 text-amber-900'
+              : 'bg-white border-slate-200 text-slate-900'
+          }`}
+        >
+          {toast.type === 'success' && <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />}
+          {toast.type === 'error' && <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />}
+          {toast.type === 'warning' && <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />}
+          {toast.type === 'info' && <Info className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />}
 
-  // New PO state
-  const [resetPOTrigger, setResetPOTrigger] = useState<number>(0);
+          <div className="flex-1 leading-snug font-medium">{toast.message}</div>
 
-  // Quick Add Reminder Modal for PO
-  const [reminderTargetPO, setReminderTargetPO] = useState<PurchaseOrder | null>(null);
-  const [remTitle, setRemTitle] = useState('');
+          <button onClick={() => removeToast(toast.id)} className="text-slate-400 hover:text-slate-700">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+};
 
-  // Editing PO state (persisted to localStorage)
-  const [editingPoId, setEditingPoId] = useState<string | null>(() => {
-    return localStorage.getItem('pf_editing_po_id') || null;
-  });
+// Synchronizes the router state (path parameters) with the legacy Context state
+const RouterContextSync: React.FC = () => {
+  const location = useLocation();
+  const params = useParams();
+  const { setActiveTab, setSelectedProjectId, refreshItems } = useInventory();
 
   useEffect(() => {
-    if (editingPoId) {
-      localStorage.setItem('pf_editing_po_id', editingPoId);
-    } else {
-      localStorage.removeItem('pf_editing_po_id');
+    const path = location.pathname;
+    
+    if (path.startsWith('/projects') && !path.includes('/items')) {
+      setActiveTab('projects');
+    } else if (path === '/inventory/general') {
+      setActiveTab('general');
+      setSelectedProjectId('GENERAL');
+    } else if (path === '/inventory') {
+      setActiveTab('items');
+      setSelectedProjectId('ALL');
+    } else if (path.startsWith('/projects/') && path.endsWith('/items')) {
+      setActiveTab('items');
+      if (params.projectId) {
+        setSelectedProjectId(params.projectId);
+      }
+    } else if (path === '/po-sync') {
+      setActiveTab('po-sync');
     }
-  }, [editingPoId]);
+  }, [location.pathname, params.projectId, setActiveTab, setSelectedProjectId]);
 
-  const handleNavigate = (tab: string, extraId?: string) => {
-    if (extraId === 'NEW') {
-      handleNewPO();
-    } else if (extraId) {
-      setEditingPoId(extraId);
-      setActiveTab(tab);
-    } else {
-      setActiveTab(tab);
+  // Re-fetch items if the query path changes
+  useEffect(() => {
+    const path = location.pathname;
+    if (path === '/inventory/general') {
+      refreshItems({ isGeneral: true });
+    } else if (path === '/inventory') {
+      refreshItems();
+    } else if (path.startsWith('/projects/') && path.endsWith('/items') && params.projectId) {
+      refreshItems({ projectId: params.projectId });
     }
-  };
+  }, [location.pathname, params.projectId, refreshItems]);
 
-  const handleNewPO = () => {
-    setEditingPoId(null);
-    localStorage.removeItem('pf_editing_po_id');
-    localStorage.removeItem('pf_po_form_data');
-    setActiveTab('create-po');
-    setResetPOTrigger(prev => prev + 1);
-  };
+  return null;
+};
+
+const MainLayout: React.FC = () => {
+  const { logout } = useAuth();
+
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+
+  // Modal States
+  const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
+  const [manageMembersProject, setManageMembersProject] = useState<Project | null>(null);
+
+  const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
+  const [isItemModalOpen, setIsItemModalOpen] = useState(false);
+  const [defaultItemProjectId, setDefaultItemProjectId] = useState<string | null>(null);
+
+  const [isPOSyncOpen, setIsPOSyncOpen] = useState(false);
+  const [isUserManagementOpen, setIsUserManagementOpen] = useState(false);
+  const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const handleConfirmLogout = async () => {
+    setIsLoggingOut(true);
     try {
-      setIsLoggingOut(true);
       await logout();
-      showToast('Successfully signed out.', 'info');
-    } catch (err) {
-      console.error(err);
     } finally {
       setIsLoggingOut(false);
       setIsLogoutModalOpen(false);
     }
   };
 
-  const handlePreviewPO = (poId: string) => {
-    setPreviewPOId(poId);
-    confetti({
-      particleCount: 40,
-      spread: 60,
-      origin: { y: 0.6 }
-    });
+  const handleOpenAddItem = (projectId?: string | null) => {
+    setEditingItem(null);
+    setDefaultItemProjectId(projectId || null);
+    setIsItemModalOpen(true);
   };
 
-  const handlePrintDocument = () => {
-    printPODocument();
+  const handleOpenEditItem = (item: InventoryItem) => {
+    setEditingItem(item);
+    setIsItemModalOpen(true);
   };
-
-  const handleExportPDF = async (po: PurchaseOrder) => {
-    try {
-      setIsExportingPDF(true);
-      showToast('Generating Purchase Order PDF...', 'info');
-      await exportPOToPDF(po, companySettings);
-      showToast('PDF exported and downloaded successfully!', 'success');
-      setExportedPO(po);
-      setShowReminderSetup(true);
-    } catch (err) {
-      console.error(err);
-      showToast('Failed to export PDF. Opening print dialog instead...', 'error');
-      printPODocument();
-    } finally {
-      setIsExportingPDF(false);
-    }
-  };
-
-  const activePreviewPO = purchaseOrders.find(p => p.id === previewPOId);
 
   return (
     <div className="flex h-screen bg-slate-50 text-slate-900 overflow-hidden font-sans">
-      {/* Toast Notifications */}
-      <Toaster />
+      <ToastContainer />
 
-      {/* Global Command Palette (Ctrl+K) */}
-      <CommandPalette
-        isOpen={isCommandPaletteOpen}
-        onClose={() => setIsCommandPaletteOpen(false)}
-        onOpen={() => setIsCommandPaletteOpen(true)}
-        onNavigate={handleNavigate}
-      />
-
-      {/* Collapsible Sidebar */}
+      {/* Collapsible POB-style White Sidebar */}
       <Sidebar
-        activeTab={activeTab}
-        onNavigate={handleNavigate}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
-        onNewPO={handleNewPO}
         onRequestLogout={() => setIsLogoutModalOpen(true)}
       />
 
-      {/* Main Content Viewport */}
+      {/* Main Viewport */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Header
-          activeTab={activeTab}
-          onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
-          onNavigate={handleNavigate}
+          onOpenUserManagement={() => setIsUserManagementOpen(true)}
           onRequestLogout={() => setIsLogoutModalOpen(true)}
         />
 
-        <main
-          className={
-            activeTab === 'create-po'
-              ? 'flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 pb-4 sm:pb-6 lg:pb-8 pt-0'
-              : 'flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8'
-          }
-        >
-          {/* Always mounted – hidden when on another tab to avoid remount resetting state */}
-          <div className={activeTab === 'create-po' ? 'contents' : 'hidden'}>
-            <CreatePOPage
-              onNavigate={handleNavigate}
-              resetPOTrigger={resetPOTrigger}
-              editingPoId={editingPoId}
-              onClearEditPO={() => setEditingPoId(null)}
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          <Routes>
+            <Route path="/" element={<Navigate to="/projects" replace />} />
+            
+            <Route
+              path="/projects"
+              element={
+                <>
+                  <RouterContextSync />
+                  <ProjectsPage
+                    onOpenCreateProject={() => setIsCreateProjectOpen(true)}
+                    onOpenManageMembers={(project) => setManageMembersProject(project)}
+                  />
+                </>
+              }
             />
-          </div>
 
-          {(activeTab === 'po-history' || activeTab === 'po-list') && (
-            <POListPage
-              onNavigate={handleNavigate}
-              onPreviewPO={handlePreviewPO}
-              onEditPO={(poId) => {
-                setEditingPoId(poId);
-                setActiveTab('create-po');
-              }}
-              onAddReminderForPO={(po) => setReminderTargetPO(po)}
+            <Route
+              path="/inventory/general"
+              element={
+                <>
+                  <RouterContextSync />
+                  <ItemsPage
+                    onOpenAddItem={handleOpenAddItem}
+                    onOpenEditItem={handleOpenEditItem}
+                    onOpenPOSync={() => setIsPOSyncOpen(true)}
+                  />
+                </>
+              }
             />
-          )}
 
-          {activeTab === 'reminders' && <RemindersPage />}
+            <Route
+              path="/inventory"
+              element={
+                <>
+                  <RouterContextSync />
+                  <ItemsPage
+                    onOpenAddItem={handleOpenAddItem}
+                    onOpenEditItem={handleOpenEditItem}
+                    onOpenPOSync={() => setIsPOSyncOpen(true)}
+                  />
+                </>
+              }
+            />
+
+            <Route
+              path="/projects/:projectId/items"
+              element={
+                <>
+                  <RouterContextSync />
+                  <ItemsPage
+                    onOpenAddItem={handleOpenAddItem}
+                    onOpenEditItem={handleOpenEditItem}
+                    onOpenPOSync={() => setIsPOSyncOpen(true)}
+                  />
+                </>
+              }
+            />
+
+            <Route
+              path="/po-sync"
+              element={
+                <>
+                  <RouterContextSync />
+                  <POSyncPage />
+                </>
+              }
+            />
+
+            <Route path="*" element={<Navigate to="/projects" replace />} />
+          </Routes>
         </main>
       </div>
 
-      {/* Floating PO-in-progress indicator */}
-      {activeTab !== 'create-po' && (
-        <div className="fixed bottom-6 right-6 z-40 animate-in slide-in-from-bottom-3 fade-in duration-250">
-          <button
-            onClick={() => setActiveTab('create-po')}
-            className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-full shadow-md shadow-black/[0.06] hover:border-slate-300 hover:shadow-lg hover:shadow-black/[0.09] hover:-translate-y-px transition-all duration-150 group cursor-pointer"
-            title="Return to PO Builder"
-          >
-            {/* Pulse dot */}
-            <span className="relative flex h-2 w-2 flex-shrink-0">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-50" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500" />
-            </span>
+      {/* Modals */}
+      <CreateProjectModal
+        isOpen={isCreateProjectOpen}
+        onClose={() => setIsCreateProjectOpen(false)}
+      />
 
-            {/* Label + PO number */}
-            <span className="text-xs font-medium text-slate-500 group-hover:text-slate-700 transition-colors">
-              PO in progress
-              {purchaseOrders.find(p => p.id === editingPoId)?.poNumber && (
-                <>
-                  <span className="mx-1.5 text-slate-300">·</span>
-                  <span className="font-mono font-semibold text-slate-800">
-                    {purchaseOrders.find(p => p.id === editingPoId)!.poNumber}
-                  </span>
-                </>
-              )}
-            </span>
+      <ManageMembersModal
+        project={manageMembersProject}
+        isOpen={!!manageMembersProject}
+        onClose={() => setManageMembersProject(null)}
+      />
 
-            <ChevronRight className="w-3 h-3 text-slate-400 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
-          </button>
-        </div>
-      )}
+      <InventoryItemModal
+        item={editingItem}
+        defaultProjectId={defaultItemProjectId}
+        isOpen={isItemModalOpen}
+        onClose={() => setIsItemModalOpen(false)}
+      />
 
-      {/* Sign Out Confirmation Modal */}
+      <POSyncModal
+        isOpen={isPOSyncOpen}
+        onClose={() => setIsPOSyncOpen(false)}
+      />
+
+      <UserManagementModal
+        isOpen={isUserManagementOpen}
+        onClose={() => setIsUserManagementOpen(false)}
+      />
+
       <LogoutModal
         isOpen={isLogoutModalOpen}
         onClose={() => setIsLogoutModalOpen(false)}
         onConfirm={handleConfirmLogout}
         isLoading={isLoggingOut}
       />
-
-      {/* PURCHASE ORDER PREVIEW MODAL (Document Replica) */}
-      <Modal
-        isOpen={!!previewPOId}
-        onClose={() => setPreviewPOId(null)}
-        maxWidth="full"
-        title={
-          <div className="flex items-center gap-3">
-            <span className="font-mono font-bold text-blue-600">
-              {activePreviewPO?.poNumber}
-            </span>
-            <span className="text-xs text-slate-500 font-normal">
-              1:1 Printable Document Template Replica
-            </span>
-          </div>
-        }
-      >
-        {activePreviewPO && (
-          <div className="space-y-6">
-            {/* Top Toolbar Actions */}
-            <div className="flex items-center justify-between bg-slate-100 p-3 rounded-xl border border-slate-200 no-print">
-              <div className="text-xs text-slate-600 flex items-center gap-2 font-medium">
-                <Sparkles className="w-4 h-4 text-amber-500" />
-                <span>Visual preview matched to Maharshi Industries PO layout</span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  leftIcon={<Bell className="w-3.5 h-3.5 text-blue-600" />}
-                  onClick={() => {
-                    setReminderTargetPO(activePreviewPO);
-                  }}
-                >
-                  Set Reminder
-                </Button>
-
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setPreviewPOId(null);
-                    handleNavigate('create-po');
-                  }}
-                >
-                  Edit PO
-                </Button>
-
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={isExportingPDF}
-                  onClick={() => handleExportPDF(activePreviewPO)}
-                  leftIcon={isExportingPDF ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5 text-blue-600" />}
-                  className="text-xs font-medium border-blue-300 text-blue-700 bg-blue-50 hover:bg-blue-100"
-                >
-                  {isExportingPDF ? 'Preparing...' : 'Save as PDF'}
-                </Button>
-
-                <Button
-                  size="sm"
-                  onClick={handlePrintDocument}
-                  leftIcon={<Printer className="w-4 h-4" />}
-                  className="bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-2xs"
-                >
-                  Print PO
-                </Button>
-              </div>
-            </div>
-
-            {/* Document Rendering */}
-            <div className="bg-slate-200 p-4 sm:p-8 rounded-xl overflow-x-auto flex justify-center">
-              <div className="bg-white shadow-2xl border border-slate-300 rounded max-w-[820px] w-full">
-                <PurchaseOrderDocument po={activePreviewPO} settings={companySettings} id="po-modal-print-root" />
-              </div>
-            </div>
-
-            {/* Activity History below preview */}
-            <div className="border-t border-slate-200 pt-6 no-print">
-              <h3 className="text-sm font-bold text-slate-900 mb-4">
-                Activity Audit Log for {activePreviewPO.poNumber}
-              </h3>
-              <POTimeline logs={activityLogs.filter(l => l.poId === activePreviewPO.id)} />
-            </div>
-          </div>
-        )}
-      </Modal>
-
-      {/* QUICK ADD REMINDER MODAL FOR PO */}
-      <Modal
-        isOpen={!!reminderTargetPO}
-        onClose={() => setReminderTargetPO(null)}
-        title={`Add Reminder for ${reminderTargetPO?.poNumber}`}
-        maxWidth="md"
-      >
-        {reminderTargetPO && (
-          <div className="space-y-4 text-xs">
-            <div>
-              <label className="block font-semibold mb-1">Reminder Title</label>
-              <input
-                type="text"
-                value={remTitle}
-                onChange={e => setRemTitle(e.target.value)}
-                placeholder="e.g. Verify dispatch testing video..."
-                className="w-full h-9 px-3 border border-slate-200 rounded-lg bg-white text-slate-900 text-sm focus:outline-none focus:ring-1 focus:ring-blue-600"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-4">
-              <Button variant="outline" onClick={() => setReminderTargetPO(null)}>Cancel</Button>
-              <Button
-                onClick={() => {
-                  if (remTitle) {
-                    addReminder({
-                      poId: reminderTargetPO.id,
-                      poNumber: reminderTargetPO.poNumber,
-                      title: remTitle,
-                      description: `Follow up with ${reminderTargetPO.vendorName} on supply date.`,
-                      reminderDate: reminderTargetPO.dateOfSupply,
-                      repeat: 'None'
-                    });
-                    setReminderTargetPO(null);
-                    setRemTitle('');
-                  }
-                }}
-              >
-                Add Reminder
-              </Button>
-            </div>
-          </div>
-        )}
-      </Modal>
-
-      {/* Reminder Setup Dialog after PDF Export */}
-      {exportedPO && (
-        <ReminderSetupDialog
-          isOpen={showReminderSetup}
-          onClose={() => setShowReminderSetup(false)}
-          po={exportedPO}
-        />
-      )}
     </div>
   );
 };
 
-// Auth
-import { AuthProvider, useAuth } from './context/AuthContext';
-import { LoginPage } from './pages/LoginPage';
-
 const AuthGuard: React.FC = () => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading, setupRequired } = useAuth();
 
   if (isLoading) {
     return <AuthLoadingScreen />;
+  }
+
+  if (setupRequired) {
+    return <BootstrapSetupModal />;
   }
 
   if (!isAuthenticated) {
     return <LoginPage />;
   }
 
-  return <MainLayout />;
+  // Check module access
+  if (user && !user.hasImsAccess && !user.isAdmin) {
+    return <AccessDeniedView />;
+  }
+
+  return (
+    <InventoryProvider>
+      <MainLayout />
+    </InventoryProvider>
+  );
 };
 
 export function App() {
   return (
-    <TooltipProvider>
+    <BrowserRouter>
       <AuthProvider>
-        <AppProvider>
-          <AuthGuard />
-        </AppProvider>
+        <AuthGuard />
       </AuthProvider>
-    </TooltipProvider>
+    </BrowserRouter>
   );
 }
 
 export default App;
-

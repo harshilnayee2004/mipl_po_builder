@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/db';
-import { matchPassword } from '../models/User';
+import { matchPassword, hashPassword } from '../models/User';
 import { protect, AuthRequest } from '../middleware/authMiddleware';
 
 const router = Router();
@@ -12,6 +12,78 @@ const generateToken = (id: string): string => {
     expiresIn: '30d',
   });
 };
+
+// @route   GET /api/auth/setup-status
+// @desc    Check if initial bootstrap setup is required (zero users in database)
+// @access  Public
+router.get('/setup-status', async (_req: Request, res: Response): Promise<void> => {
+  try {
+    const userCount = await prisma.user.count();
+    res.status(200).json({
+      success: true,
+      setupRequired: userCount === 0,
+      userCount,
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message || 'Error checking setup status' });
+  }
+});
+
+// @route   POST /api/auth/setup
+// @desc    First-time administrator setup (only allowed when zero users exist)
+// @access  Public
+router.post('/setup', async (req: Request, res: Response): Promise<void> => {
+  try {
+    const userCount = await prisma.user.count();
+    if (userCount > 0) {
+      res.status(400).json({ success: false, error: 'Initial setup has already been completed' });
+      return;
+    }
+
+    const { name, email, password } = req.body;
+    if (!name || !email || !password) {
+      res.status(400).json({ success: false, error: 'Name, email, and password are required' });
+      return;
+    }
+
+    const hashedPassword = await hashPassword(password);
+    const adminUser = await prisma.user.create({
+      data: {
+        name,
+        email: email.toLowerCase().trim(),
+        password: hashedPassword,
+        isAdmin: true,
+        hasPoAccess: true,
+        hasImsAccess: true,
+      },
+    });
+
+    const token = generateToken(adminUser.id);
+
+    res.cookie('token', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 30 * 24 * 60 * 60 * 1000,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'System administrator account initialized successfully',
+      user: {
+        id: adminUser.id,
+        name: adminUser.name,
+        email: adminUser.email,
+        isAdmin: adminUser.isAdmin,
+        hasPoAccess: adminUser.hasPoAccess,
+        hasImsAccess: adminUser.hasImsAccess,
+      },
+      token,
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message || 'Error executing initial setup' });
+  }
+});
 
 // @route   POST /api/auth/login
 // @desc    Authenticate user & set token cookie
@@ -26,7 +98,7 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
     }
 
     const user = await prisma.user.findUnique({
-      where: { email: email.toLowerCase() },
+      where: { email: email.toLowerCase().trim() },
     });
 
     if (!user) {
@@ -55,6 +127,9 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
         id: user.id,
         name: user.name,
         email: user.email,
+        isAdmin: user.isAdmin,
+        hasPoAccess: user.hasPoAccess,
+        hasImsAccess: user.hasImsAccess,
       },
       token,
     });
@@ -78,11 +153,17 @@ router.post('/logout', (_req: Request, res: Response): void => {
 // @route   GET /api/auth/me
 // @desc    Get current logged in user details
 // @access  Private
-router.get('/me', protect, (req: AuthRequest, res: Response): void => {
+router.get('/me', protect, async (req: AuthRequest, res: Response): Promise<void> => {
   if (!req.user) {
     res.status(401).json({ success: false, error: 'Not authenticated' });
     return;
   }
+
+  // Fetch project memberships for authorization context
+  const memberships = await prisma.projectMember.findMany({
+    where: { userId: req.user.id },
+    select: { projectId: true, role: true },
+  });
 
   res.status(200).json({
     success: true,
@@ -90,8 +171,13 @@ router.get('/me', protect, (req: AuthRequest, res: Response): void => {
       id: req.user.id,
       name: req.user.name,
       email: req.user.email,
+      isAdmin: req.user.isAdmin,
+      hasPoAccess: req.user.hasPoAccess,
+      hasImsAccess: req.user.hasImsAccess,
+      projectMemberships: memberships,
     },
   });
 });
 
 export default router;
+

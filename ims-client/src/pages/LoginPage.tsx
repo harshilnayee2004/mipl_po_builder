@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
-import { Mail, Key, Eye, EyeOff, Loader2, AlertCircle } from 'lucide-react';
+import { Mail, Key, Eye, EyeOff, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+
+// shadcn UI Components
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 export const LoginPage: React.FC = () => {
   const { login, isLoading, error: authError } = useAuth();
@@ -33,7 +39,7 @@ export const LoginPage: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 font-sans">
-      <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
+      <Card className="w-full max-w-sm p-6 sm:p-8 space-y-6 shadow-sm border-slate-200">
         
         {/* Header */}
         <div className="text-center">
@@ -44,14 +50,14 @@ export const LoginPage: React.FC = () => {
             Maharshi Industries
           </h1>
           <p className="text-xs text-slate-500 mt-1 font-medium">
-            Sign in to Purchase Order Builder
+            Sign in to Inventory Management System (IMS)
           </p>
         </div>
 
         {/* Error Alert */}
         {(errorMessage || authError) && (
-          <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-xs rounded-xl flex items-center gap-2.5 font-medium">
-            <AlertCircle className="w-4 h-4 text-red-500 flex-shrink-0" />
+          <div className="p-3 bg-destructive/10 border border-destructive/20 text-destructive text-xs rounded-xl flex items-center gap-2.5 font-medium">
+            <AlertCircle className="w-4 h-4 text-destructive flex-shrink-0" />
             <span>{errorMessage || authError}</span>
           </div>
         )}
@@ -59,35 +65,35 @@ export const LoginPage: React.FC = () => {
         {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <Label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Email Address
-            </label>
+            </Label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
+              <Input
                 type="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="admin@maharshi.com"
-                className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 transition-colors font-medium"
+                className="pl-9 text-sm font-medium"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+            <Label className="block text-xs font-semibold text-slate-700 mb-1.5">
               Password
-            </label>
+            </Label>
             <div className="relative">
               <Key className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
+              <Input
                 type={showPassword ? 'text' : 'password'}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className="w-full pl-9 pr-9 py-2 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 transition-colors font-medium"
+                className="pl-9 pr-9 text-sm font-medium"
               />
               <button
                 type="button"
@@ -101,39 +107,33 @@ export const LoginPage: React.FC = () => {
           </div>
 
           <div className="pt-2 space-y-2.5">
-            <button
+            <Button
               type="submit"
-              disabled={isLoading}
-              className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-sm rounded-xl shadow-2xs transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+              isLoading={isLoading}
+              className="w-full py-2.5 text-sm font-semibold"
             >
-              {isLoading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin text-white" />
-                  <span>Signing in...</span>
-                </>
-              ) : (
-                <span>Sign In</span>
-              )}
-            </button>
+              Sign In
+            </Button>
 
-            <button
+            <Button
               type="button"
+              variant="outline"
               onClick={handleQuickFill}
-              className="w-full py-2 px-3 bg-slate-50 hover:bg-slate-100 text-slate-600 font-medium text-xs rounded-xl border border-slate-200 transition-colors"
+              className="w-full py-2 text-xs font-medium"
             >
               Fill Demo Credentials
-            </button>
+            </Button>
           </div>
         </form>
 
         {/* Footer */}
         <div className="pt-4 border-t border-slate-100 text-center">
           <p className="text-xs text-slate-400 font-normal">
-            Maharshi PO Builder System
+            Maharshi Inventory Management System
           </p>
         </div>
 
-      </div>
+      </Card>
     </div>
   );
 };
