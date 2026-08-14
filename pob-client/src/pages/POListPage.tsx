@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { PurchaseOrder } from '../types';
-import { Card, Button, Input, Select, Badge, DatePicker } from '../components/ui';
+import { Card, Button, Input, Select, Badge, DatePicker, AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '../components/ui';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { POTimeline } from '../components/po/POTimeline';
 
@@ -628,40 +628,36 @@ export const POListPage: React.FC<POListPageProps> = ({
         </div>
       </Card>
 
-      {/* Delete Confirmation Modal */}
-      {deleteConfirmPO && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl max-w-md w-full p-6 shadow-2xl space-y-4 border border-slate-100 animate-in fade-in zoom-in-95">
-            <div className="flex items-center gap-3 text-rose-600">
-              <div className="w-10 h-10 rounded-full bg-rose-100 flex items-center justify-center">
-                <Trash2 className="w-5 h-5" />
-              </div>
-              <h3 className="font-bold text-lg text-slate-900">Delete Purchase Order?</h3>
-            </div>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              Are you sure you want to permanently delete PO <span className="font-bold font-mono text-slate-900">{deleteConfirmPO.poNumber}</span> created for <span className="font-bold text-slate-900">{deleteConfirmPO.vendorName}</span>? This action cannot be undone.
-            </p>
-            <div className="flex justify-end gap-3 pt-2">
-              <Button
-                variant="outline"
-                onClick={() => setDeleteConfirmPO(null)}
-                className="text-xs font-semibold"
-              >
-                Cancel
-              </Button>
-              <Button
-                onClick={() => {
+      {/* Delete Confirmation Alert Dialog */}
+      <AlertDialog open={!!deleteConfirmPO} onOpenChange={(open) => { if (!open) setDeleteConfirmPO(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-rose-100 text-rose-600 rounded-full">
+              <Trash2 className="size-5" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Delete Purchase Order?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to permanently delete PO <span className="font-bold font-mono text-slate-900">{deleteConfirmPO?.poNumber}</span> created for <span className="font-bold text-slate-900">{deleteConfirmPO?.vendorName}</span>? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (deleteConfirmPO) {
                   deletePurchaseOrder(deleteConfirmPO.id);
                   setDeleteConfirmPO(null);
-                }}
-                className="bg-rose-600 hover:bg-rose-700 text-white font-semibold text-xs shadow-2xs"
-              >
-                Delete Order
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+                }
+              }}
+            >
+              Delete Order
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

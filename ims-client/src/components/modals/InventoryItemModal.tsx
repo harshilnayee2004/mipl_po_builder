@@ -234,11 +234,11 @@ export const InventoryItemModal: React.FC<InventoryItemModalProps> = ({
             </div>
           </div>
 
-          <SheetFooter className="p-0 border-t border-border pt-4 mt-0">
-            <Button type="button" variant="outline" onClick={onClose}>
+          <SheetFooter className="p-0 border-t border-border pt-4 mt-0 grid grid-cols-2 gap-3 w-full">
+            <Button type="button" variant="outline" onClick={onClose} className="w-full">
               Cancel
             </Button>
-            <Button type="submit" isLoading={isSubmitting}>
+            <Button type="submit" isLoading={isSubmitting} className="w-full">
               {item ? 'Update Item' : 'Save Item'}
             </Button>
           </SheetFooter>

@@ -1,6 +1,16 @@
 import React from 'react';
 import { LogOut, Loader2 } from 'lucide-react';
-import { Modal, Button } from '../ui';
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from '../ui';
 
 interface LogoutModalProps {
   isOpen: boolean;
@@ -16,49 +26,37 @@ export const LogoutModal: React.FC<LogoutModalProps> = ({
   isLoading = false
 }) => {
   return (
-    <Modal
-      isOpen={isOpen}
-      onClose={onClose}
-      maxWidth="sm"
-      title="Sign Out"
-    >
-      <div className="space-y-4 pt-1">
-        <p className="text-sm text-slate-600">
-          Are you sure you want to sign out of Purchase Order Builder?
-        </p>
-
-        <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onClose}
-            disabled={isLoading}
-          >
+    <AlertDialog open={isOpen} onOpenChange={(open) => { if (!open && !isLoading) onClose(); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogMedia className="bg-rose-100 text-rose-600 rounded-full">
+            <LogOut className="size-5" />
+          </AlertDialogMedia>
+          <AlertDialogTitle>Sign Out</AlertDialogTitle>
+          <AlertDialogDescription>
+            Are you sure you want to sign out of Purchase Order Builder?
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={isLoading}>
             Cancel
-          </Button>
-
-          <Button
-            type="button"
-            size="sm"
+          </AlertDialogCancel>
+          <AlertDialogAction
+            variant="destructive"
             onClick={onConfirm}
             disabled={isLoading}
-            className="bg-red-600 hover:bg-red-700 text-white font-medium text-xs flex items-center gap-1.5"
           >
             {isLoading ? (
               <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />
                 <span>Signing out...</span>
               </>
             ) : (
-              <>
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Sign Out</span>
-              </>
+              'Sign Out'
             )}
-          </Button>
-        </div>
-      </div>
-    </Modal>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 };

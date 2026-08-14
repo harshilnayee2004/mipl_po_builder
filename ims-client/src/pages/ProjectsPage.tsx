@@ -33,11 +33,13 @@ import {
 
 interface ProjectsPageProps {
   onOpenCreateProject: () => void;
+  onOpenEditProject: (project: Project) => void;
   onOpenManageMembers: (project: Project) => void;
 }
 
 export const ProjectsPage: React.FC<ProjectsPageProps> = ({
   onOpenCreateProject,
+  onOpenEditProject,
   onOpenManageMembers,
 }) => {
   const { user } = useAuth();
@@ -217,6 +219,18 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
                           View Items
                           <ArrowRight className="size-3" />
                         </Button>
+
+                        {canEdit && (
+                          <Button
+                            variant="ghost"
+                            size="icon-xs"
+                            onClick={() => onOpenEditProject(project)}
+                            title="Edit project details"
+                            className="text-muted-foreground hover:text-foreground"
+                          >
+                            <Edit3 className="size-3.5" />
+                          </Button>
+                        )}
 
                         {canEdit && (
                           <Button

@@ -118,6 +118,7 @@ const MainLayout: React.FC = () => {
 
   // Modal States
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
+  const [editingProject, setEditingProject] = useState<Project | null>(null);
   const [manageMembersProject, setManageMembersProject] = useState<Project | null>(null);
 
   const [editingItem, setEditingItem] = useState<InventoryItem | null>(null);
@@ -136,6 +137,16 @@ const MainLayout: React.FC = () => {
       setIsLoggingOut(false);
       setIsLogoutModalOpen(false);
     }
+  };
+
+  const handleOpenCreateProject = () => {
+    setEditingProject(null);
+    setIsCreateProjectOpen(true);
+  };
+
+  const handleOpenEditProject = (project: Project) => {
+    setEditingProject(project);
+    setIsCreateProjectOpen(true);
   };
 
   const handleOpenAddItem = (projectId?: string | null) => {
@@ -177,7 +188,8 @@ const MainLayout: React.FC = () => {
                 <>
                   <RouterContextSync />
                   <ProjectsPage
-                    onOpenCreateProject={() => setIsCreateProjectOpen(true)}
+                    onOpenCreateProject={handleOpenCreateProject}
+                    onOpenEditProject={handleOpenEditProject}
                     onOpenManageMembers={(project) => setManageMembersProject(project)}
                   />
                 </>
@@ -240,8 +252,12 @@ const MainLayout: React.FC = () => {
 
       {/* Modals */}
       <CreateProjectModal
+        project={editingProject}
         isOpen={isCreateProjectOpen}
-        onClose={() => setIsCreateProjectOpen(false)}
+        onClose={() => {
+          setIsCreateProjectOpen(false);
+          setEditingProject(null);
+        }}
       />
 
       <ManageMembersModal

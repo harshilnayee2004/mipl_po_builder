@@ -5,13 +5,13 @@ import { useInventory } from '../../context/InventoryContext';
 
 // shadcn UI Components
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '@/components/ui/dialog';
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+  SheetFooter,
+} from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -60,23 +60,30 @@ export const ManageMembersModal: React.FC<ManageMembersModalProps> = ({ project,
     }
   }, [project]);
 
+  const [activeProject, setActiveProject] = useState<Project | null>(project);
+
   useEffect(() => {
-    if (project && isOpen) {
-      setMembers(project.members || []);
+    if (project) {
+      setActiveProject(project);
+    }
+  }, [project]);
+
+  useEffect(() => {
+    if (activeProject && isOpen) {
+      setMembers(activeProject.members || []);
       loadData();
     }
-  }, [project, isOpen, loadData]);
+  }, [activeProject, isOpen, loadData]);
 
-  if (!project) return null;
-
+  const currentProj = project || activeProject;
   const assignedUserIds = new Set(members?.map((m) => m.userId) || []);
   const availableUsers = allUsers.filter((u) => !assignedUserIds.has(u.id));
 
   const handleAddMember = async () => {
-    if (!selectedUserId) return;
+    if (!selectedUserId || !currentProj) return;
     setIsAdding(true);
     try {
-      await inventoryApi.addOrUpdateMember(project.id, selectedUserId, selectedRole);
+      await inventoryApi.addOrUpdateMember(currentProj.id, selectedUserId, selectedRole);
       showToast(`User assigned as ${selectedRole === 'TL' ? 'Team Leader' : selectedRole}`, 'success');
       loadData();
       setSelectedUserId('');
@@ -89,8 +96,9 @@ export const ManageMembersModal: React.FC<ManageMembersModalProps> = ({ project,
   };
 
   const handleUpdateRole = async (userId: string, newRole: 'TL' | 'EDITOR' | 'VIEWER') => {
+    if (!currentProj) return;
     try {
-      await inventoryApi.addOrUpdateMember(project.id, userId, newRole);
+      await inventoryApi.addOrUpdateMember(currentProj.id, userId, newRole);
       showToast(`Role updated to ${newRole === 'TL' ? 'Team Leader' : newRole}`, 'success');
       loadData();
       await refreshProjects();
@@ -100,8 +108,9 @@ export const ManageMembersModal: React.FC<ManageMembersModalProps> = ({ project,
   };
 
   const handleRemoveMember = async (userId: string) => {
+    if (!currentProj) return;
     try {
-      await inventoryApi.removeMember(project.id, userId);
+      await inventoryApi.removeMember(currentProj.id, userId);
       setMembers((prev) => (prev || []).filter((m) => m.userId !== userId));
       showToast('Member removed from project', 'info');
       await refreshProjects();
@@ -111,31 +120,33 @@ export const ManageMembersModal: React.FC<ManageMembersModalProps> = ({ project,
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent maxWidth="lg">
-        {/* Modal Header */}
-        <DialogHeader>
+    <Sheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent side="right" className="w-full sm:w-[540px] sm:max-w-none flex flex-col h-full p-6">
+        {/* Sheet Header */}
+        <SheetHeader className="p-0 border-b border-border pb-4">
           <div className="flex items-center gap-3">
-            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/50 text-foreground">
-              <ShieldCheck className="size-5 text-primary" />
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-lg border border-border bg-primary/10 text-primary">
+              <ShieldCheck className="size-5" />
             </div>
             <div className="space-y-1">
-              <DialogTitle className="text-base font-semibold leading-none tracking-tight">
+              <SheetTitle className="text-base font-semibold leading-none tracking-tight">
                 Project Access & Permissions
-              </DialogTitle>
-              <DialogDescription className="text-xs text-muted-foreground flex items-center gap-1.5 pt-0.5">
+              </SheetTitle>
+              <SheetDescription className="text-xs text-muted-foreground flex items-center gap-1.5 pt-0.5">
                 <span>Managing member roles for</span>
-                <span className="font-semibold text-foreground">{project.name}</span>
-                <Badge variant="outline" className="font-mono text-[10px] px-1.5 py-0">
-                  {project.code}
-                </Badge>
-              </DialogDescription>
+                <span className="font-semibold text-foreground">{currentProj?.name || 'Project'}</span>
+                {currentProj?.code && (
+                  <Badge variant="outline" className="font-mono text-[10px] px-1.5 py-0">
+                    {currentProj.code}
+                  </Badge>
+                )}
+              </SheetDescription>
             </div>
           </div>
-        </DialogHeader>
+        </SheetHeader>
 
-        {/* Modal Body */}
-        <div className="space-y-4 py-1">
+        {/* Sheet Body */}
+        <div className="flex-1 overflow-y-auto space-y-5 py-3 pr-1">
           {/* Add New Member Section */}
           <div className="rounded-xl border border-border bg-muted/30 p-3.5 space-y-3">
             <div className="text-xs font-semibold text-foreground flex items-center gap-1.5">
@@ -145,7 +156,7 @@ export const ManageMembersModal: React.FC<ManageMembersModalProps> = ({ project,
 
             <div className="flex flex-col sm:flex-row gap-2">
               <Select value={selectedUserId} onValueChange={(val) => setSelectedUserId(val)}>
-                <SelectTrigger className="flex-1 h-8 text-xs bg-background">
+                <SelectTrigger className="flex-1 h-9 text-xs bg-background">
                   <SelectValue placeholder="Select team member..." />
                 </SelectTrigger>
                 <SelectContent>
@@ -170,7 +181,7 @@ export const ManageMembersModal: React.FC<ManageMembersModalProps> = ({ project,
                 value={selectedRole}
                 onValueChange={(val) => setSelectedRole(val as 'TL' | 'EDITOR' | 'VIEWER')}
               >
-                <SelectTrigger className="w-full sm:w-36 h-8 text-xs bg-background">
+                <SelectTrigger className="w-full sm:w-36 h-9 text-xs bg-background">
                   <SelectValue placeholder="Role" />
                 </SelectTrigger>
                 <SelectContent>
@@ -183,7 +194,7 @@ export const ManageMembersModal: React.FC<ManageMembersModalProps> = ({ project,
               <Button
                 onClick={handleAddMember}
                 disabled={!selectedUserId || isAdding}
-                className="h-8 px-4 font-medium"
+                className="h-9 px-4 font-medium"
               >
                 {isAdding ? <Loader2 className="size-3.5 animate-spin" /> : 'Assign'}
               </Button>
@@ -191,7 +202,7 @@ export const ManageMembersModal: React.FC<ManageMembersModalProps> = ({ project,
           </div>
 
           {/* Assigned Members List */}
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold text-foreground">
                 Assigned Project Members
@@ -217,11 +228,11 @@ export const ManageMembersModal: React.FC<ManageMembersModalProps> = ({ project,
                 </div>
               </div>
             ) : (
-              <div className="divide-y divide-border/60 rounded-xl border border-border bg-card overflow-hidden max-h-[240px] overflow-y-auto">
+              <div className="divide-y divide-border/60 rounded-xl border border-border bg-card overflow-hidden">
                 {members?.map((member) => (
                   <div
                     key={member.id}
-                    className="flex items-center justify-between p-3 transition-colors hover:bg-muted/40"
+                    className="flex items-center justify-between p-3.5 transition-colors hover:bg-muted/40"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <Avatar size="sm">
@@ -273,13 +284,13 @@ export const ManageMembersModal: React.FC<ManageMembersModalProps> = ({ project,
           </div>
         </div>
 
-        {/* Modal Footer */}
-        <DialogFooter>
-          <Button variant="outline" size="sm" onClick={onClose}>
-            Close
+        {/* Sheet Footer */}
+        <SheetFooter className="p-0 border-t border-border pt-4 mt-auto">
+          <Button variant="outline" onClick={onClose} className="w-full">
+            Done
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   );
 };

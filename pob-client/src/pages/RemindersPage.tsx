@@ -9,7 +9,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { Card, CardHeader, CardTitle, CardContent, Button } from '../components/ui';
+import { Card, CardHeader, CardTitle, CardContent, Button, AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '../components/ui';
 import { formatDate } from '../utils/formatters';
 
 export const RemindersPage: React.FC = () => {
@@ -17,6 +17,7 @@ export const RemindersPage: React.FC = () => {
 
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('calendar');
   const [filterTab, setFilterTab] = useState<'all' | 'today' | 'overdue' | 'upcoming'>('all');
+  const [deletingReminderId, setDeletingReminderId] = useState<string | null>(null);
 
   // Calendar view month navigation state
   const [currentCalendarDate, setCurrentCalendarDate] = useState(() => new Date());
@@ -262,7 +263,7 @@ export const RemindersPage: React.FC = () => {
                 <Button
                   variant="ghost"
                   size="icon"
-                  onClick={() => deleteReminder(rem.id)}
+                  onClick={() => setDeletingReminderId(rem.id)}
                   className="hover:text-rose-600"
                 >
                   <Trash2 className="w-4 h-4 text-slate-400 hover:text-rose-600" />
@@ -272,6 +273,37 @@ export const RemindersPage: React.FC = () => {
           ))}
         </div>
       )}
+
+      {/* Delete Reminder Alert Dialog */}
+      <AlertDialog open={!!deletingReminderId} onOpenChange={(open) => { if (!open) setDeletingReminderId(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-rose-100 text-rose-600 rounded-full">
+              <Trash2 className="size-5" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Delete Reminder?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete this reminder notification? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                if (deletingReminderId) {
+                  deleteReminder(deletingReminderId);
+                  setDeletingReminderId(null);
+                }
+              }}
+            >
+              Delete Reminder
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };
