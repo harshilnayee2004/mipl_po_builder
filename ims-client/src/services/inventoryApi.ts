@@ -137,16 +137,29 @@ export const inventoryApi = {
     isGeneral?: boolean;
     search?: string;
     sourceType?: string;
+    lowStock?: boolean;
   }): Promise<InventoryItem[]> {
     const query = new URLSearchParams();
     if (params?.projectId) query.append('projectId', params.projectId);
     if (params?.isGeneral) query.append('isGeneral', 'true');
     if (params?.search) query.append('search', params.search);
     if (params?.sourceType) query.append('sourceType', params.sourceType);
+    if (params?.lowStock) query.append('lowStock', 'true');
 
     const queryString = query.toString();
     const url = `${API_BASE_URL}/inventory/items${queryString ? `?${queryString}` : ''}`;
     return fetchJson<InventoryItem[]>(url);
+  },
+
+  async getLowStockItems(params?: {
+    projectId?: string;
+    isGeneral?: boolean;
+  }): Promise<InventoryItem[]> {
+    const query = new URLSearchParams();
+    if (params?.projectId) query.append('projectId', params.projectId);
+    if (params?.isGeneral) query.append('isGeneral', 'true');
+    const qs = query.toString();
+    return fetchJson<InventoryItem[]>(`${API_BASE_URL}/inventory/low-stock${qs ? `?${qs}` : ''}`);
   },
 
   async getItem(id: string): Promise<InventoryItem> {
@@ -158,6 +171,7 @@ export const inventoryApi = {
     description?: string;
     partNumber?: string;
     quantity: number;
+    minQty?: number | null;
     unit: string;
     projectId?: string | null;
     sourceType?: string;
@@ -176,6 +190,7 @@ export const inventoryApi = {
       description?: string;
       partNumber?: string;
       quantity: number;
+      minQty?: number | null;
       unit: string;
       projectId?: string | null;
       sourceType?: string;

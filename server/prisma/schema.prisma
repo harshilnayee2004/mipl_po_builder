@@ -101,6 +101,7 @@ model InventoryItem {
   description String?  @default("")
   partNumber  String?  @default("")
   quantity    Float    @default(0)
+  minQty      Float?
   unit        String   @default("pcs")
   projectId   String?  // Nullable: null = General Item, non-null = Project item
   sourceType  String   @default("MANUAL") // "MANUAL" | "PO"

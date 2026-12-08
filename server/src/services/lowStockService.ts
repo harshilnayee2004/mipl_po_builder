@@ -1,0 +1,170 @@
+import { prisma, isDbConnected } from '../config/db';
+import { isEmailConfigured, sendEmailOptimized } from './emailService';
+import { renderLowStockDigestEmailText, type LowStockDigestItem } from '../utils/emailTemplates';
+
+export function isItemLowStock(item: { quantity: number; minQty?: number | null }): boolean {
+  if (item.minQty === null || item.minQty === undefined) return false;
+  return Number(item.quantity) <= Number(item.minQty);
+}
+
+export async function queryLowStockItems(opts?: {
+  projectId?: string | null;
+  isGeneral?: boolean;
+  allowedProjectIds?: string[] | null; // null = admin (all projects + general)
+}) {
+  const where: any = {
+    minQty: { not: null },
+  };
+
+  if (opts?.isGeneral) {
+    where.projectId = null;
+  } else if (opts?.projectId) {
+    where.projectId = opts.projectId;
+  } else if (opts?.allowedProjectIds !== undefined && opts.allowedProjectIds !== null) {
+    where.OR = [
+      { projectId: { in: opts.allowedProjectIds } },
+      { projectId: null },
+    ];
+  }
+
+  const candidates = await prisma.inventoryItem.findMany({
+    where,
+    include: {
+      project: { select: { id: true, name: true, code: true } },
+    },
+    orderBy: [{ projectId: 'asc' }, { name: 'asc' }],
+  });
+
+  return candidates.filter((item) => isItemLowStock(item));
+}
+
+export interface LowStockNotificationSummary {
+  date: string;
+  lowStockItemCount: number;
+  recipientCount: number;
+  sentCount: number;
+  failedCount: number;
+  skippedReason?: string;
+}
+
+export async function sendDailyLowStockDigest(opts?: {
+  sendEmailFn?: typeof sendEmailOptimized;
+  skipConfigCheck?: boolean;
+}): Promise<LowStockNotificationSummary> {
+  const now = new Date();
+  const dateStr = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+
+  if (!isDbConnected && process.env.NODE_ENV !== 'test') {
+    return {
+      date: dateStr,
+      lowStockItemCount: 0,
+      recipientCount: 0,
+      sentCount: 0,
+      failedCount: 0,
+      skippedReason: 'Database not connected',
+    };
+  }
+
+  const lowStockItems = await queryLowStockItems();
+  if (lowStockItems.length === 0) {
+    return {
+      date: dateStr,
+      lowStockItemCount: 0,
+      recipientCount: 0,
+      sentCount: 0,
+      failedCount: 0,
+      skippedReason: 'No items at or below minQty',
+    };
+  }
+
+  if (!opts?.skipConfigCheck && !isEmailConfigured()) {
+    return {
+      date: dateStr,
+      lowStockItemCount: lowStockItems.length,
+      recipientCount: 0,
+      sentCount: 0,
+      failedCount: 0,
+      skippedReason: 'SMTP email service not configured',
+    };
+  }
+
+  // Resolve all Admins + Project TLs from database
+  const users = await prisma.user.findMany({
+    where: {
+      OR: [
+        { isAdmin: true },
+        { memberships: { some: { role: 'TL' } } },
+      ],
+    },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      isAdmin: true,
+      hasImsAccess: true,
+      memberships: {
+        where: { role: 'TL' },
+        select: { projectId: true },
+      },
+    },
+  });
+
+  const mailer = opts?.sendEmailFn || sendEmailOptimized;
+  let recipientCount = 0;
+  let sentCount = 0;
+  let failedCount = 0;
+
+  for (const user of users) {
+    const email = (user.email || '').trim();
+    if (!email || !email.includes('@')) continue;
+
+    const tlProjectIds = new Set(user.memberships.map((m) => m.projectId));
+    const scopedItems = lowStockItems.filter((item) => {
+      if (user.isAdmin) return true;
+      if (item.projectId && tlProjectIds.has(item.projectId)) return true;
+      if (!item.projectId && user.hasImsAccess && tlProjectIds.size > 0) return true;
+      return false;
+    });
+
+    if (scopedItems.length === 0) continue;
+    recipientCount++;
+
+    const digestItems: LowStockDigestItem[] = scopedItems.map((item) => ({
+      name: item.name,
+      partNumber: item.partNumber,
+      quantity: Number(item.quantity),
+      minQty: Number(item.minQty),
+      unit: item.unit,
+      projectName: item.project?.name || null,
+      projectCode: item.project?.code || null,
+    }));
+
+    const text = renderLowStockDigestEmailText({
+      recipientName: user.name,
+      items: digestItems,
+      dateStr,
+    });
+
+    const result = await mailer({
+      to: email,
+      subject: `[IMS Low Stock Alert] ${scopedItems.length} item${scopedItems.length === 1 ? '' : 's'} below minimum (${dateStr})`,
+      text,
+    });
+
+    sentCount += result.successCount;
+    failedCount += result.failedCount;
+  }
+
+  return {
+    date: dateStr,
+    lowStockItemCount: lowStockItems.length,
+    recipientCount,
+    sentCount,
+    failedCount,
+  };
+}

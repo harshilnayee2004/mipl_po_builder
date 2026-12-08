@@ -13,6 +13,7 @@ import {
   Layers,
   X,
   History,
+  AlertTriangle,
 } from 'lucide-react';
 import { useInventory } from '../context/InventoryContext';
 import { useAuth } from '../context/AuthContext';
@@ -71,6 +72,7 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
 
   const [search, setSearch] = useState('');
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'MANUAL' | 'PO'>('ALL');
+  const [lowStockOnly, setLowStockOnly] = useState(false);
   const [deleteConfirmItem, setDeleteConfirmItem] = useState<InventoryItem | null>(null);
   const [detailItem, setDetailItem] = useState<InventoryItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -96,6 +98,12 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
         if (item.sourceType !== sourceFilter) return false;
       }
 
+      // Low Stock filter
+      if (lowStockOnly) {
+        if (item.minQty === null || item.minQty === undefined) return false;
+        if (Number(item.quantity) > Number(item.minQty)) return false;
+      }
+
       // Search query
       if (search.trim()) {
         const q = search.toLowerCase();
@@ -107,7 +115,7 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
 
       return true;
     });
-  }, [items, selectedProjectId, sourceFilter, search]);
+  }, [items, selectedProjectId, sourceFilter, lowStockOnly, search]);
 
   // Statistics calculation for scope
   const stats = useMemo(() => {
@@ -120,12 +128,19 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
     const totalQty = scoped.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
     const poSyncedCount = scoped.filter((item) => item.sourceType === 'PO').length;
     const manualCount = scoped.filter((item) => item.sourceType !== 'PO').length;
+    const lowStockCount = scoped.filter(
+      (item) =>
+        item.minQty !== null &&
+        item.minQty !== undefined &&
+        Number(item.quantity) <= Number(item.minQty)
+    ).length;
 
     return {
       totalItems: scoped.length,
       totalQty,
       poSyncedCount,
       manualCount,
+      lowStockCount,
     };
   }, [items, selectedProjectId]);
 
@@ -265,6 +280,31 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
               ]}
             />
           </div>
+
+          {/* Low Stock Filter Toggle */}
+          <Button
+            type="button"
+            variant={lowStockOnly ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setLowStockOnly((prev) => !prev)}
+            className={`h-8 text-xs gap-1.5 ${
+              lowStockOnly
+                ? 'bg-amber-600 hover:bg-amber-700 text-white border-amber-600'
+                : stats.lowStockCount > 0
+                  ? 'border-amber-300 bg-amber-50/70 text-amber-800 hover:bg-amber-100'
+                  : ''
+            }`}
+          >
+            <AlertTriangle className="size-3.5" />
+            <span>Low Stock</span>
+            <span
+              className={`px-1.5 py-0.2 text-[10px] rounded-full font-mono ${
+                lowStockOnly ? 'bg-amber-800 text-white' : 'bg-amber-200/70 text-amber-900'
+              }`}
+            >
+              {stats.lowStockCount}
+            </span>
+          </Button>
         </div>
 
         {/* Quick Scope Metric Pills */}
@@ -404,6 +444,15 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
                           {item.unit || 'pcs'}
                         </span>
                       </div>
+                      {item.minQty !== null &&
+                        item.minQty !== undefined &&
+                        Number(item.quantity) <= Number(item.minQty) && (
+                          <div className="mt-1">
+                            <Badge variant="warning" className="text-[9px] h-4 px-1.5 font-mono">
+                              Low (Min {item.minQty})
+                            </Badge>
+                          </div>
+                        )}
                     </TableCell>
 
                     {/* Project Scope */}

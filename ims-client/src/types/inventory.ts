@@ -81,6 +81,7 @@ export interface InventoryItem {
   description?: string;
   partNumber?: string;
   quantity: number;
+  minQty?: number | null;
   unit: string;
   projectId?: string | null;
   sourceType: ItemSourceType;

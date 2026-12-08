@@ -122,6 +122,16 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
               <div className="text-[10px] uppercase text-muted-foreground font-medium">
                 {liveItem.unit || 'pcs'} in stock
               </div>
+              {liveItem.minQty !== null && liveItem.minQty !== undefined && (
+                <div className="mt-1">
+                  <Badge
+                    variant={Number(liveItem.quantity) <= Number(liveItem.minQty) ? 'warning' : 'outline'}
+                    className="text-[10px] h-4 px-1.5 font-mono"
+                  >
+                    Min: {liveItem.minQty} {liveItem.unit || 'pcs'}
+                  </Badge>
+                </div>
+              )}
             </div>
           </SheetTitle>
         </SheetHeader>

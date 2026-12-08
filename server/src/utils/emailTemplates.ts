@@ -79,6 +79,52 @@ export const renderTestEmailText = (params: TestEmailParams): string => {
   });
 };
 
+export interface LowStockDigestItem {
+  name: string;
+  partNumber?: string | null;
+  quantity: number;
+  minQty: number;
+  unit: string;
+  projectName?: string | null;
+  projectCode?: string | null;
+}
+
+export interface LowStockDigestEmailParams {
+  recipientName: string;
+  items: LowStockDigestItem[];
+  dateStr: string;
+  imsOrigin?: string;
+}
+
+/**
+ * Locked server plain-text template for daily Low Stock Alerts (sent only to admins & TLs).
+ */
+export const renderLowStockDigestEmailText = (params: LowStockDigestEmailParams): string => {
+  const {
+    recipientName,
+    items,
+    dateStr,
+    imsOrigin = process.env.IMS_CLIENT_ORIGIN || 'http://localhost:5174',
+  } = params;
+
+  let text = `Hi ${recipientName || 'Team'},\n\n`;
+  text += `Daily Low-Stock Inventory Summary (${dateStr}): ${items.length} item${items.length === 1 ? '' : 's'} at or below minimum threshold.\n\n`;
+  text += `Low-Stock Items:\n`;
+
+  for (const item of items) {
+    const scope = item.projectCode ? `[${item.projectCode}]` : '[General]';
+    const part = item.partNumber ? ` (${item.partNumber})` : '';
+    text += `• ${scope} ${item.name}${part}: ${item.quantity} ${item.unit} remaining (Min: ${item.minQty} ${item.unit})\n`;
+  }
+
+  text += `\nReview low-stock inventory in IMS:\n`;
+  text += `${imsOrigin}/inventory\n\n`;
+  text += `Best regards,\n`;
+  text += `Maharshi Industries Pvt. Ltd.`;
+
+  return text;
+};
+
 // Aliases for backward compatibility
 export const renderReminderEmailHtml = renderReminderEmailText;
 export const renderTestEmailHtml = renderTestEmailText;

@@ -2,9 +2,10 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/db';
 import { protect, AuthRequest } from '../middleware/authMiddleware';
-import { requireModuleAccess, requireProjectPermission } from '../middleware/permissionsMiddleware';
+import { requireAdmin, requireModuleAccess, requireProjectPermission } from '../middleware/permissionsMiddleware';
 import { POInventorySyncService } from '../services/poInventorySync';
 import { recordStockMovement, StockLedgerError } from '../services/stockLedgerService';
+import { isItemLowStock, queryLowStockItems, sendDailyLowStockDigest } from '../services/lowStockService';
 
 const router = Router();
 
@@ -16,30 +17,32 @@ router.use(requireModuleAccess('ims'));
 // @access  Private (IMS users)
 router.get('/items', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { projectId, isGeneral, search, sourceType } = req.query;
+    const { projectId, isGeneral, search, sourceType, lowStock } = req.query;
     const userId = req.user!.id;
     const isAdmin = req.user!.isAdmin;
 
-    const where: any = {};
+    const andConditions: any[] = [];
 
     // Source Type Filter
     if (sourceType && typeof sourceType === 'string') {
-      where.sourceType = sourceType.toUpperCase();
+      andConditions.push({ sourceType: sourceType.toUpperCase() });
     }
 
     // Search Query Filter
-    if (search && typeof search === 'string') {
+    if (search && typeof search === 'string' && search.trim()) {
       const q = search.trim();
-      where.OR = [
-        { name: { contains: q, mode: 'insensitive' } },
-        { description: { contains: q, mode: 'insensitive' } },
-        { partNumber: { contains: q, mode: 'insensitive' } },
-      ];
+      andConditions.push({
+        OR: [
+          { name: { contains: q, mode: 'insensitive' } },
+          { description: { contains: q, mode: 'insensitive' } },
+          { partNumber: { contains: q, mode: 'insensitive' } },
+        ],
+      });
     }
 
     // Project & General Items Filtering
     if (isGeneral === 'true') {
-      where.projectId = null;
+      andConditions.push({ projectId: null });
     } else if (projectId && typeof projectId === 'string') {
       // Validate project access for non-admin user
       if (!isAdmin) {
@@ -53,7 +56,7 @@ router.get('/items', async (req: AuthRequest, res: Response): Promise<void> => {
           return;
         }
       }
-      where.projectId = projectId;
+      andConditions.push({ projectId });
     } else if (!isAdmin) {
       // Filter items to projects the user belongs to PLUS general items (null)
       const userMemberships = await prisma.projectMember.findMany({
@@ -62,11 +65,15 @@ router.get('/items', async (req: AuthRequest, res: Response): Promise<void> => {
       });
       const allowedProjectIds = userMemberships.map((m) => m.projectId);
 
-      where.OR = [
-        { projectId: { in: allowedProjectIds } },
-        { projectId: null },
-      ];
+      andConditions.push({
+        OR: [
+          { projectId: { in: allowedProjectIds } },
+          { projectId: null },
+        ],
+      });
     }
+
+    const where = andConditions.length > 0 ? { AND: andConditions } : {};
 
     const items = await prisma.inventoryItem.findMany({
       where,
@@ -82,9 +89,65 @@ router.get('/items', async (req: AuthRequest, res: Response): Promise<void> => {
       orderBy: { updatedAt: 'desc' },
     });
 
-    res.json({ success: true, data: items });
+    const filtered = lowStock === 'true' ? items.filter((item) => isItemLowStock(item)) : items;
+
+    res.json({ success: true, data: filtered });
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message || 'Error listing inventory items' });
+  }
+});
+
+// @route   GET /api/inventory/low-stock
+// @desc    List inventory items at or below their configured minQty threshold
+// @access  Private (IMS users)
+router.get('/low-stock', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { projectId, isGeneral } = req.query;
+    const userId = req.user!.id;
+    const isAdmin = req.user!.isAdmin;
+
+    let allowedProjectIds: string[] | null = null;
+    if (projectId && typeof projectId === 'string') {
+      if (!isAdmin) {
+        const membership = await prisma.projectMember.findUnique({
+          where: {
+            projectId_userId: { projectId, userId },
+          },
+        });
+        if (!membership) {
+          res.status(403).json({ success: false, error: 'Access denied: You are not assigned to this project' });
+          return;
+        }
+      }
+    } else if (!isAdmin && isGeneral !== 'true') {
+      const memberships = await prisma.projectMember.findMany({
+        where: { userId },
+        select: { projectId: true },
+      });
+      allowedProjectIds = memberships.map((m) => m.projectId);
+    }
+
+    const lowStockItems = await queryLowStockItems({
+      projectId: typeof projectId === 'string' ? projectId : null,
+      isGeneral: isGeneral === 'true',
+      allowedProjectIds,
+    });
+
+    res.json({ success: true, data: lowStockItems });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message || 'Error fetching low-stock items' });
+  }
+});
+
+// @route   POST /api/inventory/low-stock/notify
+// @desc    Trigger low-stock digest email to admins and project TLs using locked server template
+// @access  Private (Admin only)
+router.post('/low-stock/notify', requireAdmin, async (_req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const summary = await sendDailyLowStockDigest();
+    res.json({ success: true, data: summary });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message || 'Error sending low-stock digest' });
   }
 });
 
@@ -130,7 +193,7 @@ router.get('/items/:id', async (req: AuthRequest, res: Response): Promise<void> 
 // @access  Private (IMS Users with Editor role on project if assigned)
 router.post('/items', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { name, description, partNumber, quantity, unit, projectId, sourceType, sourceId } = req.body;
+    const { name, description, partNumber, quantity, minQty, unit, projectId, sourceType, sourceId } = req.body;
 
     if (!name) {
       res.status(400).json({ success: false, error: 'Item name is required' });
@@ -157,6 +220,15 @@ router.post('/items', async (req: AuthRequest, res: Response): Promise<void> => 
       return;
     }
 
+    let parsedMinQty: number | null = null;
+    if (minQty !== undefined && minQty !== null && minQty !== '') {
+      parsedMinQty = Number(minQty);
+      if (!Number.isFinite(parsedMinQty) || parsedMinQty < 0) {
+        res.status(400).json({ success: false, error: 'Minimum threshold (minQty) cannot be negative' });
+        return;
+      }
+    }
+
     const actorName = req.user!.name || req.user!.email;
 
     const newItem = await prisma.$transaction(async (tx) => {
@@ -166,6 +238,7 @@ router.post('/items', async (req: AuthRequest, res: Response): Promise<void> => 
           description: description || '',
           partNumber: partNumber || '',
           quantity: 0,
+          minQty: parsedMinQty,
           unit: unit || 'pcs',
           projectId: projectId || null,
           sourceType: sourceType ? String(sourceType).toUpperCase() : 'MANUAL',
@@ -229,7 +302,7 @@ router.put('/items/:id', async (req: AuthRequest, res: Response): Promise<void> 
       }
     }
 
-    const { name, description, partNumber, quantity, unit, projectId, sourceType, sourceId } = req.body;
+    const { name, description, partNumber, quantity, minQty, unit, projectId, sourceType, sourceId } = req.body;
 
     // Enforce ledger rule: Item quantity can ONLY change through StockMovement
     if (quantity !== undefined && Number(quantity) !== Number(existing.quantity)) {
@@ -262,6 +335,18 @@ router.put('/items/:id', async (req: AuthRequest, res: Response): Promise<void> 
     if (name) updateData.name = name.trim();
     if (description !== undefined) updateData.description = description;
     if (partNumber !== undefined) updateData.partNumber = partNumber;
+    if (minQty !== undefined) {
+      if (minQty === null || minQty === '') {
+        updateData.minQty = null;
+      } else {
+        const parsedMinQty = Number(minQty);
+        if (!Number.isFinite(parsedMinQty) || parsedMinQty < 0) {
+          res.status(400).json({ success: false, error: 'Minimum threshold (minQty) cannot be negative' });
+          return;
+        }
+        updateData.minQty = parsedMinQty;
+      }
+    }
     if (unit) updateData.unit = unit;
     if (projectId !== undefined) updateData.projectId = projectId || null;
     if (sourceType) updateData.sourceType = String(sourceType).toUpperCase();

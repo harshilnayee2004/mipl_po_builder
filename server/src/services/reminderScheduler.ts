@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import { prisma, isDbConnected } from '../config/db';
 import { sendEmailOptimized, isEmailConfigured, parseRecipientEmails } from './emailService';
 import { renderReminderEmailText } from '../utils/emailTemplates';
+import { sendDailyLowStockDigest } from './lowStockService';
 
 export interface SchedulerExecutionLog {
   id: string;
@@ -14,6 +15,7 @@ export interface SchedulerExecutionLog {
 }
 
 let lastRunTimestamp: string | null = null;
+let lastLowStockDigestDateIST: string | null = null;
 const executionLogs: SchedulerExecutionLog[] = [];
 
 /**
@@ -221,6 +223,31 @@ export const processDailyReminders = async (): Promise<{
 };
 
 /**
+  * Process daily low-stock email digest to Admins and TLs (at most once per IST day unless forced)
+  */
+export const processDailyLowStockAlerts = async (force = false) => {
+  const todayIST = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+
+  if (!force && lastLowStockDigestDateIST === todayIST) {
+    return null;
+  }
+
+  const summary = await sendDailyLowStockDigest();
+  if (!summary.skippedReason || summary.lowStockItemCount === 0) {
+    lastLowStockDigestDateIST = todayIST;
+  }
+  console.log(
+    `[Scheduler] Low-stock digest (${summary.date}): items=${summary.lowStockItemCount}, recipients=${summary.recipientCount}, sent=${summary.sentCount}${summary.skippedReason ? ` (${summary.skippedReason})` : ''}`
+  );
+  return summary;
+};
+
+/**
   * Initialize Node-Cron task
   */
 export const initReminderScheduler = () => {
@@ -240,17 +267,27 @@ export const initReminderScheduler = () => {
     } catch (err) {
       console.error(`[Scheduler] Cron execution failed at ${triggerTime.toLocaleString()}:`, err);
     }
+    try {
+      await processDailyLowStockAlerts(false);
+    } catch (err) {
+      console.error(`[Scheduler] Low-stock digest execution failed at ${triggerTime.toLocaleString()}:`, err);
+    }
   });
 
-  console.log(`[Scheduler] Daily Reminder Scheduler initialized with cron pattern: "${cronExpression}".`);
+  console.log(`[Scheduler] Daily Reminder & Low-Stock Scheduler initialized with cron pattern: "${cronExpression}".`);
 
   // Always run cron job for the first time within 1 minute of startup
   setTimeout(async () => {
-    console.log(`\n🚀 [Initial Startup Run] Triggering reminder processing on startup (within 1 min)...`);
+    console.log(`\n🚀 [Initial Startup Run] Triggering reminder & low-stock checks on startup (within 1 min)...`);
     try {
       await processDailyReminders();
     } catch (err) {
       console.error(`[Scheduler] Initial startup cron execution failed:`, err);
+    }
+    try {
+      await processDailyLowStockAlerts(false);
+    } catch (err) {
+      console.error(`[Scheduler] Initial startup low-stock check failed:`, err);
     }
   }, 5000);
 };

@@ -30,6 +30,7 @@ export const InventoryItemModal: React.FC<InventoryItemModalProps> = ({
   const [name, setName] = useState('');
   const [partNumber, setPartNumber] = useState('');
   const [quantity, setQuantity] = useState<number>(1);
+  const [minQtyStr, setMinQtyStr] = useState<string>('');
   const [unit, setUnit] = useState('pcs');
   const [projectId, setProjectId] = useState<string>('GENERAL');
   const [sourceType, setSourceType] = useState<'MANUAL' | 'PO'>('MANUAL');
@@ -45,6 +46,7 @@ export const InventoryItemModal: React.FC<InventoryItemModalProps> = ({
         setName(item.name);
         setPartNumber(item.partNumber || '');
         setQuantity(item.quantity);
+        setMinQtyStr(item.minQty !== null && item.minQty !== undefined ? String(item.minQty) : '');
         setUnit(item.unit || 'pcs');
         setProjectId(item.projectId || 'GENERAL');
         setSourceType(item.sourceType || 'MANUAL');
@@ -54,6 +56,7 @@ export const InventoryItemModal: React.FC<InventoryItemModalProps> = ({
         setName('');
         setPartNumber('');
         setQuantity(1);
+        setMinQtyStr('');
         setUnit('pcs');
         setProjectId(defaultProjectId && defaultProjectId !== 'ALL' ? defaultProjectId : 'GENERAL');
         setSourceType('MANUAL');
@@ -76,9 +79,17 @@ export const InventoryItemModal: React.FC<InventoryItemModalProps> = ({
     try {
       setIsSubmitting(true);
 
+      const parsedMinQty = minQtyStr.trim() === '' ? null : Number(minQtyStr);
+      if (parsedMinQty !== null && (!Number.isFinite(parsedMinQty) || parsedMinQty < 0)) {
+        setError('Minimum alert quantity cannot be negative.');
+        setIsSubmitting(false);
+        return;
+      }
+
       const basePayload = {
         name: name.trim(),
         partNumber: partNumber.trim(),
+        minQty: parsedMinQty,
         unit: unit.trim() || 'pcs',
         projectId: projectId !== 'GENERAL' ? projectId : null,
         sourceType,
@@ -202,6 +213,21 @@ export const InventoryItemModal: React.FC<InventoryItemModalProps> = ({
                   className="text-sm font-medium"
                 />
               </div>
+            </div>
+
+            <div>
+              <Label className="text-xs font-semibold mb-1 block">
+                Minimum Stock Alert Threshold (minQty)
+              </Label>
+              <Input
+                type="number"
+                step="any"
+                min={0}
+                value={minQtyStr}
+                onChange={(e) => setMinQtyStr(e.target.value)}
+                placeholder="Optional — alert when stock drops at or below this number"
+                className="text-sm font-medium"
+              />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
