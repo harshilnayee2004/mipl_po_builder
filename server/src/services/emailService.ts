@@ -286,9 +286,9 @@ export const sendEmail = async (options: SendEmailOptions) => {
 /**
   * Send a test email to verify setup end-to-end (supports comma-separated emails)
   */
-export const sendTestEmail = async (toEmail: string) => {
+export const sendTestEmail = async (toEmail: string = '') => {
   const recipients = parseRecipientEmails(toEmail);
-  const primaryRecipient = recipients[0] || toEmail;
+  const primaryRecipient = recipients[0] || toEmail || '';
 
   const text = renderTestEmailText({
     recipientEmail: primaryRecipient,
