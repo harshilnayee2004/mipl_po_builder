@@ -11,8 +11,8 @@ import { Label } from '@/components/ui/label';
 export const LoginPage: React.FC = () => {
   const { login, isLoading, error: authError } = useAuth();
   
-  const [email, setEmail] = useState('admin@maharshi.com');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -29,12 +29,6 @@ export const LoginPage: React.FC = () => {
     if (!success) {
       setErrorMessage(authError || 'Invalid email or password.');
     }
-  };
-
-  const handleQuickFill = () => {
-    setEmail('admin@maharshi.com');
-    setPassword('admin123');
-    setErrorMessage(null);
   };
 
   return (
@@ -75,7 +69,7 @@ export const LoginPage: React.FC = () => {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@maharshi.com"
+                placeholder="you@company.com"
                 className="pl-9 text-sm font-medium"
               />
             </div>
@@ -106,22 +100,13 @@ export const LoginPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="pt-2 space-y-2.5">
+          <div className="pt-2">
             <Button
               type="submit"
               isLoading={isLoading}
               className="w-full py-2.5 text-sm font-semibold"
             >
               Sign In
-            </Button>
-
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleQuickFill}
-              className="w-full py-2 text-xs font-medium"
-            >
-              Fill Demo Credentials
             </Button>
           </div>
         </form>

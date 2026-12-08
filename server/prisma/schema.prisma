@@ -19,10 +19,11 @@ model User {
   name         String
   email        String          @unique
   password     String
-  isAdmin      Boolean         @default(false)
-  hasPoAccess  Boolean         @default(true)
-  hasImsAccess Boolean         @default(true)
-  createdAt    DateTime        @default(now())
+  isAdmin            Boolean         @default(false)
+  hasPoAccess        Boolean         @default(true)
+  hasImsAccess       Boolean         @default(true)
+  mustChangePassword Boolean         @default(false)
+  createdAt          DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
   memberships  ProjectMember[]
   reminders    Reminder[]

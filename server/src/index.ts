@@ -14,7 +14,7 @@ import { isEmailConfigured } from './services/emailService';
 import { initReminderScheduler } from './services/reminderScheduler';
 import { seedInitialUser } from './scripts/seedUser';
 import { protect } from './middleware/authMiddleware';
-import { requireModuleAccess } from './middleware/permissionsMiddleware';
+import { requireModuleAccess, requirePasswordChanged } from './middleware/permissionsMiddleware';
 import { getJwtSecret } from './config/jwt';
 
 if (process.env.NODE_ENV !== 'test') {
@@ -68,14 +68,14 @@ app.get('/health', (_req: Request, res: Response) => {
 // Shared Infrastructure API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
-app.use('/api/projects', projectRoutes);
+app.use('/api/projects', protect, requirePasswordChanged, projectRoutes);
 
 // Inventory Management Domain API Routes
-app.use('/api/inventory', inventoryRoutes);
+app.use('/api/inventory', protect, requirePasswordChanged, inventoryRoutes);
 
 // PO Builder Domain API Routes (with module guard)
-app.use('/api/reminders', protect, requireModuleAccess('po'), reminderRoutes);
-app.use('/api/email', protect, requireModuleAccess('po'), emailRoutes);
+app.use('/api/reminders', protect, requirePasswordChanged, requireModuleAccess('po'), reminderRoutes);
+app.use('/api/email', protect, requirePasswordChanged, requireModuleAccess('po'), emailRoutes);
 
 // 404 Handler
 app.use((_req: Request, res: Response) => {

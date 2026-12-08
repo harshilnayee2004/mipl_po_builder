@@ -3,6 +3,27 @@ import { AuthRequest } from './authMiddleware';
 import { prisma } from '../config/db';
 
 /**
+ * Block access to application resources until the user changes their initial/temporary password.
+ */
+export const requirePasswordChanged = (req: AuthRequest, res: Response, next: NextFunction): void => {
+  if (!req.user) {
+    res.status(401).json({ success: false, error: 'Authentication required' });
+    return;
+  }
+
+  if (req.user.mustChangePassword) {
+    res.status(403).json({
+      success: false,
+      code: 'PASSWORD_CHANGE_REQUIRED',
+      error: 'Password change required before accessing resources',
+    });
+    return;
+  }
+
+  next();
+};
+
+/**
  * Require system administrator role
  */
 export const requireAdmin = (req: AuthRequest, res: Response, next: NextFunction): void => {

@@ -51,6 +51,7 @@ export const protect = async (
         isAdmin: true,
         hasPoAccess: true,
         hasImsAccess: true,
+        mustChangePassword: true,
         createdAt: true,
         updatedAt: true,
       },

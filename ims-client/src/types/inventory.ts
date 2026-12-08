@@ -7,6 +7,7 @@ export interface UserProfile {
   isAdmin: boolean;
   hasPoAccess: boolean;
   hasImsAccess: boolean;
+  mustChangePassword?: boolean;
   projectMemberships?: Array<{
     projectId: string;
     role: ProjectRole;
@@ -29,6 +30,7 @@ export interface User {
   isAdmin: boolean;
   hasPoAccess: boolean;
   hasImsAccess: boolean;
+  mustChangePassword?: boolean;
   createdAt: string;
   updatedAt?: string;
   memberships?: Array<{

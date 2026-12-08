@@ -1,7 +1,7 @@
 import { Router, Response } from 'express';
 import { prisma } from '../config/db';
 import { protect, AuthRequest } from '../middleware/authMiddleware';
-import { requireAdminOrTL, requireAdmin } from '../middleware/permissionsMiddleware';
+import { requireAdminOrTL, requireAdmin, requirePasswordChanged } from '../middleware/permissionsMiddleware';
 import { hashPassword, matchPassword } from '../models/User';
 
 const router = Router();
@@ -12,7 +12,7 @@ router.use(protect);
 // @route   GET /api/users
 // @desc    List users (Accessible by Admin and TLs)
 // @access  Private (Admin or Team Leader)
-router.get('/', requireAdminOrTL, async (req: AuthRequest, res: Response): Promise<void> => {
+router.get('/', requirePasswordChanged, requireAdminOrTL, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const userId = req.user!.id;
     const isAdmin = req.user!.isAdmin;
@@ -87,7 +87,7 @@ router.get('/', requireAdminOrTL, async (req: AuthRequest, res: Response): Promi
 // @route   POST /api/users
 // @desc    Create a new user
 // @access  Private (Admin only)
-router.post('/', requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/', requirePasswordChanged, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { name, email, password, isAdmin, hasPoAccess, hasImsAccess, projectAssignments } = req.body;
 
@@ -232,7 +232,7 @@ router.post('/me/password', async (req: AuthRequest, res: Response): Promise<voi
     const hashedPassword = await hashPassword(newPassword);
     await prisma.user.update({
       where: { id: user.id },
-      data: { password: hashedPassword },
+      data: { password: hashedPassword, mustChangePassword: false },
     });
 
     res.status(200).json({ success: true, message: 'Password updated successfully' });
@@ -244,7 +244,7 @@ router.post('/me/password', async (req: AuthRequest, res: Response): Promise<voi
 // @route   PUT /api/users/:id
 // @desc    Update user profile & permissions
 // @access  Private (Admin, or User editing own name)
-router.put('/:id', async (req: AuthRequest, res: Response): Promise<void> => {
+router.put('/:id', requirePasswordChanged, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const isSelf = req.user?.id === id;
@@ -308,7 +308,10 @@ router.put('/:id', async (req: AuthRequest, res: Response): Promise<void> => {
 
     if (name) updateData.name = name;
     if (isAdmin && email) updateData.email = email.toLowerCase().trim();
-    if (isAdmin && password) updateData.password = await hashPassword(password);
+    if (isAdmin && password) {
+      updateData.password = await hashPassword(password);
+      if (isSelf) updateData.mustChangePassword = false;
+    }
 
     // Only Admins can modify permissions / module flags
     if (isAdmin) {

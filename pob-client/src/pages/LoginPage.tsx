@@ -5,8 +5,8 @@ import { useAuth } from '../context/AuthContext';
 export const LoginPage: React.FC = () => {
   const { login, isLoading, error: authError } = useAuth();
   
-  const [email, setEmail] = useState('admin@maharshi.com');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -23,12 +23,6 @@ export const LoginPage: React.FC = () => {
     if (!success) {
       setErrorMessage(authError || 'Invalid email or password.');
     }
-  };
-
-  const handleQuickFill = () => {
-    setEmail('admin@maharshi.com');
-    setPassword('admin123');
-    setErrorMessage(null);
   };
 
   return (
@@ -69,7 +63,7 @@ export const LoginPage: React.FC = () => {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@maharshi.com"
+                placeholder="you@company.com"
                 className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 transition-colors font-medium"
               />
             </div>
@@ -100,7 +94,7 @@ export const LoginPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="pt-2 space-y-2.5">
+          <div className="pt-2">
             <button
               type="submit"
               disabled={isLoading}
@@ -114,14 +108,6 @@ export const LoginPage: React.FC = () => {
               ) : (
                 <span>Sign In</span>
               )}
-            </button>
-
-            <button
-              type="button"
-              onClick={handleQuickFill}
-              className="w-full py-2 px-3 bg-slate-50 hover:bg-slate-100 text-slate-600 font-medium text-xs rounded-xl border border-slate-200 transition-colors"
-            >
-              Fill Demo Credentials
             </button>
           </div>
         </form>

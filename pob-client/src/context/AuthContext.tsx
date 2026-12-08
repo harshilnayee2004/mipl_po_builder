@@ -7,6 +7,7 @@ export interface UserProfile {
   isAdmin?: boolean;
   hasPoAccess?: boolean;
   hasImsAccess?: boolean;
+  mustChangePassword?: boolean;
 }
 
 interface AuthContextType {

@@ -379,6 +379,7 @@ const MainLayout: React.FC = () => {
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoginPage } from './pages/LoginPage';
 import { AccessDeniedView } from './components/auth/AccessDeniedView';
+import { ForcePasswordChangeModal } from './components/auth/ForcePasswordChangeModal';
 
 const AuthGuard: React.FC = () => {
   const { user, isAuthenticated, isLoading } = useAuth();
@@ -389,6 +390,10 @@ const AuthGuard: React.FC = () => {
 
   if (!isAuthenticated) {
     return <LoginPage />;
+  }
+
+  if (user?.mustChangePassword) {
+    return <ForcePasswordChangeModal />;
   }
 
   if (user && !user.hasPoAccess && !user.isAdmin) {

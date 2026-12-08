@@ -7,6 +7,7 @@ import { Header } from './components/layout/Header';
 import { BootstrapSetupModal } from './components/auth/BootstrapSetupModal';
 import { AccessDeniedView } from './components/auth/AccessDeniedView';
 import { AuthLoadingScreen } from './components/auth/AuthLoadingScreen';
+import { ForcePasswordChangeModal } from './components/auth/ForcePasswordChangeModal';
 import { LoginPage } from './pages/LoginPage';
 import { LogoutModal } from './components/auth/LogoutModal';
 
@@ -314,6 +315,10 @@ const AuthGuard: React.FC = () => {
 
   if (!isAuthenticated) {
     return <LoginPage />;
+  }
+
+  if (user?.mustChangePassword) {
+    return <ForcePasswordChangeModal />;
   }
 
   // Check module access

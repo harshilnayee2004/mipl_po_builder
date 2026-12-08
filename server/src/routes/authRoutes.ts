@@ -78,6 +78,7 @@ router.post('/setup', async (req: Request, res: Response): Promise<void> => {
         isAdmin: adminUser.isAdmin,
         hasPoAccess: adminUser.hasPoAccess,
         hasImsAccess: adminUser.hasImsAccess,
+        mustChangePassword: adminUser.mustChangePassword,
       },
       token,
     });
@@ -137,6 +138,7 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
         isAdmin: user.isAdmin,
         hasPoAccess: user.hasPoAccess,
         hasImsAccess: user.hasImsAccess,
+        mustChangePassword: user.mustChangePassword,
         projectMemberships: memberships,
         memberships,
       },
@@ -183,6 +185,7 @@ router.get('/me', protect, async (req: AuthRequest, res: Response): Promise<void
       isAdmin: req.user.isAdmin,
       hasPoAccess: req.user.hasPoAccess,
       hasImsAccess: req.user.hasImsAccess,
+      mustChangePassword: req.user.mustChangePassword,
       projectMemberships: memberships,
       memberships,
     },

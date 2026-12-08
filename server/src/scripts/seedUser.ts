@@ -7,34 +7,38 @@ import { hashPassword } from '../models/User';
 dotenv.config({ path: path.join(__dirname, '../../.env'), override: true });
 
 export const seedInitialUser = async (): Promise<void> => {
-  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@maharshi.com').toLowerCase();
-  const adminPassword = process.env.ADMIN_PASSWORD || 'admin123';
-  const adminName = process.env.ADMIN_NAME || 'Maharshi Admin';
-
   try {
-    const existingUser = await prisma.user.findUnique({ where: { email: adminEmail } });
-    if (!existingUser) {
-      const hashedPassword = await hashPassword(adminPassword);
-      await prisma.user.create({
-        data: {
-          name: adminName,
-          email: adminEmail,
-          password: hashedPassword,
-          isAdmin: true,
-          hasPoAccess: true,
-          hasImsAccess: true,
-        },
-      });
-      console.log(`[Auth Seed] Default system user created: ${adminEmail}`);
-    } else if (!existingUser.isAdmin) {
-      await prisma.user.update({
-        where: { id: existingUser.id },
-        data: { isAdmin: true, hasPoAccess: true, hasImsAccess: true },
-      });
-      console.log(`[Auth Seed] Promoted ${adminEmail} to System Administrator`);
-    } else {
-      console.log(`[Auth Seed] System user already exists: ${adminEmail}`);
+    const userCount = await prisma.user.count();
+    if (userCount > 0) {
+      return;
     }
+
+    const rawEmail = process.env.ADMIN_EMAIL;
+    const rawPassword = process.env.ADMIN_PASSWORD;
+    const adminName = (process.env.ADMIN_NAME || 'System Admin').trim();
+
+    if (!rawEmail || !rawEmail.trim() || !rawPassword || !rawPassword.trim()) {
+      console.warn(
+        '[Auth Seed] Skipped initial admin seed: ADMIN_EMAIL and ADMIN_PASSWORD must be set in environment when zero users exist.'
+      );
+      return;
+    }
+
+    const adminEmail = rawEmail.toLowerCase().trim();
+    const hashedPassword = await hashPassword(rawPassword);
+
+    await prisma.user.create({
+      data: {
+        name: adminName,
+        email: adminEmail,
+        password: hashedPassword,
+        isAdmin: true,
+        hasPoAccess: true,
+        hasImsAccess: true,
+        mustChangePassword: true,
+      },
+    });
+    console.log(`[Auth Seed] Initial system administrator seeded: ${adminEmail} (password change required on first login)`);
   } catch (error: any) {
     console.warn(`[Auth Seed] Seeding check skipped/deferred: ${error.message || error}`);
   }
@@ -44,7 +48,7 @@ const runStandaloneSeed = async () => {
   try {
     await connectDB();
     await seedInitialUser();
-    console.log('[Auth Seed] Seeding completed successfully.');
+    console.log('[Auth Seed] Seeding completed.');
     process.exit(0);
   } catch (error) {
     console.error('[Auth Seed] Error seeding user:', error);
