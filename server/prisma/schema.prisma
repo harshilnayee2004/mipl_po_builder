@@ -26,6 +26,7 @@ model User {
   createdAt          DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
   memberships  ProjectMember[]
+  auditLogs        AuditLog[]
   reminders    Reminder[]
   purchaseOrders     PurchaseOrder[] @relation("CreatedPOs")
   poActivityLogs     POActivityLog[] @relation("POActorLogs")
@@ -374,6 +375,29 @@ model LowStockEmailState {
   updatedAt       DateTime @updatedAt
 
   @@map("low_stock_email_states")
+}
+
+// Phase 6A step 4: security/operational audit trail (append-only reads via API).
+// before/after JSON must never contain passwords or tokens (enforced by the
+// audit service sanitizer).
+model AuditLog {
+  id          String   @id @default(uuid())
+  userId      String?
+  action      String
+  entityType  String
+  entityId    String?
+  summary     String   @default("")
+  before      Json?
+  after       Json?
+  ip          String?
+  createdAt   DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
 }
 
 model PoSequence {

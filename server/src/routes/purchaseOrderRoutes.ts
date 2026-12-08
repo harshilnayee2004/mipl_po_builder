@@ -20,6 +20,7 @@ import {
 import { createGoodsReceiptForPO } from '../services/goodsReceiptService';
 import { StockLedgerError } from '../services/stockLedgerService';
 import { resolveStateCode, resolveTaxType } from '../utils/gst';
+import { recordAudit, getClientIp } from '../services/auditService';
 
 const router = Router();
 
@@ -168,6 +169,19 @@ async function resolvePoTaxContext(input: {
 
 const VENDOR_STATE_REQUIRED_ERROR =
   'Vendor state is required to finalise this Purchase Order: GST treatment (CGST/SGST or IGST) cannot be determined without the vendor state or GSTIN';
+
+// Phase 6A step 4: compact PO snapshot for audit before/after payloads
+function poAuditSnapshot(po: any) {
+  return {
+    poNumber: po.poNumber ?? null,
+    status: po.status ?? null,
+    vendorName: po.vendorName ?? null,
+    vendorId: po.vendorId || null,
+    projectId: po.projectId || null,
+    grandTotal: Number(po.grandTotal ?? 0),
+    taxType: po.taxType === 'INTER' ? 'INTER' : po.taxType ? 'INTRA' : null,
+  };
+}
 
 // GET /api/purchase-orders/project-options
 router.get('/project-options', async (_req: AuthRequest, res: Response, next: NextFunction) => {
@@ -416,6 +430,18 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
           action: 'Created',
           details: `Created Purchase Order (${po.status}) for ${po.vendorName} worth ₹${financials.grandTotal.toLocaleString('en-IN')}`,
         },
+      });
+
+      await recordAudit(tx, {
+        userId: req.user!.id,
+        action: isFinalising ? 'PO_FINALISED' : 'PO_CREATED',
+        entityType: 'PurchaseOrder',
+        entityId: po.id,
+        summary: isFinalising
+          ? `Finalised Purchase Order ${po.poNumber} for ${po.vendorName}`
+          : `Created Purchase Order ${po.poNumber} for ${po.vendorName}`,
+        after: poAuditSnapshot(po),
+        ip: getClientIp(req),
       });
 
       await recalculateVendorTotals(tx, resolvedVendorId);
@@ -705,6 +731,19 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
         },
       });
 
+      await recordAudit(tx, {
+        userId: req.user!.id,
+        action: isFinalising ? 'PO_FINALISED' : 'PO_UPDATED',
+        entityType: 'PurchaseOrder',
+        entityId: po.id,
+        summary: isFinalising
+          ? `Finalised Purchase Order ${po.poNumber}`
+          : `Updated Purchase Order ${po.poNumber}`,
+        before: poAuditSnapshot(existing),
+        after: poAuditSnapshot(po),
+        ip: getClientIp(req),
+      });
+
       if (existing.vendorId && existing.vendorId !== resolvedVendorId) {
         await recalculateVendorTotals(tx, existing.vendorId);
       }
@@ -868,6 +907,19 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
         },
       });
 
+      await recordAudit(tx, {
+        userId: req.user!.id,
+        action: isFinalising ? 'PO_FINALISED' : 'PO_STATUS_CHANGED',
+        entityType: 'PurchaseOrder',
+        entityId: po.id,
+        summary: isFinalising
+          ? `Finalised Purchase Order ${po.poNumber} (${existing.status} -> ${nextStatus})`
+          : `Purchase Order ${po.poNumber} status ${existing.status} -> ${nextStatus}`,
+        before: poAuditSnapshot(existing),
+        after: poAuditSnapshot(po),
+        ip: getClientIp(req),
+      });
+
       await recalculateVendorTotals(tx, po.vendorId);
 
       return po;
@@ -957,6 +1009,7 @@ router.post('/:id/receipts', async (req: AuthRequest, res: Response, next: NextF
       receivedDate: parsed.data.receivedDate,
       notes: parsed.data.notes,
       lines: parsed.data.lines,
+      ip: getClientIp(req),
       actor: {
         id: req.user!.id,
         name: req.user!.name,
@@ -1030,6 +1083,17 @@ router.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction
           action: 'Status Changed',
           details: 'Purchase Order deleted / cancelled',
         },
+      });
+
+      await recordAudit(tx, {
+        userId: req.user!.id,
+        action: 'PO_DELETED',
+        entityType: 'PurchaseOrder',
+        entityId: existing.id,
+        summary: `Deleted Purchase Order ${existing.poNumber}`,
+        before: poAuditSnapshot(existing),
+        after: { poNumber: existing.poNumber, status: 'Cancelled', isDeleted: true },
+        ip: getClientIp(req),
       });
 
       await recalculateVendorTotals(tx, existing.vendorId);

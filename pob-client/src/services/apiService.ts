@@ -218,6 +218,54 @@ export const settingsApi = {
   },
 };
 
+export interface AuditLogEntry {
+  id: string;
+  userId: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  summary: string;
+  before: unknown;
+  after: unknown;
+  ip: string | null;
+  createdAt: string;
+  user?: { id: string; name: string; email: string } | null;
+}
+
+export interface AuditLogListResult {
+  data: AuditLogEntry[];
+  pagination: { page: number; limit: number; total: number; totalPages: number };
+}
+
+export const auditLogApi = {
+  async list(params: {
+    userId?: string;
+    action?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    page?: number;
+    limit?: number;
+  }): Promise<AuditLogListResult> {
+    const qs = new URLSearchParams();
+    if (params.userId) qs.append('userId', params.userId);
+    if (params.action) qs.append('action', params.action);
+    if (params.dateFrom) qs.append('dateFrom', params.dateFrom);
+    if (params.dateTo) qs.append('dateTo', params.dateTo);
+    qs.append('page', String(params.page ?? 1));
+    qs.append('limit', String(params.limit ?? 25));
+
+    const response = await fetch(`${API_BASE_URL}/audit-logs?${qs.toString()}`, {
+      credentials: 'include',
+    });
+    if (response.status === 401) handleSessionExpired();
+    const json = await response.json();
+    if (!response.ok || json.success === false) {
+      throw new Error(json.error || `Request failed (${response.status})`);
+    }
+    return json as AuditLogListResult;
+  },
+};
+
 export const importApi = {
   async importLocal(payload: ImportLocalPayload): Promise<ImportLocalResult> {
     return fetchApi<ImportLocalResult>('/import/local', {

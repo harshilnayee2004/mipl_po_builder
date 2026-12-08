@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../config/db';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { isValidGstin, normalizeGstin, stateCodeFromGstin } from '../utils/gst';
+import { recordAudit, getClientIp } from '../services/auditService';
 
 const router = Router();
 
@@ -110,6 +111,34 @@ router.put('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
             id: 'default',
           },
         });
+
+    // Phase 6A step 4: audit company settings changes
+    await recordAudit(prisma, {
+      userId: req.user?.id ?? null,
+      action: 'SETTINGS_UPDATED',
+      entityType: 'CompanySettings',
+      entityId: 'default',
+      summary: 'Updated company settings',
+      before: existing
+        ? {
+            companyName: existing.companyName,
+            state: existing.state,
+            stateCode: existing.stateCode,
+            gstin: existing.gstin,
+            panNo: existing.panNo,
+            email: existing.email,
+          }
+        : null,
+      after: {
+        companyName: settings.companyName,
+        state: settings.state,
+        stateCode: settings.stateCode,
+        gstin: settings.gstin,
+        panNo: settings.panNo,
+        email: settings.email,
+      },
+      ip: getClientIp(req),
+    });
 
     res.json({ success: true, data: settings });
   } catch (error) {

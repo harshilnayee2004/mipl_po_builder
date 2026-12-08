@@ -5,6 +5,7 @@ import { requireAdminOrTL, requireAdmin, requirePasswordChanged } from '../middl
 import { hashPassword, matchPassword } from '../models/User';
 import { passwordRateLimiter } from '../middleware/rateLimitMiddleware';
 import { z } from 'zod';
+import { recordAudit, getClientIp, userAuditSnapshot } from '../services/auditService';
 
 const router = Router();
 
@@ -236,6 +237,16 @@ router.post('/', requirePasswordChanged, requireAdmin, async (req: AuthRequest, 
       },
     });
 
+    await recordAudit(prisma, {
+      userId: req.user!.id,
+      action: 'USER_CREATED',
+      entityType: 'User',
+      entityId: newUser.id,
+      summary: `Created user ${newUser.email}`,
+      after: { ...userAuditSnapshot(newUser), projectAssignments: assignments },
+      ip: getClientIp(req),
+    });
+
     res.status(201).json({ success: true, data: newUser });
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message || 'Error creating user' });
@@ -279,6 +290,15 @@ router.post('/me/password', passwordRateLimiter, async (req: AuthRequest, res: R
     await prisma.user.update({
       where: { id: user.id },
       data: { password: hashedPassword, mustChangePassword: false },
+    });
+
+    await recordAudit(prisma, {
+      userId: req.user!.id,
+      action: 'PASSWORD_CHANGED',
+      entityType: 'User',
+      entityId: user.id,
+      summary: `Password changed for ${user.email}`,
+      ip: getClientIp(req),
     });
 
     res.status(200).json({ success: true, message: 'Password updated successfully' });
@@ -423,6 +443,26 @@ router.put('/:id', requirePasswordChanged, async (req: AuthRequest, res: Respons
           },
         },
       },
+    });
+
+    const beforeSnap = userAuditSnapshot(targetUser);
+    const afterSnap = userAuditSnapshot(updatedUser);
+    const permissionChanged =
+      beforeSnap.isAdmin !== afterSnap.isAdmin ||
+      beforeSnap.hasPoAccess !== afterSnap.hasPoAccess ||
+      beforeSnap.hasImsAccess !== afterSnap.hasImsAccess;
+
+    await recordAudit(prisma, {
+      userId: req.user!.id,
+      action: permissionChanged ? 'USER_PERMISSIONS_CHANGED' : 'USER_UPDATED',
+      entityType: 'User',
+      entityId: updatedUser.id,
+      summary: permissionChanged
+        ? `Permissions changed for ${updatedUser.email}`
+        : `Updated user ${updatedUser.email}`,
+      before: beforeSnap,
+      after: afterSnap,
+      ip: getClientIp(req),
     });
 
     res.json({ success: true, data: updatedUser });

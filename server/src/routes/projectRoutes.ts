@@ -3,6 +3,7 @@ import { prisma } from '../config/db';
 import { protect, AuthRequest } from '../middleware/authMiddleware';
 import { requireModuleAccess, requireProjectPermission, requireProjectTLOrAdmin } from '../middleware/permissionsMiddleware';
 import { z } from 'zod';
+import { recordAudit, getClientIp } from '../services/auditService';
 
 const router = Router();
 
@@ -270,6 +271,11 @@ router.post('/:id/members', requireProjectTLOrAdmin, async (req: AuthRequest, re
       }
     }
 
+    const beforeMember = await prisma.projectMember.findUnique({
+      where: { projectId_userId: { projectId, userId } },
+      select: { role: true },
+    });
+
     const member = await prisma.projectMember.upsert({
       where: {
         projectId_userId: { projectId, userId },
@@ -285,6 +291,17 @@ router.post('/:id/members', requireProjectTLOrAdmin, async (req: AuthRequest, re
       },
     });
 
+    await recordAudit(prisma, {
+      userId: req.user!.id,
+      action: 'PROJECT_MEMBER_ROLE_CHANGED',
+      entityType: 'ProjectMember',
+      entityId: `${projectId}:${userId}`,
+      summary: `Role for user ${userId} in project ${projectId} set to ${memberRole}`,
+      before: beforeMember ? { projectId, userId, role: beforeMember.role } : null,
+      after: { projectId, userId, role: memberRole },
+      ip: getClientIp(req),
+    });
+
     res.status(200).json({ success: true, data: member });
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message || 'Error updating project member' });
@@ -298,11 +315,29 @@ router.delete('/:id/members/:userId', requireProjectTLOrAdmin, async (req: AuthR
   try {
     const { id: projectId, userId } = req.params;
 
+    const beforeMember = await prisma.projectMember.findUnique({
+      where: { projectId_userId: { projectId, userId } },
+      select: { role: true },
+    });
+
     await prisma.projectMember.delete({
       where: {
         projectId_userId: { projectId, userId },
       },
     });
+
+    if (beforeMember) {
+      await recordAudit(prisma, {
+        userId: req.user!.id,
+        action: 'PROJECT_MEMBER_REMOVED',
+        entityType: 'ProjectMember',
+        entityId: `${projectId}:${userId}`,
+        summary: `Removed user ${userId} from project ${projectId}`,
+        before: { projectId, userId, role: beforeMember.role },
+        after: null,
+        ip: getClientIp(req),
+      });
+    }
 
     res.json({ success: true, message: 'Member removed from project successfully' });
   } catch (error: any) {

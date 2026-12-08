@@ -16,6 +16,7 @@ import productRoutes from './routes/productRoutes';
 import purchaseOrderRoutes from './routes/purchaseOrderRoutes';
 import settingsRoutes from './routes/settingsRoutes';
 import importRoutes from './routes/importRoutes';
+import auditRoutes from './routes/auditRoutes';
 import { isEmailConfigured } from './services/emailService';
 import { initReminderScheduler } from './services/reminderScheduler';
 import { seedInitialUser } from './scripts/seedUser';
@@ -99,6 +100,8 @@ app.get('/health', (_req: Request, res: Response) => {
 // Shared Infrastructure API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
+// Phase 6A step 4: audit log is mounted inside auditRoutes with requireAdmin
+app.use('/api/audit-logs', protect, requirePasswordChanged, auditRoutes);
 app.use('/api/projects', protect, requirePasswordChanged, projectRoutes);
 
 // Inventory Management Domain API Routes

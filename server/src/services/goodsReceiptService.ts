@@ -1,6 +1,7 @@
 import { prisma } from '../config/db';
 import { getIndianFiscalYear } from './poNumberService';
 import { recordStockMovement, StockLedgerError } from './stockLedgerService';
+import { recordAudit } from './auditService';
 
 export interface GoodsReceiptLineInput {
   poItemId: string;
@@ -12,6 +13,7 @@ export interface CreateGoodsReceiptInput {
   receivedDate?: string;
   notes?: string | null;
   lines: GoodsReceiptLineInput[];
+  ip?: string | null;
   actor: {
     id: string;
     name: string;
@@ -265,6 +267,27 @@ export async function createGoodsReceiptForPO(input: CreateGoodsReceiptInput) {
         action: nextStatus,
         details: `Recorded ${grnNumber} (${validatedLines.length} line${validatedLines.length === 1 ? '' : 's'}) -> status ${nextStatus}`,
       },
+    });
+
+    // Phase 6A step 4: audit the goods receipt in the same transaction
+    await recordAudit(tx, {
+      userId: actor.id,
+      action: 'GOODS_RECEIVED',
+      entityType: 'GoodsReceipt',
+      entityId: grn.id,
+      summary: `Recorded ${grnNumber} against PO ${po.poNumber} (${validatedLines.length} line${validatedLines.length === 1 ? '' : 's'})`,
+      after: {
+        grnNumber,
+        poId: po.id,
+        poNumber: po.poNumber,
+        receivedDate,
+        poStatus: nextStatus,
+        lines: validatedLines.map((l) => ({
+          poItemId: l.poItem.id,
+          qtyReceived: l.qtyReceived,
+        })),
+      },
+      ip: input.ip ?? null,
     });
 
     return {

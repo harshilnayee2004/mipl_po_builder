@@ -6,6 +6,7 @@ import { requireAdmin, requireModuleAccess, requireProjectPermission } from '../
 import { POInventorySyncService } from '../services/poInventorySync';
 import { recordStockMovement, StockLedgerError } from '../services/stockLedgerService';
 import { isItemLowStock, queryLowStockItems, sendDailyLowStockDigest } from '../services/lowStockService';
+import { recordAudit, getClientIp } from '../services/auditService';
 
 const router = Router();
 
@@ -533,16 +534,38 @@ async function handleRecordItemMovement(req: AuthRequest, res: Response, forcedT
     const { type, qty, reason } = parsed.data;
     const actorName = req.user!.name || req.user!.email;
 
-    const result = await prisma.$transaction((tx) =>
-      recordStockMovement(tx, {
+    const result = await prisma.$transaction(async (tx) => {
+      const movementResult = await recordStockMovement(tx, {
         inventoryItemId: existing.id,
         type,
         qty,
         reason,
         userId: req.user!.id,
         updatedByName: actorName,
-      })
-    );
+      });
+
+      // Phase 6A step 4: audit manual stock adjustments (only ADJUST)
+      if (type === 'ADJUST') {
+        await recordAudit(tx, {
+          userId: req.user!.id,
+          action: 'STOCK_ADJUSTED',
+          entityType: 'InventoryItem',
+          entityId: existing.id,
+          summary: `Adjusted stock for "${existing.name}" by ${qty} (${reason})`,
+          before: { name: existing.name, quantity: Number(existing.quantity) },
+          after: {
+            name: movementResult.item.name,
+            quantity: Number(movementResult.item.quantity),
+            qty,
+            reason,
+            movementId: movementResult.movement.id,
+          },
+          ip: getClientIp(req),
+        });
+      }
+
+      return movementResult;
+    });
 
     res.status(201).json({ success: true, data: result });
   } catch (error: any) {

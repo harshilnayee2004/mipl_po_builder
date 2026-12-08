@@ -5,6 +5,7 @@ import { matchPassword, hashPassword } from '../models/User';
 import { protect, AuthRequest } from '../middleware/authMiddleware';
 import { getJwtSecret, getJwtExpiresIn, getJwtExpiryMs } from '../config/jwt';
 import { loginRateLimiter, passwordRateLimiter } from '../middleware/rateLimitMiddleware';
+import { recordAudit, getClientIp, userAuditSnapshot } from '../services/auditService';
 import { z } from 'zod';
 
 const router = Router();
@@ -84,6 +85,16 @@ router.post('/setup', passwordRateLimiter, async (req: Request, res: Response): 
       },
     });
 
+    await recordAudit(prisma, {
+      userId: adminUser.id,
+      action: 'USER_CREATED',
+      entityType: 'User',
+      entityId: adminUser.id,
+      summary: `Initial administrator set up for ${adminUser.email}`,
+      after: userAuditSnapshot(adminUser),
+      ip: getClientIp(req),
+    });
+
     const token = generateToken(adminUser.id);
 
     res.cookie('token', token, {
@@ -132,15 +143,43 @@ router.post('/login', loginRateLimiter, async (req: Request, res: Response): Pro
     });
 
     if (!user) {
+      await recordAudit(prisma, {
+        userId: null,
+        action: 'LOGIN_FAILURE',
+        entityType: 'User',
+        entityId: null,
+        summary: `Failed login for ${email}`,
+        after: { email },
+        ip: getClientIp(req),
+      });
       res.status(401).json({ success: false, error: 'Invalid credentials' });
       return;
     }
 
     const isMatch = await matchPassword(password, user.password);
     if (!isMatch) {
+      await recordAudit(prisma, {
+        userId: user.id,
+        action: 'LOGIN_FAILURE',
+        entityType: 'User',
+        entityId: user.id,
+        summary: `Failed login for ${user.email}`,
+        after: { email: user.email },
+        ip: getClientIp(req),
+      });
       res.status(401).json({ success: false, error: 'Invalid credentials' });
       return;
     }
+
+    await recordAudit(prisma, {
+      userId: user.id,
+      action: 'LOGIN_SUCCESS',
+      entityType: 'User',
+      entityId: user.id,
+      summary: `User ${user.email} logged in`,
+      after: userAuditSnapshot(user),
+      ip: getClientIp(req),
+    });
 
     const token = generateToken(user.id);
 

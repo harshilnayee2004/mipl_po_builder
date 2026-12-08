@@ -11,6 +11,7 @@ import { Toaster, Modal, Button, TooltipProvider } from './components/ui';
 import { CreatePOPage } from './pages/CreatePOPage';
 import { POListPage } from './pages/POListPage';
 import { RemindersPage } from './pages/RemindersPage';
+import { AuditLogPage } from './pages/AuditLogPage';
 
 // Printable Document
 import { PurchaseOrderDocument } from './components/po/PurchaseOrderDocument';
@@ -222,6 +223,8 @@ const MainLayout: React.FC = () => {
           )}
 
           {activeTab === 'reminders' && <RemindersPage />}
+
+          {activeTab === 'audit-log' && <AuditLogPage />}
         </main>
       </div>
 
