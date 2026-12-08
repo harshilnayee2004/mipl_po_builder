@@ -15,7 +15,9 @@ export interface SchedulerExecutionLog {
 }
 
 let lastRunTimestamp: string | null = null;
-let lastLowStockDigestDateIST: string | null = null;
+// Phase 4 fix E: the last low-stock digest IST date is no longer kept in
+// memory here; sendDailyLowStockDigest persists/checks it in the database
+// (low_stock_email_states) so restarts do not resend the digest.
 const executionLogs: SchedulerExecutionLog[] = [];
 
 /**
@@ -223,24 +225,13 @@ export const processDailyReminders = async (): Promise<{
 };
 
 /**
-  * Process daily low-stock email digest to Admins and TLs (at most once per IST day unless forced)
+  * Process daily low-stock email digest to Admins and TLs (at most once per IST day unless forced;
+ * the last-sent IST date is persisted in the DB by sendDailyLowStockDigest — Phase 4 fix E)
   */
 export const processDailyLowStockAlerts = async (force = false) => {
-  const todayIST = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
-
-  if (!force && lastLowStockDigestDateIST === todayIST) {
-    return null;
-  }
-
-  const summary = await sendDailyLowStockDigest();
-  if (!summary.skippedReason || summary.lowStockItemCount === 0) {
-    lastLowStockDigestDateIST = todayIST;
-  }
+  // Phase 4 fix E: once-per-IST-day dedup is persisted in the database by
+  // sendDailyLowStockDigest; no in-memory date is kept here any more.
+  const summary = await sendDailyLowStockDigest({ force });
   console.log(
     `[Scheduler] Low-stock digest (${summary.date}): items=${summary.lowStockItemCount}, recipients=${summary.recipientCount}, sent=${summary.sentCount}${summary.skippedReason ? ` (${summary.skippedReason})` : ''}`
   );

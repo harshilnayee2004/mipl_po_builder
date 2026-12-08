@@ -6,6 +6,7 @@ import { hashPassword } from '../src/models/User';
 import { sendDailyLowStockDigest } from '../src/services/lowStockService';
 
 async function resetTestDatabase() {
+  await prisma.lowStockEmailState.deleteMany();
   await prisma.stockMovement.deleteMany();
   await prisma.goodsReceiptLine.deleteMany();
   await prisma.goodsReceipt.deleteMany();
@@ -669,5 +670,48 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
     expect((await request(app).get(`/api/purchase-orders/${poId}/receipts`).set('Cookie', imsOnly.cookie)).status).toBe(403);
     expect((await request(app).get(`/api/purchase-orders/${poId}`).set('Cookie', noIms.cookie)).status).toBe(200);
     expect((await request(app).get(`/api/purchase-orders/${poId}/receipts`).set('Cookie', noIms.cookie)).status).toBe(200);
+  });
+
+  it('Phase 4 fix E: two digest runs on the same IST day send only one email (date persisted in DB)', async () => {
+    const admin = await createAndLoginUser({
+      name: 'Digest Admin',
+      email: 'digest-admin@test.local',
+      isAdmin: true,
+    });
+
+    const project = await prisma.project.create({
+      data: { name: 'Digest Project', code: 'DIGP', createdBy: admin.user.id },
+    });
+    await prisma.inventoryItem.create({
+      data: { name: 'Digest Widget', quantity: 1, minQty: 5, unit: 'pcs', projectId: project.id, createdBy: 'Admin' },
+    });
+
+    const sentMessages: Array<{ to: string | string[]; subject: string; text: string }> = [];
+    const mockSend = vi.fn(async (opts: { to: string | string[]; subject: string; text: string }) => {
+      sentMessages.push(opts);
+      const recipients = Array.isArray(opts.to) ? opts.to : [opts.to];
+      return {
+        total: recipients.length,
+        successCount: recipients.length,
+        failedCount: 0,
+        results: recipients.map((recipient) => ({ recipient, status: 'sent' as const })),
+      };
+    });
+
+    // First run of the day sends the digest and persists today's IST date
+    const first = await sendDailyLowStockDigest({ skipConfigCheck: true, sendEmailFn: mockSend });
+    expect(first.sentCount).toBe(1);
+    expect(sentMessages).toHaveLength(1);
+
+    const persisted = await prisma.lowStockEmailState.findUnique({ where: { id: 'default' } });
+    expect(persisted?.lastSentDateIST).toBe(first.date);
+
+    // Second run on the same IST day (e.g. after a server restart, which used
+    // to lose the in-memory date) sends no further email
+    const second = await sendDailyLowStockDigest({ skipConfigCheck: true, sendEmailFn: mockSend });
+    expect(second.sentCount).toBe(0);
+    expect(second.skippedReason).toMatch(/already sent today/i);
+    expect(sentMessages).toHaveLength(1);
+    expect(mockSend).toHaveBeenCalledTimes(1);
   });
 });

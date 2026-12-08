@@ -38,6 +38,25 @@ export async function queryLowStockItems(opts?: {
   return candidates.filter((item) => isItemLowStock(item));
 }
 
+/**
+ * Phase 4 fix E: the last IST date (YYYY-MM-DD) a low-stock digest email was
+ * successfully sent is persisted in the database (low_stock_email_states,
+ * singleton row id "default") instead of in memory, so restarting the server
+ * does not resend the digest on the same IST day.
+ */
+export async function getLastLowStockEmailDateIST(): Promise<string | null> {
+  const row = await prisma.lowStockEmailState.findUnique({ where: { id: 'default' } });
+  return row?.lastSentDateIST ?? null;
+}
+
+export async function recordLowStockEmailDateIST(dateStr: string): Promise<void> {
+  await prisma.lowStockEmailState.upsert({
+    where: { id: 'default' },
+    create: { id: 'default', lastSentDateIST: dateStr },
+    update: { lastSentDateIST: dateStr },
+  });
+}
+
 export interface LowStockNotificationSummary {
   date: string;
   lowStockItemCount: number;
@@ -50,6 +69,8 @@ export interface LowStockNotificationSummary {
 export async function sendDailyLowStockDigest(opts?: {
   sendEmailFn?: typeof sendEmailOptimized;
   skipConfigCheck?: boolean;
+  /** When true, send even if a digest was already sent today (IST). Default false. */
+  force?: boolean;
 }): Promise<LowStockNotificationSummary> {
   const now = new Date();
   const dateStr = new Intl.DateTimeFormat('en-CA', {
@@ -80,6 +101,22 @@ export async function sendDailyLowStockDigest(opts?: {
       failedCount: 0,
       skippedReason: 'No items at or below minQty',
     };
+  }
+
+  // Phase 4 fix E: at most one digest per IST day, persisted in the database
+  // (survives restarts), unless explicitly forced.
+  if (!opts?.force) {
+    const lastSentDateIST = await getLastLowStockEmailDateIST();
+    if (lastSentDateIST === dateStr) {
+      return {
+        date: dateStr,
+        lowStockItemCount: lowStockItems.length,
+        recipientCount: 0,
+        sentCount: 0,
+        failedCount: 0,
+        skippedReason: 'Low-stock digest already sent today',
+      };
+    }
   }
 
   if (!opts?.skipConfigCheck && !isEmailConfigured()) {
@@ -158,6 +195,12 @@ export async function sendDailyLowStockDigest(opts?: {
 
     sentCount += result.successCount;
     failedCount += result.failedCount;
+  }
+
+  // Phase 4 fix E: persist today's IST date only when at least one email was
+  // actually sent, so a fully-failed run can be retried later the same day.
+  if (sentCount > 0) {
+    await recordLowStockEmailDateIST(dateStr);
   }
 
   return {

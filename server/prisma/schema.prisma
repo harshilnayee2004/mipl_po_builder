@@ -352,6 +352,17 @@ model CompanySettings {
   @@map("company_settings")
 }
 
+// Phase 4 fix E: persisted dedup state for the daily low-stock digest email.
+// One row (id "default") storing the last IST date (YYYY-MM-DD) a digest was
+// successfully sent, so server restarts do not resend it the same day.
+model LowStockEmailState {
+  id              String   @id @default("default")
+  lastSentDateIST String?
+  updatedAt       DateTime @updatedAt
+
+  @@map("low_stock_email_states")
+}
+
 model PoSequence {
   id          String   @id @default(uuid())
   fiscalYear  String
