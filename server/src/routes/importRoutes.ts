@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../config/db';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { calculatePOFinancials, generateTempPoNumber, recalculateVendorTotals } from '../utils/poHelpers';
+import { syncSequenceFromImportedPoNumber } from '../services/poNumberService';
 
 const router = Router();
 
@@ -256,6 +257,7 @@ router.post('/local', async (req: AuthRequest, res: Response, next: NextFunction
       // 3. Import Purchase Orders idempotently (keyed on poNumber; keeps existing PO numbers)
       for (const po of purchaseOrders) {
         const poNumber = po.poNumber.trim() || (await generateTempPoNumber(tx));
+        const parsedImportedNumber = await syncSequenceFromImportedPoNumber(tx, poNumber);
 
         const existingPO = await tx.purchaseOrder.findUnique({
           where: { poNumber },
@@ -312,6 +314,7 @@ router.post('/local', async (req: AuthRequest, res: Response, next: NextFunction
             phone: po.phone ?? null,
             email: po.email ?? null,
             currency: po.currency,
+            projectCode: parsedImportedNumber?.projectCode ?? null,
             vendorId: resolvedVendorId,
             vendorName: po.vendorName.trim() || 'Vendor',
             contactPerson: po.contactPerson,
