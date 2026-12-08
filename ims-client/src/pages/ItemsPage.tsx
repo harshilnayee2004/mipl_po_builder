@@ -12,12 +12,14 @@ import {
   Boxes,
   Layers,
   X,
+  History,
 } from 'lucide-react';
 import { useInventory } from '../context/InventoryContext';
 import { useAuth } from '../context/AuthContext';
 import type { InventoryItem } from '../types/inventory';
 import { inventoryApi } from '../services/inventoryApi';
 import { useNavigate } from 'react-router-dom';
+import { ItemDetailModal } from '../components/modals/ItemDetailModal';
 
 // shadcn UI Components
 import { Button } from '@/components/ui/button';
@@ -70,6 +72,7 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
   const [search, setSearch] = useState('');
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'MANUAL' | 'PO'>('ALL');
   const [deleteConfirmItem, setDeleteConfirmItem] = useState<InventoryItem | null>(null);
+  const [detailItem, setDetailItem] = useState<InventoryItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const activeProject = projects.find((p) => p.id === selectedProjectId);
@@ -173,9 +176,11 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
             variant="outline"
             size="sm"
             className="gap-1.5 text-xs h-8"
+            title="Deprecated — use Receive Goods on finalised POs in PO Builder"
           >
             <RefreshCw className="size-3.5 text-indigo-500" />
             <span>PO Sync</span>
+            <Badge variant="warning" className="text-[9px] h-4 px-1">Deprecated</Badge>
           </Button>
 
           {canEditCurrentScope && (
@@ -349,7 +354,11 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
                 const itemCanEdit = canEditProject(item.projectId);
 
                 return (
-                  <TableRow key={item.id} className="group hover:bg-muted/40 transition-colors">
+                  <TableRow
+                    key={item.id}
+                    onClick={() => setDetailItem(item)}
+                    className="group hover:bg-muted/40 transition-colors cursor-pointer"
+                  >
 
                     {/* Item Name & Description */}
                     <TableCell className="px-4 py-3">
@@ -433,32 +442,43 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
                     </TableCell>
 
                     {/* Actions */}
-                    <TableCell className="px-4 py-3 text-right">
-                      {itemCanEdit ? (
-                        <div className="flex items-center justify-end gap-1">
-                          <Button
-                            onClick={() => onOpenEditItem(item)}
-                            variant="ghost"
-                            size="icon-xs"
-                            className="text-muted-foreground hover:text-foreground"
-                            title="Edit item"
-                          >
-                            <Edit3 className="size-3.5" />
-                          </Button>
+                    <TableCell className="px-4 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-1">
+                        <Button
+                          onClick={() => setDetailItem(item)}
+                          variant="ghost"
+                          size="icon-xs"
+                          className="text-muted-foreground hover:text-foreground"
+                          title="Movement history & stock adjust"
+                        >
+                          <History className="size-3.5" />
+                        </Button>
+                        {itemCanEdit ? (
+                          <>
+                            <Button
+                              onClick={() => onOpenEditItem(item)}
+                              variant="ghost"
+                              size="icon-xs"
+                              className="text-muted-foreground hover:text-foreground"
+                              title="Edit item metadata"
+                            >
+                              <Edit3 className="size-3.5" />
+                            </Button>
 
-                          <Button
-                            onClick={() => setDeleteConfirmItem(item)}
-                            variant="ghost"
-                            size="icon-xs"
-                            className="text-muted-foreground hover:text-destructive"
-                            title="Delete item"
-                          >
-                            <Trash2 className="size-3.5" />
-                          </Button>
-                        </div>
-                      ) : (
-                        <span className="text-muted-foreground/60 text-[11px]">Read-only</span>
-                      )}
+                            <Button
+                              onClick={() => setDeleteConfirmItem(item)}
+                              variant="ghost"
+                              size="icon-xs"
+                              className="text-muted-foreground hover:text-destructive"
+                              title="Delete item"
+                            >
+                              <Trash2 className="size-3.5" />
+                            </Button>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground/60 text-[11px] ml-1">Read-only</span>
+                        )}
+                      </div>
                     </TableCell>
 
                   </TableRow>
@@ -509,6 +529,13 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* ── Item Detail & Movement History Sheet ──────────────── */}
+      <ItemDetailModal
+        item={detailItem}
+        isOpen={!!detailItem}
+        onClose={() => setDetailItem(null)}
+      />
 
     </div>
   );

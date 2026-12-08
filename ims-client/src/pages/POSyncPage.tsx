@@ -89,9 +89,14 @@ export const POSyncPage: React.FC = () => {
             <RefreshCw className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-lg font-bold text-foreground">Purchase Order Synchronization Boundary</h1>
+            <div className="flex items-center gap-2">
+              <h1 className="text-lg font-bold text-foreground">Purchase Order Synchronization Boundary</h1>
+              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                Deprecated
+              </span>
+            </div>
             <p className="text-xs text-muted-foreground mt-0.5 font-medium">
-              Traceably synchronize items created in PO Builder into Inventory Management.
+              Deprecated manual sync flow — prefer recording Goods Received (GRN) directly on finalised POs in PO Builder.
             </p>
           </div>
         </div>

@@ -86,8 +86,15 @@ export const POSyncModal: React.FC<POSyncModalProps> = ({ isOpen, onClose }) => 
               <RefreshCw className="w-5 h-5" />
             </div>
             <div>
-              <div className="text-base font-bold">Import / Sync Items from Purchase Order</div>
-              <div className="text-xs text-muted-foreground font-normal">Traceably link PO items to Inventory Management</div>
+              <div className="text-base font-bold flex items-center gap-2">
+                <span>Import / Sync Items from Purchase Order</span>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200">
+                  Deprecated
+                </span>
+              </div>
+              <div className="text-xs text-muted-foreground font-normal">
+                Deprecated manual sync — prefer recording Goods Received (GRN) from finalised POs in PO Builder.
+              </div>
             </div>
           </DialogTitle>
         </DialogHeader>

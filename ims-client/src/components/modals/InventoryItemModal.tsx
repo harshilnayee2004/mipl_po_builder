@@ -76,10 +76,9 @@ export const InventoryItemModal: React.FC<InventoryItemModalProps> = ({
     try {
       setIsSubmitting(true);
 
-      const payload = {
+      const basePayload = {
         name: name.trim(),
         partNumber: partNumber.trim(),
-        quantity: Number(quantity),
         unit: unit.trim() || 'pcs',
         projectId: projectId !== 'GENERAL' ? projectId : null,
         sourceType,
@@ -88,10 +87,13 @@ export const InventoryItemModal: React.FC<InventoryItemModalProps> = ({
       };
 
       if (item) {
-        await inventoryApi.updateItem(item.id, payload);
+        await inventoryApi.updateItem(item.id, basePayload);
         showToast(`Item '${name}' updated successfully!`, 'success');
       } else {
-        await inventoryApi.createItem(payload);
+        await inventoryApi.createItem({
+          ...basePayload,
+          quantity: Number(quantity),
+        });
         showToast(`New item '${name}' created successfully!`, 'success');
       }
 
@@ -176,11 +178,18 @@ export const InventoryItemModal: React.FC<InventoryItemModalProps> = ({
                 <Input
                   type="number"
                   step="any"
+                  min={0}
                   required
+                  disabled={Boolean(item)}
                   value={quantity}
                   onChange={(e) => setQuantity(Number(e.target.value))}
                   className="text-sm font-medium"
                 />
+                {item && (
+                  <p className="text-[10px] text-muted-foreground mt-1">
+                    Use Manual Stock Adjustment in item details to change quantity.
+                  </p>
+                )}
               </div>
 
               <div>

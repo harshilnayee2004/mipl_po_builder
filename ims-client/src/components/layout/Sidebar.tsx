@@ -62,6 +62,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       label: 'PO Synchronization',
       icon: RefreshCw,
       path: '/po-sync',
+      badge: 'Deprecated',
     },
     ...(isCanManageUsers
       ? [

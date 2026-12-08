@@ -17,13 +17,15 @@ import {
   Layers,
   Calendar,
   Building2,
-  AlertCircle
+  AlertCircle,
+  PackageCheck
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { PurchaseOrder } from '../types';
 import { Card, Button, Input, Select, Badge, DatePicker, AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '../components/ui';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { POTimeline } from '../components/po/POTimeline';
+import { ReceiveGoodsModal } from '../components/po/ReceiveGoodsModal';
 
 interface POListPageProps {
   onNavigate: (tab: string, extraId?: string) => void;
@@ -51,6 +53,27 @@ export const POListPage: React.FC<POListPageProps> = ({
   // Delete confirmation state
   const [deleteConfirmPO, setDeleteConfirmPO] = useState<PurchaseOrder | null>(null);
 
+  // Goods Received (GRN) modal state
+  const [receiveTargetPOId, setReceiveTargetPOId] = useState<string | null>(null);
+  const receiveTargetPO = useMemo(
+    () => purchaseOrders.find((p) => p.id === receiveTargetPOId) || null,
+    [purchaseOrders, receiveTargetPOId]
+  );
+
+  const canReceiveGoods = (po: PurchaseOrder) => {
+    if (po.status === 'Draft' || po.status === 'Cancelled' || po.status === 'Received') {
+      return false;
+    }
+    if (po.poNumber.startsWith('TMP/PO/')) return false;
+    return po.items.some((item) => {
+      const rem =
+        item.remainingQty !== undefined
+          ? item.remainingQty
+          : Math.max(0, Number(item.qty) - Number(item.receivedQty || 0));
+      return rem > 0;
+    });
+  };
+
   const toggleRowExpansion = (poId: string) => {
     setExpandedRowId(prev => (prev === poId ? null : poId));
   };
@@ -59,7 +82,14 @@ export const POListPage: React.FC<POListPageProps> = ({
   const stats = useMemo(() => {
     const totalPOs = purchaseOrders.length;
     const totalValue = purchaseOrders.reduce((sum, po) => sum + po.grandTotal, 0);
-    const approvedCount = purchaseOrders.filter(po => po.status === 'Approved' || po.status === 'Sent' || po.status === 'Completed').length;
+    const approvedCount = purchaseOrders.filter(
+      (po) =>
+        po.status === 'Approved' ||
+        po.status === 'Sent' ||
+        po.status === 'Partially Received' ||
+        po.status === 'Received' ||
+        po.status === 'Completed'
+    ).length;
     const pendingCount = purchaseOrders.filter(po => po.status === 'Pending').length;
 
     return { totalPOs, totalValue, approvedCount, pendingCount };
@@ -91,7 +121,16 @@ export const POListPage: React.FC<POListPageProps> = ({
   // Status pill counts
   const statusCounts = useMemo(() => {
     const counts: Record<string, number> = { ALL: purchaseOrders.length };
-    ['Draft', 'Pending', 'Approved', 'Sent', 'Completed', 'Cancelled'].forEach(st => {
+    [
+      'Draft',
+      'Pending',
+      'Approved',
+      'Sent',
+      'Partially Received',
+      'Received',
+      'Completed',
+      'Cancelled',
+    ].forEach(st => {
       counts[st] = purchaseOrders.filter(p => p.status === st).length;
     });
     return counts;
@@ -136,6 +175,8 @@ export const POListPage: React.FC<POListPageProps> = ({
   const statusPills: { id: string; label: string }[] = [
     { id: 'ALL', label: 'All Orders' },
     { id: 'Approved', label: 'Approved' },
+    { id: 'Partially Received', label: 'Partially Received' },
+    { id: 'Received', label: 'Received' },
     { id: 'Pending', label: 'Pending' },
     { id: 'Sent', label: 'Sent' },
     { id: 'Completed', label: 'Completed' },
@@ -459,6 +500,17 @@ export const POListPage: React.FC<POListPageProps> = ({
                                 Send
                               </Button>
                             )}
+                            {canReceiveGoods(po) && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => setReceiveTargetPOId(po.id)}
+                                leftIcon={<PackageCheck className="w-3.5 h-3.5 text-emerald-600" />}
+                                className="border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-800 text-[11px] h-7 px-2.5 ml-1 font-medium"
+                              >
+                                Receive goods
+                              </Button>
+                            )}
 
                             {/* Delete Button */}
                             <Button
@@ -490,15 +542,28 @@ export const POListPage: React.FC<POListPageProps> = ({
                                     Vendor: {po.vendorName} | Address: {po.vendorAddress}
                                   </p>
                                 </div>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => onPreviewPO(po.id)}
-                                  leftIcon={<Eye className="w-3.5 h-3.5 text-blue-600" />}
-                                  className="text-xs font-semibold border-blue-200 text-blue-700 bg-blue-50/50 hover:bg-blue-100"
-                                >
-                                  View Printable Document
-                                </Button>
+                                <div className="flex items-center gap-2">
+                                  {canReceiveGoods(po) && (
+                                    <Button
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => setReceiveTargetPOId(po.id)}
+                                      leftIcon={<PackageCheck className="w-3.5 h-3.5 text-emerald-600" />}
+                                      className="text-xs font-semibold border-emerald-200 text-emerald-800 bg-emerald-50 hover:bg-emerald-100"
+                                    >
+                                      Receive goods
+                                    </Button>
+                                  )}
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => onPreviewPO(po.id)}
+                                    leftIcon={<Eye className="w-3.5 h-3.5 text-blue-600" />}
+                                    className="text-xs font-semibold border-blue-200 text-blue-700 bg-blue-50/50 hover:bg-blue-100"
+                                  >
+                                    View Printable Document
+                                  </Button>
+                                </div>
                               </div>
 
                               {/* Itemized Line Items Table */}
@@ -513,6 +578,7 @@ export const POListPage: React.FC<POListPageProps> = ({
                                         <th className="py-2.5 px-3 w-12 text-center">Sr.</th>
                                         <th className="py-2.5 px-3">Item Description</th>
                                         <th className="py-2.5 px-3 text-center">Qty</th>
+                                        <th className="py-2.5 px-3 text-center">Received</th>
                                         <th className="py-2.5 px-3 text-center">Unit</th>
                                         <th className="py-2.5 px-3 text-right">Rate</th>
                                         <th className="py-2.5 px-3 text-right">GST %</th>
@@ -525,6 +591,9 @@ export const POListPage: React.FC<POListPageProps> = ({
                                           <td className="py-2.5 px-3 text-center font-mono text-slate-400">{item.srNo || idx + 1}</td>
                                           <td className="py-2.5 px-3 font-medium text-slate-900">{item.description}</td>
                                           <td className="py-2.5 px-3 text-center font-bold text-slate-800">{item.qty}</td>
+                                          <td className="py-2.5 px-3 text-center font-mono text-emerald-700">
+                                            {Number(item.receivedQty || 0)}
+                                          </td>
                                           <td className="py-2.5 px-3 text-center text-slate-500">{item.unit}</td>
                                           <td className="py-2.5 px-3 text-right text-slate-700">{formatCurrency(item.rate, po.currency)}</td>
                                           <td className="py-2.5 px-3 text-right text-slate-600">{item.taxPercent || 18}%</td>
@@ -534,15 +603,15 @@ export const POListPage: React.FC<POListPageProps> = ({
                                     </tbody>
                                     <tfoot className="bg-slate-50 font-bold border-t border-slate-200 text-slate-900">
                                       <tr>
-                                        <td colSpan={6} className="py-2.5 px-3 text-right">Subtotal:</td>
+                                        <td colSpan={7} className="py-2.5 px-3 text-right">Subtotal:</td>
                                         <td className="py-2.5 px-3 text-right">{formatCurrency(po.subtotal, po.currency)}</td>
                                       </tr>
                                       <tr>
-                                        <td colSpan={6} className="py-2.5 px-3 text-right">Tax Amount ({po.taxRate || 18}%):</td>
+                                        <td colSpan={7} className="py-2.5 px-3 text-right">Tax Amount ({po.taxRate || 18}%):</td>
                                         <td className="py-2.5 px-3 text-right">{formatCurrency(po.taxAmount, po.currency)}</td>
                                       </tr>
                                       <tr className="text-sm bg-blue-50/60 text-blue-900">
-                                        <td colSpan={6} className="py-2.5 px-3 text-right">Grand Total:</td>
+                                        <td colSpan={7} className="py-2.5 px-3 text-right">Grand Total:</td>
                                         <td className="py-2.5 px-3 text-right font-black">{formatCurrency(po.grandTotal, po.currency)}</td>
                                       </tr>
                                     </tfoot>
@@ -658,6 +727,12 @@ export const POListPage: React.FC<POListPageProps> = ({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {/* Goods Received Modal */}
+      <ReceiveGoodsModal
+        po={receiveTargetPO}
+        isOpen={!!receiveTargetPO}
+        onClose={() => setReceiveTargetPOId(null)}
+      />
     </div>
   );
 };

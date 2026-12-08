@@ -40,6 +40,14 @@ interface AppContextType {
   updatePurchaseOrder: (id: string, po: Partial<PurchaseOrder>) => Promise<PurchaseOrder>;
   deletePurchaseOrder: (id: string) => Promise<void>;
   updatePOStatus: (id: string, status: POStatus) => Promise<void>;
+  receiveGoods: (
+    poId: string,
+    payload: {
+      receivedDate?: string;
+      notes?: string;
+      lines: Array<{ poItemId: string; qtyReceived: number }>;
+    }
+  ) => Promise<{ grn: any; purchaseOrder: PurchaseOrder }>;
 
   // Vendor actions
   addVendor: (vendor: Omit<Vendor, 'id' | 'totalOrders' | 'totalSpent'>) => Promise<Vendor>;
@@ -226,6 +234,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
   };
 
+  const receiveGoods = async (
+    poId: string,
+    payload: {
+      receivedDate?: string;
+      notes?: string;
+      lines: Array<{ poItemId: string; qtyReceived: number }>;
+    }
+  ) => {
+    try {
+      const res = await purchaseOrderApi.receiveGoods(poId, payload);
+      setPurchaseOrders((prev) =>
+        prev.map((po) => (po.id === poId ? res.purchaseOrder : po))
+      );
+      const logList = await purchaseOrderApi.getActivityLogs();
+      setActivityLogs(logList);
+      showToast(
+        `Recorded ${res.grn.grnNumber} (${res.purchaseOrder.status})`,
+        'success'
+      );
+      return res;
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to record goods receipt', 'error');
+      throw err;
+    }
+  };
+
   const addVendor = async (
     vendorData: Omit<Vendor, 'id' | 'totalOrders' | 'totalSpent'>
   ): Promise<Vendor> => {
@@ -338,6 +372,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         updatePurchaseOrder,
         deletePurchaseOrder,
         updatePOStatus,
+        receiveGoods,
         addVendor,
         updateVendor,
         addProduct,

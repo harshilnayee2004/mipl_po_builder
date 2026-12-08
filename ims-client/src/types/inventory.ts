@@ -96,6 +96,26 @@ export interface InventoryItem {
   } | null;
 }
 
+export type StockMovementType = 'IN' | 'OUT' | 'ADJUST';
+
+export interface StockMovement {
+  id: string;
+  type: StockMovementType;
+  qty: number;
+  reason: string;
+  userId: string;
+  inventoryItemId: string;
+  poId?: string | null;
+  poItemId?: string | null;
+  grnId?: string | null;
+  createdAt: string;
+  user?: {
+    id: string;
+    name: string;
+    email: string;
+  };
+}
+
 export interface POSyncItemInput {
   description: string;
   partNumber?: string;

@@ -5,6 +5,7 @@ import type {
   ProjectMember,
   InventoryItem,
   POSyncItemInput,
+  StockMovement,
 } from '../types/inventory';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
@@ -191,6 +192,23 @@ export const inventoryApi = {
     await fetchJson(`${API_BASE_URL}/inventory/items/${id}`, {
       method: 'DELETE',
     });
+  },
+
+  async getItemMovements(id: string): Promise<StockMovement[]> {
+    return fetchJson<StockMovement[]>(`${API_BASE_URL}/inventory/items/${id}/movements`);
+  },
+
+  async adjustItemStock(
+    id: string,
+    data: { qty: number; reason: string; type?: 'IN' | 'OUT' | 'ADJUST' }
+  ): Promise<{ movement: StockMovement; item: InventoryItem }> {
+    return fetchJson<{ movement: StockMovement; item: InventoryItem }>(
+      `${API_BASE_URL}/inventory/items/${id}/adjust`,
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }
+    );
   },
 
   async syncPOItems(projectId: string | null, items: POSyncItemInput[]): Promise<InventoryItem[]> {
