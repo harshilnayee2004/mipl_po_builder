@@ -199,49 +199,116 @@ router.post('/', requireAdmin, async (req: AuthRequest, res: Response): Promise<
 });
 
 
+// @route   POST /api/users/me/password
+// @desc    Change own password (requires current password)
+// @access  Private (Authenticated user)
+router.post('/me/password', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+
+    if (!currentPassword || !newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
+      res.status(400).json({
+        success: false,
+        error: 'Current password and a new password (minimum 6 characters) are required',
+      });
+      return;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: req.user!.id },
+    });
+
+    if (!user) {
+      res.status(404).json({ success: false, error: 'User not found' });
+      return;
+    }
+
+    const isMatch = await matchPassword(currentPassword, user.password);
+    if (!isMatch) {
+      res.status(401).json({ success: false, error: 'Current password is incorrect' });
+      return;
+    }
+
+    const hashedPassword = await hashPassword(newPassword);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { password: hashedPassword },
+    });
+
+    res.status(200).json({ success: true, message: 'Password updated successfully' });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message || 'Error changing password' });
+  }
+});
+
 // @route   PUT /api/users/:id
 // @desc    Update user profile & permissions
-// @access  Private (Admin, TL, or User editing self)
+// @access  Private (Admin, or User editing own name)
 router.put('/:id', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const isSelf = req.user?.id === id;
-    const isAdmin = req.user?.isAdmin;
+    const isAdmin = Boolean(req.user?.isAdmin);
 
-    // Check if requester is a TL for any project containing the user
-    let isTLForUser = false;
-    if (!isAdmin && !isSelf) {
-      const userProjects = await prisma.projectMember.findMany({
-        where: { userId: id },
-        select: { projectId: true },
-      });
-      const projectIds = userProjects.map((p) => p.projectId);
-
-      if (projectIds.length > 0) {
-        const tlMembership = await prisma.projectMember.findFirst({
-          where: {
-            userId: req.user!.id,
-            projectId: { in: projectIds },
-            role: 'TL',
-          },
-        });
-        if (tlMembership) {
-          isTLForUser = true;
-        }
-      }
+    if (!isSelf && !isAdmin) {
+      res.status(403).json({ success: false, error: 'Access denied: Only administrators may update other users' });
+      return;
     }
 
-    if (!isSelf && !isAdmin && !isTLForUser) {
-      res.status(403).json({ success: false, error: 'Access denied: Admin or Team Leader privileges required to update this user' });
+    const targetUser = await prisma.user.findUnique({ where: { id } });
+    if (!targetUser) {
+      res.status(404).json({ success: false, error: 'User not found' });
       return;
     }
 
     const { name, email, password, hasPoAccess, hasImsAccess, isAdmin: setAdmin } = req.body;
+
+    // Non-admins cannot modify module or admin flags (even for themselves)
+    if (!isAdmin && (hasPoAccess !== undefined || hasImsAccess !== undefined || setAdmin !== undefined)) {
+      res.status(403).json({ success: false, error: 'Access denied: Only administrators may modify permission flags' });
+      return;
+    }
+
+    // Non-admins cannot change email via PUT or bypass currentPassword check for password
+    if (!isAdmin && (email !== undefined || password !== undefined)) {
+      res.status(403).json({
+        success: false,
+        error: 'Access denied: Use POST /api/users/me/password to change your password, or contact an administrator to update email',
+      });
+      return;
+    }
+
+    // Nobody except the admin themself may change an admin's email or password
+    if (targetUser.isAdmin && !isSelf && (email !== undefined || password !== undefined)) {
+      res.status(403).json({
+        success: false,
+        error: 'Access denied: Only the administrator themself may change their own email or password',
+      });
+      return;
+    }
+
+    // If an admin changes their own password via PUT, require currentPassword or direct to /me/password
+    if (isSelf && password !== undefined) {
+      const { currentPassword } = req.body;
+      if (!currentPassword) {
+        res.status(400).json({
+          success: false,
+          error: 'Current password is required to change your password (or use POST /api/users/me/password)',
+        });
+        return;
+      }
+      const isMatch = await matchPassword(currentPassword, targetUser.password);
+      if (!isMatch) {
+        res.status(401).json({ success: false, error: 'Current password is incorrect' });
+        return;
+      }
+    }
+
     const updateData: any = {};
 
     if (name) updateData.name = name;
-    if (email) updateData.email = email.toLowerCase().trim();
-    if (password) updateData.password = await hashPassword(password);
+    if (isAdmin && email) updateData.email = email.toLowerCase().trim();
+    if (isAdmin && password) updateData.password = await hashPassword(password);
 
     // Only Admins can modify permissions / module flags
     if (isAdmin) {
@@ -249,26 +316,23 @@ router.put('/:id', async (req: AuthRequest, res: Response): Promise<void> => {
         const wantsAdmin = Boolean(setAdmin);
         
         // If promoting user to system admin, verify currently logged in admin's password
-        if (wantsAdmin) {
-          const targetUser = await prisma.user.findUnique({ where: { id } });
-          if (targetUser && !targetUser.isAdmin) {
-            const { adminPassword } = req.body;
-            if (!adminPassword) {
-              res.status(400).json({ success: false, error: 'Admin password confirmation is required to grant admin access' });
-              return;
-            }
+        if (wantsAdmin && !targetUser.isAdmin) {
+          const { adminPassword } = req.body;
+          if (!adminPassword) {
+            res.status(400).json({ success: false, error: 'Admin password confirmation is required to grant admin access' });
+            return;
+          }
 
-            const adminUser = await prisma.user.findUnique({ where: { id: req.user!.id } });
-            if (!adminUser) {
-              res.status(404).json({ success: false, error: 'Current admin account not found' });
-              return;
-            }
+          const adminUser = await prisma.user.findUnique({ where: { id: req.user!.id } });
+          if (!adminUser) {
+            res.status(404).json({ success: false, error: 'Current admin account not found' });
+            return;
+          }
 
-            const isMatch = await matchPassword(adminPassword, adminUser.password);
-            if (!isMatch) {
-              res.status(401).json({ success: false, error: 'Invalid admin confirmation password' });
-              return;
-            }
+          const isMatch = await matchPassword(adminPassword, adminUser.password);
+          if (!isMatch) {
+            res.status(401).json({ success: false, error: 'Invalid admin confirmation password' });
+            return;
           }
         }
         
