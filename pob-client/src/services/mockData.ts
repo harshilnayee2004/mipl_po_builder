@@ -7,6 +7,7 @@ export const defaultCompanySettings: CompanySettings = {
   addressLine2: 'Vijay Cross Road, Navrangpura',
   city: 'Ahmedabad',
   state: 'Gujarat',
+  stateCode: '24',
   pincode: '380 009',
   phone: '+91-079-27495348, 27470712, 27470713',
   fax: '079-27470714',

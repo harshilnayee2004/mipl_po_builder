@@ -2,6 +2,7 @@ import { Router, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/db';
 import { AuthRequest } from '../middleware/authMiddleware';
+import { isValidGstin, normalizeGstin, stateCodeFromGstin } from '../utils/gst';
 
 const router = Router();
 
@@ -13,6 +14,7 @@ const DEFAULT_COMPANY_SETTINGS = {
   addressLine2: 'Vijay Cross Road, Navrangpura',
   city: 'Ahmedabad',
   state: 'Gujarat',
+  stateCode: '24',
   pincode: '380 009',
   phone: '+91-079-27495348, 27470712, 27470713',
   fax: '079-27470714',
@@ -38,6 +40,7 @@ const settingsUpdateSchema = z.object({
   addressLine2: z.string().trim().max(300).optional(),
   city: z.string().trim().max(100).optional(),
   state: z.string().trim().max(100).optional(),
+  stateCode: z.string().trim().max(10).optional(),
   pincode: z.string().trim().max(20).optional(),
   phone: z.string().trim().max(100).optional(),
   fax: z.string().trim().max(100).optional(),
@@ -81,7 +84,19 @@ router.put('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
     }
 
     const existing = await prisma.companySettings.findUnique({ where: { id: 'default' } });
-    const data = parsed.data;
+    const data = { ...parsed.data };
+
+    // Phase 5 step 1: GSTIN validated when given; state code derived from
+    // its first 2 digits when present.
+    if (data.gstin !== undefined) {
+      data.gstin = normalizeGstin(data.gstin);
+      if (!isValidGstin(data.gstin)) {
+        res.status(400).json({ success: false, error: 'Invalid GSTIN format' });
+        return;
+      }
+      const derived = stateCodeFromGstin(data.gstin);
+      if (derived) data.stateCode = derived;
+    }
 
     const settings = existing
       ? await prisma.companySettings.update({

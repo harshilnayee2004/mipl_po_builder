@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../config/db';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { serializeVendor } from '../utils/poHelpers';
+import { isValidGstin, normalizeGstin, stateCodeFromGstin } from '../utils/gst';
 
 const router = Router();
 
@@ -86,7 +87,18 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       return;
     }
 
-    const data = parsed.data;
+    const data = { ...parsed.data };
+
+    // Phase 5 step 1: GSTIN is optional, but validated when given; the
+    // vendor state code is derived from its first 2 digits when present.
+    data.gstin = normalizeGstin(data.gstin);
+    if (!isValidGstin(data.gstin)) {
+      res.status(400).json({ success: false, error: 'Invalid GSTIN format' });
+      return;
+    }
+    const derivedStateCode = stateCodeFromGstin(data.gstin);
+    if (derivedStateCode) data.stateCode = derivedStateCode;
+
     const code =
       data.code ||
       `VEND-${data.name.replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase() || 'GEN'}-${Date.now().toString().slice(-4)}`;
@@ -140,9 +152,28 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
       return;
     }
 
+    // Phase 5 step 1: only apply fields actually present in the payload
+    // (the partial schema carries defaults for omitted fields).
+    const updateData: Record<string, unknown> = {};
+    for (const key of Object.keys(req.body || {})) {
+      if (key in parsed.data) {
+        (updateData as any)[key] = (parsed.data as any)[key];
+      }
+    }
+
+    if (updateData.gstin !== undefined) {
+      updateData.gstin = normalizeGstin(updateData.gstin as string);
+      if (!isValidGstin(updateData.gstin as string)) {
+        res.status(400).json({ success: false, error: 'Invalid GSTIN format' });
+        return;
+      }
+      const derivedStateCode = stateCodeFromGstin(updateData.gstin as string);
+      if (derivedStateCode) updateData.stateCode = derivedStateCode;
+    }
+
     const vendor = await prisma.vendor.update({
       where: { id: req.params.id },
-      data: parsed.data,
+      data: updateData,
     });
 
     res.json({ success: true, data: serializeVendor(vendor) });

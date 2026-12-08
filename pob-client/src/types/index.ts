@@ -181,6 +181,7 @@ export interface CompanySettings {
   addressLine2: string;
   city: string;
   state: string;
+  stateCode: string;
   pincode: string;
   phone: string;
   fax: string;
