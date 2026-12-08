@@ -145,8 +145,40 @@ export const purchaseOrderApi = {
 };
 
 export const vendorApi = {
-  async list(): Promise<Vendor[]> {
-    return fetchApi<Vendor[]>('/vendors');
+  async list(params?: { search?: string; status?: string; page?: number; limit?: number }): Promise<Vendor[]> {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.append('search', params.search);
+    if (params?.status) qs.append('status', params.status);
+    if (params?.page !== undefined) qs.append('page', String(params.page));
+    if (params?.limit !== undefined) qs.append('limit', String(params.limit));
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return fetchApi<Vendor[]>(`/vendors${suffix}`);
+  },
+
+  async listDetailed(params: { search?: string; status?: string; page?: number; limit?: number }): Promise<{
+    data: Vendor[];
+    pagination: { page: number; limit: number; total: number; totalPages: number };
+  }> {
+    const qs = new URLSearchParams();
+    if (params.search) qs.append('search', params.search);
+    if (params.status) qs.append('status', params.status);
+    qs.append('page', String(params.page ?? 1));
+    qs.append('limit', String(params.limit ?? 25));
+    const response = await fetch(`${API_BASE_URL}/vendors?${qs.toString()}`, { credentials: 'include' });
+    if (response.status === 401) handleSessionExpired();
+    const json = await response.json();
+    if (!response.ok || json.success === false) {
+      throw new Error(json.error || `Request failed (${response.status})`);
+    }
+    return json;
+  },
+
+  async get(id: string): Promise<Vendor> {
+    return fetchApi<Vendor>(`/vendors/${id}`);
+  },
+
+  async deactivate(id: string): Promise<Vendor> {
+    return fetchApi<Vendor>(`/vendors/${id}`, { method: 'DELETE' });
   },
 
   async create(vendor: Omit<Vendor, 'id' | 'totalOrders' | 'totalSpent'>): Promise<Vendor> {

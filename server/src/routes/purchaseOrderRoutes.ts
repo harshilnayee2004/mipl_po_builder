@@ -317,6 +317,11 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
         res.status(400).json({ success: false, error: 'Referenced vendorId does not exist' });
         return;
       }
+      // Phase 6B step 1: inactive vendors cannot be used on new POs
+      if (existingVendor.status === 'Inactive') {
+        res.status(400).json({ success: false, error: 'Vendor is inactive and cannot be used on a new Purchase Order' });
+        return;
+      }
       resolvedVendorId = existingVendor.id;
       vendorRecord = existingVendor;
     }
@@ -523,6 +528,10 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
         const v = await prisma.vendor.findUnique({ where: { id: data.vendorId } });
         if (!v) {
           res.status(400).json({ success: false, error: 'Referenced vendorId does not exist' });
+          return;
+        }
+        if (v.status === 'Inactive' && v.id !== existing.vendorId) {
+          res.status(400).json({ success: false, error: 'Vendor is inactive and cannot be used on a Purchase Order' });
           return;
         }
         resolvedVendorId = v.id;

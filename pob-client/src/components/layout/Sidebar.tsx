@@ -7,7 +7,8 @@ import {
   ChevronRight,
   Plus,
   Search,
-  ScrollText
+  ScrollText,
+  Building2
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
@@ -40,6 +41,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'create-po', label: 'PO Builder', icon: PlusCircle, isPrimary: true },
     { id: 'po-history', label: 'PO History', icon: History, badge: purchaseOrders.length > 0 ? purchaseOrders.length : undefined },
     { id: 'reminders', label: 'Reminders', icon: Bell, badge: overdueCount > 0 ? overdueCount : undefined },
+    { id: 'vendors', label: 'Vendors', icon: Building2, badge: undefined },
     // Phase 6A step 4: audit log is admin-only (server also enforces 403)
     ...(user?.isAdmin ? [{ id: 'audit-log', label: 'Audit Log', icon: ScrollText, badge: undefined }] : []),
   ];

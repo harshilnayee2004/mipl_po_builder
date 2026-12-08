@@ -155,6 +155,7 @@ model Vendor {
   state          String          @default("")
   stateCode      String          @default("")
   category       String          @default("")
+  paymentTerms   String          @default("")
   status         String          @default("Active")
   totalOrders    Int             @default(0)
   totalSpent     Decimal         @default(0) @db.Decimal(14, 2)

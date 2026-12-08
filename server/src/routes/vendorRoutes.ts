@@ -4,6 +4,8 @@ import { prisma } from '../config/db';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { serializeVendor } from '../utils/poHelpers';
 import { isValidGstin, normalizeGstin, validateAndDeriveStateCode } from '../utils/gst';
+import { requireAdminOrTL } from '../middleware/permissionsMiddleware';
+import { recordAudit, getClientIp } from '../services/auditService';
 
 const router = Router();
 
@@ -19,6 +21,7 @@ const vendorCreateSchema = z.object({
   state: z.string().trim().max(100).optional().default(''),
   stateCode: z.string().trim().max(10).optional().default(''),
   category: z.string().trim().max(100).optional().default('General'),
+  paymentTerms: z.string().trim().max(1000).optional().default(''),
   status: z.enum(['Active', 'Inactive']).optional().default('Active'),
   rating: z.number().int().min(1).max(5).optional(),
   notes: z.string().trim().max(1000).optional(),
@@ -31,13 +34,18 @@ const vendorStatusSchema = z.object({
 });
 
 // GET /api/vendors
+// Phase 6B step 1: inactive vendors are hidden by default (so they do not
+// appear on new POs); ?status=Inactive or ?status=ALL opts back in. Optional
+// ?page=&limit= pagination (meta returned only when requested, for compatibility).
 router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const { search, status } = req.query;
+    const { search, status, page: pageParam, limit: limitParam } = req.query;
     const where: any = {};
 
     if (status === 'Active' || status === 'Inactive') {
       where.status = status;
+    } else if (status !== 'ALL') {
+      where.status = 'Active';
     }
 
     if (search && typeof search === 'string' && search.trim()) {
@@ -47,36 +55,71 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
         { code: { contains: q, mode: 'insensitive' } },
         { email: { contains: q, mode: 'insensitive' } },
         { gstin: { contains: q, mode: 'insensitive' } },
+        { contactPerson: { contains: q, mode: 'insensitive' } },
       ];
     }
 
-    const vendors = await prisma.vendor.findMany({
-      where,
-      orderBy: { createdAt: 'desc' },
-    });
+    const paginated = pageParam !== undefined || limitParam !== undefined;
+    if (!paginated) {
+      const vendors = await prisma.vendor.findMany({ where, orderBy: { createdAt: 'desc' } });
+      res.json({ success: true, data: vendors.map(serializeVendor) });
+      return;
+    }
 
-    res.json({ success: true, data: vendors.map(serializeVendor) });
+    const page = Math.max(1, parseInt(String(pageParam || '1'), 10) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(String(limitParam || '25'), 10) || 25));
+    const [total, vendors] = await prisma.$transaction([
+      prisma.vendor.count({ where }),
+      prisma.vendor.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+    ]);
+
+    res.json({
+      success: true,
+      data: vendors.map(serializeVendor),
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    });
   } catch (error) {
     next(error);
   }
 });
 
-// GET /api/vendors/:id
+// GET /api/vendors/:id — detail including PO history (totals are on the vendor row)
 router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
-    const vendor = await prisma.vendor.findUnique({ where: { id: req.params.id } });
+    const vendor = await prisma.vendor.findUnique({
+      where: { id: req.params.id },
+      include: {
+        purchaseOrders: {
+          where: { isDeleted: false },
+          select: { id: true, poNumber: true, status: true, grandTotal: true, poDate: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
     if (!vendor) {
       res.status(404).json({ success: false, error: 'Vendor not found' });
       return;
     }
-    res.json({ success: true, data: serializeVendor(vendor) });
+    const { purchaseOrders, ...vendorFields } = vendor as any;
+    res.json({
+      success: true,
+      data: {
+        ...serializeVendor(vendorFields),
+        purchaseOrders: purchaseOrders.map((po: any) => ({ ...po, grandTotal: Number(po.grandTotal ?? 0) })),
+      },
+    });
   } catch (error) {
     next(error);
   }
 });
 
-// POST /api/vendors
-router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
+// POST /api/vendors (Admin/TL only — Phase 6B step 1)
+router.post('/', requireAdminOrTL, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const parsed = vendorCreateSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -118,6 +161,15 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       return;
     }
 
+    // Phase 6B step 1: duplicate GSTIN (another vendor) is rejected
+    if (data.gstin) {
+      const duplicateGstin = await prisma.vendor.findFirst({ where: { gstin: data.gstin } });
+      if (duplicateGstin) {
+        res.status(409).json({ success: false, error: `A vendor with GSTIN ${data.gstin} already exists` });
+        return;
+      }
+    }
+
     const vendor = await prisma.vendor.create({
       data: {
         name: data.name,
@@ -131,10 +183,21 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
         state: data.state,
         stateCode: data.stateCode,
         category: data.category,
+        paymentTerms: data.paymentTerms,
         status: data.status,
         rating: data.rating,
         notes: data.notes,
       },
+    });
+
+    await recordAudit(prisma, {
+      userId: req.user!.id,
+      action: 'VENDOR_CREATED',
+      entityType: 'Vendor',
+      entityId: vendor.id,
+      summary: `Created vendor ${vendor.name}`,
+      after: { name: vendor.name, code: vendor.code, gstin: vendor.gstin, state: vendor.state },
+      ip: getClientIp(req),
     });
 
     res.status(201).json({ success: true, data: serializeVendor(vendor) });
@@ -143,8 +206,8 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
   }
 });
 
-// PUT /api/vendors/:id
-router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
+// PUT /api/vendors/:id (Admin/TL only — Phase 6B step 1)
+router.put('/:id', requireAdminOrTL, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const parsed = vendorUpdateSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -196,9 +259,32 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
       updateData.stateCode = stateCheck.stateCode;
     }
 
+    // Phase 6B step 1: duplicate GSTIN against a different vendor is rejected
+    const effectiveGstin = (updateData.gstin as string | undefined) ?? existing.gstin;
+    if (effectiveGstin) {
+      const duplicateGstin = await prisma.vendor.findFirst({
+        where: { gstin: effectiveGstin, id: { not: existing.id } },
+      });
+      if (duplicateGstin) {
+        res.status(409).json({ success: false, error: `A vendor with GSTIN ${effectiveGstin} already exists` });
+        return;
+      }
+    }
+
     const vendor = await prisma.vendor.update({
       where: { id: req.params.id },
       data: updateData,
+    });
+
+    await recordAudit(prisma, {
+      userId: req.user!.id,
+      action: 'VENDOR_UPDATED',
+      entityType: 'Vendor',
+      entityId: vendor.id,
+      summary: `Updated vendor ${vendor.name}`,
+      before: { name: existing.name, gstin: existing.gstin, state: existing.state, status: existing.status },
+      after: { name: vendor.name, gstin: vendor.gstin, state: vendor.state, status: vendor.status },
+      ip: getClientIp(req),
     });
 
     res.json({ success: true, data: serializeVendor(vendor) });
@@ -207,8 +293,8 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
   }
 });
 
-// PATCH /api/vendors/:id/status
-router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFunction) => {
+// PATCH /api/vendors/:id/status (Admin/TL only)
+router.patch('/:id/status', requireAdminOrTL, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const parsed = vendorStatusSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -227,14 +313,25 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
       data: { status: parsed.data.status },
     });
 
+    await recordAudit(prisma, {
+      userId: req.user!.id,
+      action: parsed.data.status === 'Inactive' ? 'VENDOR_DEACTIVATED' : 'VENDOR_UPDATED',
+      entityType: 'Vendor',
+      entityId: vendor.id,
+      summary: `Vendor ${vendor.name} status ${existing.status} -> ${vendor.status}`,
+      before: { status: existing.status },
+      after: { status: vendor.status },
+      ip: getClientIp(req),
+    });
+
     res.json({ success: true, data: serializeVendor(vendor) });
   } catch (error) {
     next(error);
   }
 });
 
-// DELETE /api/vendors/:id (soft deactivate)
-router.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
+// DELETE /api/vendors/:id (soft deactivate — Admin/TL only)
+router.delete('/:id', requireAdminOrTL, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const existing = await prisma.vendor.findUnique({ where: { id: req.params.id } });
     if (!existing) {
@@ -245,6 +342,17 @@ router.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction
     const vendor = await prisma.vendor.update({
       where: { id: req.params.id },
       data: { status: 'Inactive' },
+    });
+
+    await recordAudit(prisma, {
+      userId: req.user!.id,
+      action: 'VENDOR_DEACTIVATED',
+      entityType: 'Vendor',
+      entityId: vendor.id,
+      summary: `Deactivated vendor ${vendor.name}`,
+      before: { status: existing.status },
+      after: { status: 'Inactive' },
+      ip: getClientIp(req),
     });
 
     res.json({ success: true, message: 'Vendor deactivated', data: serializeVendor(vendor) });

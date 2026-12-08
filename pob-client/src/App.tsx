@@ -12,6 +12,7 @@ import { CreatePOPage } from './pages/CreatePOPage';
 import { POListPage } from './pages/POListPage';
 import { RemindersPage } from './pages/RemindersPage';
 import { AuditLogPage } from './pages/AuditLogPage';
+import { VendorsPage } from './pages/VendorsPage';
 
 // Printable Document
 import { PurchaseOrderDocument } from './components/po/PurchaseOrderDocument';
@@ -225,6 +226,8 @@ const MainLayout: React.FC = () => {
           {activeTab === 'reminders' && <RemindersPage />}
 
           {activeTab === 'audit-log' && <AuditLogPage />}
+
+          {activeTab === 'vendors' && <VendorsPage />}
         </main>
       </div>
 

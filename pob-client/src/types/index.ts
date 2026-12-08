@@ -141,6 +141,8 @@ export interface Vendor {
   pan: string;
   state: string;
   stateCode: string;
+  paymentTerms?: string;
+  purchaseOrders?: Array<{ id: string; poNumber: string; status: string; grandTotal: number; poDate: string }>;
   category: string;
   status: 'Active' | 'Inactive';
   totalOrders: number;

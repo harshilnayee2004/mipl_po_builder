@@ -97,6 +97,8 @@ describe('Phase 2 PO Database Persistence Tests', () => {
     const buyer = await createAndLoginUser({
       name: 'PO Buyer',
       email: 'buyer@test.local',
+      // Phase 6B: vendor/product masters are Admin/TL-editable
+      isAdmin: true,
       hasPoAccess: true,
       hasImsAccess: false,
     });
@@ -216,6 +218,7 @@ describe('Phase 2 PO Database Persistence Tests', () => {
     const buyer = await createAndLoginUser({
       name: 'Totals User',
       email: 'totals@test.local',
+      isAdmin: true,
       hasPoAccess: true,
     });
 
