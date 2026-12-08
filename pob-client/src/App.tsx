@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import confetti from 'canvas-confetti';
-import { Printer, Download, Sparkles, Bell, Loader2, ChevronRight } from 'lucide-react';
+import { Printer, Download, Sparkles, Bell, Loader2, ChevronRight, AlertCircle, RefreshCw } from 'lucide-react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
@@ -23,7 +23,16 @@ import { AuthLoadingScreen } from './components/auth/AuthLoadingScreen';
 import { LogoutModal } from './components/auth/LogoutModal';
 
 const MainLayout: React.FC = () => {
-  const { purchaseOrders, companySettings, activityLogs, addReminder, showToast } = useApp();
+  const {
+    purchaseOrders,
+    companySettings,
+    activityLogs,
+    addReminder,
+    showToast,
+    isLoading: isAppLoading,
+    error: appError,
+    refreshData,
+  } = useApp();
   const { logout } = useAuth();
 
   const [activeTab, setActiveTab] = useState<string>('create-po');
@@ -47,18 +56,8 @@ const MainLayout: React.FC = () => {
   const [reminderTargetPO, setReminderTargetPO] = useState<PurchaseOrder | null>(null);
   const [remTitle, setRemTitle] = useState('');
 
-  // Editing PO state (persisted to localStorage)
-  const [editingPoId, setEditingPoId] = useState<string | null>(() => {
-    return localStorage.getItem('pf_editing_po_id') || null;
-  });
-
-  useEffect(() => {
-    if (editingPoId) {
-      localStorage.setItem('pf_editing_po_id', editingPoId);
-    } else {
-      localStorage.removeItem('pf_editing_po_id');
-    }
-  }, [editingPoId]);
+  // Editing PO state (in-memory; pf_* localStorage keys are not overwritten)
+  const [editingPoId, setEditingPoId] = useState<string | null>(null);
 
   const handleNavigate = (tab: string, extraId?: string) => {
     if (extraId === 'NEW') {
@@ -73,8 +72,6 @@ const MainLayout: React.FC = () => {
 
   const handleNewPO = () => {
     setEditingPoId(null);
-    localStorage.removeItem('pf_editing_po_id');
-    localStorage.removeItem('pf_po_form_data');
     setActiveTab('create-po');
     setResetPOTrigger(prev => prev + 1);
   };
@@ -162,6 +159,29 @@ const MainLayout: React.FC = () => {
               : 'flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8'
           }
         >
+          {appError && (
+            <div className="my-3 p-3 bg-rose-50 border border-rose-200 rounded-xl flex items-center justify-between gap-3 text-xs text-rose-800 no-print">
+              <div className="flex items-center gap-2 font-medium">
+                <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                <span>{appError}</span>
+              </div>
+              <button
+                onClick={refreshData}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-white border border-rose-200 hover:bg-rose-100 text-rose-700 font-semibold transition-colors"
+              >
+                <RefreshCw className="w-3 h-3" />
+                <span>Retry</span>
+              </button>
+            </div>
+          )}
+
+          {isAppLoading && (
+            <div className="my-2 px-3 py-1.5 bg-blue-50 border border-blue-100 rounded-lg inline-flex items-center gap-2 text-xs text-blue-700 font-medium no-print">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>Syncing data from server...</span>
+            </div>
+          )}
+
           {/* Always mounted – hidden when on another tab to avoid remount resetting state */}
           <div className={activeTab === 'create-po' ? 'contents' : 'hidden'}>
             <CreatePOPage

@@ -1,78 +1,153 @@
-import type { Reminder } from '../types';
+import type {
+  Reminder,
+  PurchaseOrder,
+  Vendor,
+  Product,
+  CompanySettings,
+  ActivityLog,
+  POStatus,
+} from '../types';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
+async function fetchApi<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(`${API_BASE_URL}${path}`, {
+    ...options,
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers || {}),
+    },
+  });
+
+  const json = await response.json();
+  if (!response.ok || json.success === false) {
+    throw new Error(json.error || `Request failed (${response.status})`);
+  }
+
+  return json.data as T;
+}
+
 export const reminderApi = {
   async getReminders(): Promise<Reminder[]> {
-    try {
-      const response = await fetch(`${API_BASE_URL}/reminders`, {
-        credentials: 'include',
-      });
-      if (!response.ok) throw new Error('Failed to fetch reminders');
-      const json = await response.json();
-      return json.success && Array.isArray(json.data) ? json.data : [];
-    } catch (error) {
-      console.warn('[API] Server offline or unreachable, using local storage cache:', error);
-      return [];
-    }
+    return fetchApi<Reminder[]>('/reminders');
   },
 
-  async createReminder(reminderData: Partial<Reminder>): Promise<Reminder | null> {
-    try {
-      const payload = { ...reminderData };
-      if (payload.id && payload.id.startsWith('rem_')) {
-        delete payload.id;
-      }
-
-      const response = await fetch(`${API_BASE_URL}/reminders`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(payload),
-      });
-      if (!response.ok) throw new Error('Failed to create reminder');
-      const json = await response.json();
-      return json.success ? json.data : null;
-    } catch (error) {
-      console.warn('[API] Error saving reminder to server:', error);
-      return null;
+  async createReminder(reminderData: Partial<Reminder>): Promise<Reminder> {
+    const payload = { ...reminderData };
+    if (payload.id && payload.id.startsWith('rem_')) {
+      delete payload.id;
     }
+    return fetchApi<Reminder>('/reminders', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
 
-  async updateReminder(id: string, reminderData: Partial<Reminder>): Promise<Reminder | null> {
-    if (!id || id.startsWith('rem_')) {
-      return null;
-    }
-    try {
-      const response = await fetch(`${API_BASE_URL}/reminders/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify(reminderData),
-      });
-      if (!response.ok) throw new Error('Failed to update reminder');
-      const json = await response.json();
-      return json.success ? json.data : null;
-    } catch (error) {
-      console.warn('[API] Error updating reminder on server:', error);
-      return null;
-    }
+  async updateReminder(id: string, reminderData: Partial<Reminder>): Promise<Reminder> {
+    return fetchApi<Reminder>(`/reminders/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(reminderData),
+    });
   },
 
-  async deleteReminder(id: string): Promise<boolean> {
-    if (!id || id.startsWith('rem_')) {
-      return true;
-    }
-    try {
-      const response = await fetch(`${API_BASE_URL}/reminders/${id}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      const json = await response.json();
-      return !!json.success;
-    } catch (error) {
-      console.warn('[API] Error deleting reminder on server:', error);
-      return false;
-    }
+  async deleteReminder(id: string): Promise<void> {
+    await fetchApi(`/reminders/${id}`, {
+      method: 'DELETE',
+    });
+  },
+};
+
+export const purchaseOrderApi = {
+  async list(): Promise<PurchaseOrder[]> {
+    return fetchApi<PurchaseOrder[]>('/purchase-orders');
+  },
+
+  async get(id: string): Promise<PurchaseOrder> {
+    return fetchApi<PurchaseOrder>(`/purchase-orders/${id}`);
+  },
+
+  async getActivityLogs(): Promise<ActivityLog[]> {
+    return fetchApi<ActivityLog[]>('/purchase-orders/activity-logs');
+  },
+
+  async create(po: Omit<PurchaseOrder, 'id' | 'createdAt' | 'updatedAt'>): Promise<PurchaseOrder> {
+    return fetchApi<PurchaseOrder>('/purchase-orders', {
+      method: 'POST',
+      body: JSON.stringify(po),
+    });
+  },
+
+  async update(id: string, po: Partial<PurchaseOrder>): Promise<PurchaseOrder> {
+    return fetchApi<PurchaseOrder>(`/purchase-orders/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(po),
+    });
+  },
+
+  async updateStatus(id: string, status: POStatus): Promise<PurchaseOrder> {
+    return fetchApi<PurchaseOrder>(`/purchase-orders/${id}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+  },
+
+  async remove(id: string): Promise<void> {
+    await fetchApi(`/purchase-orders/${id}`, {
+      method: 'DELETE',
+    });
+  },
+};
+
+export const vendorApi = {
+  async list(): Promise<Vendor[]> {
+    return fetchApi<Vendor[]>('/vendors');
+  },
+
+  async create(vendor: Omit<Vendor, 'id' | 'totalOrders' | 'totalSpent'>): Promise<Vendor> {
+    return fetchApi<Vendor>('/vendors', {
+      method: 'POST',
+      body: JSON.stringify(vendor),
+    });
+  },
+
+  async update(id: string, data: Partial<Vendor>): Promise<Vendor> {
+    return fetchApi<Vendor>(`/vendors/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+};
+
+export const productApi = {
+  async list(): Promise<Product[]> {
+    return fetchApi<Product[]>('/products');
+  },
+
+  async create(product: Omit<Product, 'id'>): Promise<Product> {
+    return fetchApi<Product>('/products', {
+      method: 'POST',
+      body: JSON.stringify(product),
+    });
+  },
+
+  async update(id: string, data: Partial<Product>): Promise<Product> {
+    return fetchApi<Product>(`/products/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    });
+  },
+};
+
+export const settingsApi = {
+  async get(): Promise<CompanySettings> {
+    return fetchApi<CompanySettings>('/settings');
+  },
+
+  async update(settings: Partial<CompanySettings>): Promise<CompanySettings> {
+    return fetchApi<CompanySettings>('/settings', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    });
   },
 };

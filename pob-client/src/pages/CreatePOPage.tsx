@@ -143,82 +143,52 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     });
   };
 
-  // Read active form data from persistent localStorage
-  const savedFormData = (() => {
-    try {
-      const raw = localStorage.getItem('pf_po_form_data');
-      return raw ? JSON.parse(raw) : null;
-    } catch {
-      return null;
-    }
-  })();
-
-  // Form State matching the 1:1 PO document
-  const [poNumber, setPoNumber] = useState<string>(savedFormData?.poNumber || 'MIPL/PO/2025-26/MINIROV/002');
-  const [poDate, setPoDate] = useState<string>(savedFormData?.poDate || '2026-01-30');
-  const [dateOfSupply, setDateOfSupply] = useState<string>(savedFormData?.dateOfSupply || '2026-02-24');
-  const [reverseCharge, setReverseCharge] = useState<'Y' | 'N'>(savedFormData?.reverseCharge || 'N');
-  const [companyState, setCompanyState] = useState<string>(savedFormData?.companyState || 'Gujarat');
-  const [companyStateCode, setCompanyStateCode] = useState<string>(savedFormData?.companyStateCode || '24');
-  const [panNo, setPanNo] = useState<string>(savedFormData?.panNo || 'AAJCM0488L');
-  const [companyFax, setCompanyFax] = useState<string>(savedFormData?.companyFax || '079-27470714');
-  const [companyPhone, setCompanyPhone] = useState<string>(savedFormData?.companyPhone || '079-27470712/13');
-  const [companyEmail, setCompanyEmail] = useState<string>(savedFormData?.companyEmail || 'info@miplsolns.com');
+  // Form State matching the 1:1 PO document (in-memory, no localStorage autosave)
+  const [poNumber, setPoNumber] = useState<string>('');
+  const [poDate, setPoDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [dateOfSupply, setDateOfSupply] = useState<string>(() => new Date().toISOString().split('T')[0]);
+  const [reverseCharge, setReverseCharge] = useState<'Y' | 'N'>('N');
+  const [companyState, setCompanyState] = useState<string>('Gujarat');
+  const [companyStateCode, setCompanyStateCode] = useState<string>('24');
+  const [panNo, setPanNo] = useState<string>('AAJCM0488L');
+  const [companyFax, setCompanyFax] = useState<string>('079-27470714');
+  const [companyPhone, setCompanyPhone] = useState<string>('079-27470712/13');
+  const [companyEmail, setCompanyEmail] = useState<string>('info@miplsolns.com');
 
   // Party Details
-  const [vendorId, setVendorId] = useState<string>(savedFormData?.vendorId || 'v-1');
-  const [partyName, setPartyName] = useState<string>(savedFormData?.partyName || 'INGENIUM DRIVES');
-  const [contactPerson, setContactPerson] = useState<string>(savedFormData?.contactPerson || '');
-  const [partyMobile, setPartyMobile] = useState<string>(savedFormData?.partyMobile || '7770048249');
-  const [partyEmail, setPartyEmail] = useState<string>(savedFormData?.partyEmail || 'ingeniumgbs@gmail.com');
-  const [partyAddress, setPartyAddress] = useState<string>(savedFormData?.partyAddress || 'PAP J 10/02, Opp. Sharp auto, MIDC Bhosari, Pune, Maharashtra. 411026');
-  const [partyGstNo, setPartyGstNo] = useState<string>(savedFormData?.partyGstNo || '27FSQPK8765M1ZI');
-  const [partyState, setPartyState] = useState<string>(savedFormData?.partyState || 'Maharashtra');
+  const [vendorId, setVendorId] = useState<string>('');
+  const [partyName, setPartyName] = useState<string>('');
+  const [contactPerson, setContactPerson] = useState<string>('');
+  const [partyMobile, setPartyMobile] = useState<string>('');
+  const [partyEmail, setPartyEmail] = useState<string>('');
+  const [partyAddress, setPartyAddress] = useState<string>('');
+  const [partyGstNo, setPartyGstNo] = useState<string>('');
+  const [partyState, setPartyState] = useState<string>('');
 
-  // Items State (default matching screenshot)
-  const [items, setItems] = useState<POItem[]>(savedFormData?.items || [
+  // Items State
+  const [items, setItems] = useState<POItem[]>([
     {
       id: 'row-1',
       srNo: 1,
-      description: 'S65_P216_6374 (210 rpm, 110Nm Torque, Planetary sensored BLDC geared Motor)',
-      qty: 2,
+      description: '',
+      qty: 1,
       unit: 'Pcs',
-      rate: 95800,
+      rate: 0,
       taxPercent: 18,
-      total: 191600
-    },
-    {
-      id: 'row-2',
-      srNo: 2,
-      description: 'S44_P385_4260 (210 rpm, 80Nm Torque, Planetary sensored BLDC geared Motor)',
-      qty: 5,
-      unit: 'Pcs',
-      rate: 37500,
-      taxPercent: 18,
-      total: 187500
-    },
-    {
-      id: 'row-3',
-      srNo: 3,
-      description: 'Shipping charges',
-      qty: 10,
-      unit: 'Lot',
-      rate: 120,
-      taxPercent: 18,
-      total: 1200
+      total: 0
     }
   ]);
 
   // Payment Terms & Condition Fields
   const [paymentTermsText, setPaymentTermsText] = useState<string>(
-    savedFormData?.paymentTermsText || '50% After accpetance PO.\n50% Against successful testing video before dispatch, and in case of faulty components delivered vendor shall replace the components free of cost.'
+    '50% After accpetance PO.\n50% Against successful testing video before dispatch, and in case of faulty components delivered vendor shall replace the components free of cost.'
   );
 
   const [deliveryTermsText, setDeliveryTermsText] = useState<string>(
-    savedFormData?.deliveryTermsText || 'The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.'
+    'The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.'
   );
 
-  const [jurisdictionCity, setJurisdictionCity] = useState<string>(savedFormData?.jurisdictionCity || 'Ahmedabad');
+  const [jurisdictionCity, setJurisdictionCity] = useState<string>('Ahmedabad');
 
   // When editingPoId changes, populate form fields with existing PO data
   useEffect(() => {
@@ -346,7 +316,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
         phone: companyPhone,
         email: companyEmail,
         currency: 'INR',
-        vendorId: vendorId || 'v-1',
+        vendorId: vendors.some(v => v.id === vendorId) ? vendorId : '',
         vendorName: partyName || 'Vendor',
         contactPerson: contactPerson || '',
         vendorPhone: partyMobile || '',
@@ -492,70 +462,9 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     }
   };
 
-  // Persist active PO form data to localStorage
-  useEffect(() => {
-    const formData = {
-      editingPoId,
-      poNumber,
-      poDate,
-      dateOfSupply,
-      reverseCharge,
-      companyState,
-      companyStateCode,
-      panNo,
-      companyFax,
-      companyPhone,
-      companyEmail,
-
-      vendorId,
-      partyName,
-      contactPerson,
-      partyMobile,
-      partyEmail,
-      partyAddress,
-      partyGstNo,
-      partyState,
-
-      items,
-      paymentTermsText,
-      deliveryTermsText,
-      jurisdictionCity
-    };
-    try {
-      localStorage.setItem('pf_po_form_data', JSON.stringify(formData));
-    } catch {
-      // Ignore quota errors
-    }
-  }, [
-    editingPoId,
-    poNumber,
-    poDate,
-    dateOfSupply,
-    reverseCharge,
-    companyState,
-    companyStateCode,
-    panNo,
-    companyFax,
-    companyPhone,
-    companyEmail,
-    vendorId,
-    partyName,
-    contactPerson,
-    partyMobile,
-    partyEmail,
-    partyAddress,
-    partyGstNo,
-    partyState,
-    items,
-    paymentTermsText,
-    deliveryTermsText,
-    jurisdictionCity
-  ]);
-
   const handleCreateNewPO = useCallback(() => {
-    const nextNum = generateNextPONumber();
     const today = new Date().toISOString().split('T')[0];
-    setPoNumber(nextNum);
+    setPoNumber('');
     setPoDate(today);
     setDateOfSupply(today);
     setReverseCharge('N');
@@ -591,14 +500,8 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     setDeliveryTermsText('The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.');
     setJurisdictionCity('Ahmedabad');
 
-    try {
-      localStorage.removeItem('pf_po_form_data');
-    } catch {
-      // Ignore
-    }
-
-    showToast(`Created new Purchase Order ${nextNum}`, 'success');
-  }, [generateNextPONumber, showToast]);
+    showToast('Started new blank Purchase Order', 'info');
+  }, [showToast]);
 
   useEffect(() => {
     if (resetPOTrigger && resetPOTrigger > 0) {
