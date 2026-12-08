@@ -334,6 +334,7 @@ router.post('/local', async (req: AuthRequest, res: Response, next: NextFunction
             igstAmount: financials.igstAmount,
             taxType: financials.taxType,
             vendorStateCode: resolveStateCode({ state: po.vendorState, gstin: po.vendorGstNo }),
+            gstSplitStored: true,
             roundOff: financials.roundOff,
             grandTotal: financials.grandTotal,
             amountInWords: po.amountInWords,

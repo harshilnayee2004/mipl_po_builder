@@ -1,5 +1,6 @@
 import { Prisma } from '../../prisma/client';
 import { getIndianFiscalYear, PO_NUMBER_CONFIG } from '../services/poNumberService';
+import { resolveTaxType } from './gst';
 
 export interface POItemInput {
   productId?: string | null;
@@ -196,6 +197,24 @@ export function serializePurchaseOrder(po: any) {
       })
     : [];
 
+  // Phase 5 fix 1: old POs (no stored GST split) expose null splits/line tax
+  // and a display-only derived taxType — their stored totals are returned
+  // exactly as-is and nothing is recalculated or written back.
+  const gstSplitStored = po.gstSplitStored === true;
+  const derivedTaxType = gstSplitStored
+    ? po.taxType === 'INTER'
+      ? 'INTER'
+      : 'INTRA'
+    : resolveTaxType({
+        companyState: po.state,
+        companyStateCode: po.stateCode,
+        vendorState: po.vendorState,
+        vendorStateCode: po.vendorStateCode,
+        vendorGstin: po.vendorGstNo,
+      }).taxType === 'INTER'
+      ? 'INTER'
+      : 'INTRA';
+
   return {
     ...po,
     projectId: po.projectId || '',
@@ -204,10 +223,11 @@ export function serializePurchaseOrder(po: any) {
     subtotal: Number(po.subtotal ?? 0),
     taxRate: Number(po.taxRate ?? 18),
     taxAmount: Number(po.taxAmount ?? 0),
-    cgstAmount: Number(po.cgstAmount ?? 0),
-    sgstAmount: Number(po.sgstAmount ?? 0),
-    igstAmount: Number(po.igstAmount ?? 0),
-    taxType: po.taxType === 'INTER' ? 'INTER' : 'INTRA',
+    gstSplitStored,
+    cgstAmount: gstSplitStored ? Number(po.cgstAmount ?? 0) : null,
+    sgstAmount: gstSplitStored ? Number(po.sgstAmount ?? 0) : null,
+    igstAmount: gstSplitStored ? Number(po.igstAmount ?? 0) : null,
+    taxType: derivedTaxType,
     vendorStateCode: po.vendorStateCode || '',
     roundOff: Number(po.roundOff ?? 0),
     grandTotal: Number(po.grandTotal ?? 0),
@@ -228,10 +248,10 @@ export function serializePurchaseOrder(po: any) {
               rate: Number(item.rate ?? 0),
               discountPercent: Number(item.discountPercent ?? 0),
               taxPercent: Number(item.taxPercent ?? 18),
-              cgstAmount: Number(item.cgstAmount ?? 0),
-              sgstAmount: Number(item.sgstAmount ?? 0),
-              igstAmount: Number(item.igstAmount ?? 0),
-              taxAmount: Number(item.taxAmount ?? 0),
+              cgstAmount: gstSplitStored ? Number(item.cgstAmount ?? 0) : null,
+              sgstAmount: gstSplitStored ? Number(item.sgstAmount ?? 0) : null,
+              igstAmount: gstSplitStored ? Number(item.igstAmount ?? 0) : null,
+              taxAmount: gstSplitStored ? Number(item.taxAmount ?? 0) : null,
               total: Number(item.total ?? 0),
               receivedQty,
               remainingQty,

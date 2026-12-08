@@ -606,10 +606,23 @@ export const POListPage: React.FC<POListPageProps> = ({
                                         <td colSpan={7} className="py-2.5 px-3 text-right">Subtotal:</td>
                                         <td className="py-2.5 px-3 text-right">{formatCurrency(po.subtotal, po.currency)}</td>
                                       </tr>
-                                      <tr>
-                                        <td colSpan={7} className="py-2.5 px-3 text-right">{po.taxType === 'INTER' ? 'IGST:' : (po.cgstAmount !== undefined || po.sgstAmount !== undefined) ? 'CGST + SGST:' : 'Tax Amount:'}</td>
-                                        <td className="py-2.5 px-3 text-right">{formatCurrency(po.taxAmount, po.currency)}</td>
-                                      </tr>
+                                      {po.taxType === 'INTER' ? (
+                                        <tr>
+                                          <td colSpan={7} className="py-2.5 px-3 text-right">IGST:</td>
+                                          <td className="py-2.5 px-3 text-right">{formatCurrency(po.igstAmount ?? po.taxAmount, po.currency)}</td>
+                                        </tr>
+                                      ) : (
+                                        <>
+                                          <tr>
+                                            <td colSpan={7} className="py-2.5 px-3 text-right">CGST:</td>
+                                            <td className="py-2.5 px-3 text-right">{formatCurrency(po.cgstAmount ?? Number((po.taxAmount / 2).toFixed(2)), po.currency)}</td>
+                                          </tr>
+                                          <tr>
+                                            <td colSpan={7} className="py-2.5 px-3 text-right">SGST:</td>
+                                            <td className="py-2.5 px-3 text-right">{formatCurrency(po.sgstAmount ?? Number((po.taxAmount - (po.cgstAmount ?? Number((po.taxAmount / 2).toFixed(2)))).toFixed(2)), po.currency)}</td>
+                                          </tr>
+                                        </>
+                                      )}
                                       <tr className="text-sm bg-blue-50/60 text-blue-900">
                                         <td colSpan={7} className="py-2.5 px-3 text-right">Grand Total:</td>
                                         <td className="py-2.5 px-3 text-right font-black">{formatCurrency(po.grandTotal, po.currency)}</td>

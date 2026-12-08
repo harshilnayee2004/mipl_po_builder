@@ -327,9 +327,12 @@ describe('Phase 5 GST Split and Inventory Search Tests', () => {
     expect(res.body.data.subtotal).toBe(1000);
     expect(res.body.data.taxAmount).toBe(180);
     expect(res.body.data.grandTotal).toBe(1180);
-    expect(res.body.data.cgstAmount).toBe(0);
+    // Phase 5 fix 1: old POs return null splits/line tax (display derives type)
+    expect(res.body.data.gstSplitStored).toBe(false);
+    expect(res.body.data.cgstAmount).toBeNull();
     expect(res.body.data.items[0].total).toBe(1000);
-    expect(res.body.data.items[0].cgstAmount).toBe(0);
+    expect(res.body.data.items[0].cgstAmount).toBeNull();
+    expect(res.body.data.items[0].taxAmount).toBeNull();
   });
 
   it('vendor GSTIN is validated when given and stateCode is derived from it; company settings likewise', async () => {

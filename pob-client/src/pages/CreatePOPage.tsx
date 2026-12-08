@@ -517,6 +517,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     igstAmount: igstAmount,
     taxType: previewTaxType,
     vendorStateCode: previewVendorStateCode,
+    gstSplitStored: true,
     roundOff: roundOff,
     grandTotal: grandTotal,
     amountInWords: amountInWords,

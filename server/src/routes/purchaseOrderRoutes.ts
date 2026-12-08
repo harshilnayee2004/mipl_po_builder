@@ -397,6 +397,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
           igstAmount: financials.igstAmount,
           taxType: financials.taxType,
           vendorStateCode: taxContext.vendorStateCode,
+          gstSplitStored: true,
           roundOff: financials.roundOff,
           grandTotal: financials.grandTotal,
           amountInWords: data.amountInWords,
@@ -694,6 +695,7 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
           vendorStateCode: shouldRecalculateTaxSplit
             ? taxContext.vendorStateCode
             : existing.vendorStateCode || '',
+          gstSplitStored: shouldRecalculateTaxSplit ? true : existing.gstSplitStored === true,
           roundOff: shouldRecalculateTaxSplit ? financials.roundOff : Number(existing.roundOff),
           grandTotal: shouldRecalculateTaxSplit ? financials.grandTotal : Number(existing.grandTotal),
           ...(data.amountInWords !== undefined ? { amountInWords: data.amountInWords } : {}),
@@ -871,6 +873,7 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
           igstAmount: financials.igstAmount,
           taxType: financials.taxType,
           vendorStateCode: taxContext.vendorStateCode,
+          gstSplitStored: true,
           roundOff: financials.roundOff,
           grandTotal: financials.grandTotal,
           ...(taxContext.companyState ? { state: taxContext.companyState } : {}),

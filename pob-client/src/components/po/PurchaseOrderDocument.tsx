@@ -30,10 +30,26 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({ po
     : vendorStateCode
       ? vendorStateCode !== companyStateCode
       : !!po.vendorState && po.vendorState.trim().toLowerCase() !== 'gujarat';
-  const hasSplit = (po.cgstAmount || 0) + (po.sgstAmount || 0) + (po.igstAmount || 0) > 0;
-  const cgstAmount = po.cgstAmount ?? (hasSplit ? 0 : isInterstate ? 0 : Number((po.taxAmount / 2).toFixed(2)));
-  const sgstAmount = po.sgstAmount ?? (hasSplit ? 0 : isInterstate ? 0 : Number((po.taxAmount - cgstAmount).toFixed(2)));
-  const igstAmount = po.igstAmount ?? (hasSplit ? 0 : isInterstate ? po.taxAmount : 0);
+  // Phase 5 fix 1: old POs have no stored GST split (gstSplitStored false,
+  // null split fields) — display their stored total tax only, split half/half
+  // CGST/SGST for intra-state or as IGST for inter-state, and hide line tax.
+  const isOldPO = po.gstSplitStored === false;
+  const hasSplit = !isOldPO && ((po.cgstAmount || 0) + (po.sgstAmount || 0) + (po.igstAmount || 0) > 0);
+  const cgstAmount = isOldPO
+    ? isInterstate
+      ? 0
+      : Number((po.taxAmount / 2).toFixed(2))
+    : po.cgstAmount ?? (hasSplit ? 0 : isInterstate ? 0 : Number((po.taxAmount / 2).toFixed(2)));
+  const sgstAmount = isOldPO
+    ? isInterstate
+      ? 0
+      : Number((po.taxAmount - cgstAmount).toFixed(2))
+    : po.sgstAmount ?? (hasSplit ? 0 : isInterstate ? 0 : Number((po.taxAmount - cgstAmount).toFixed(2)));
+  const igstAmount = isOldPO
+    ? isInterstate
+      ? po.taxAmount
+      : 0
+    : po.igstAmount ?? (hasSplit ? 0 : isInterstate ? po.taxAmount : 0);
   const paymentTerms = po.paymentTermsMilestones?.length
     ? po.paymentTermsMilestones.map((milestone) => `${milestone.percentage > 0 ? `${milestone.percentage}% ` : ''}${milestone.condition}`)
     : ['50% After acceptance of PO.', '50% against successful testing video before dispatch; faulty components shall be replaced free of cost.'];
@@ -78,7 +94,7 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({ po
       <table className="po-table po-items-table">
         <colgroup><col className="po-item-number" /><col className="po-item-description" /><col className="po-item-quantity" /><col className="po-item-rate" /><col className="po-item-gst" /><col className="po-item-total" /><col className="po-item-tax" /></colgroup>
         <thead><tr><th>Sr.<br />No.</th><th>Description</th><th>Qty</th><th>Rate</th><th>GST%</th><th>Total</th><th>Tax Amt</th></tr></thead>
-        <tbody>{po.items.map((item, index) => <tr key={item.id || index}><td className="po-center">{item.srNo || index + 1}</td><td className="po-preserve-lines">{item.description}</td><td className="po-center">{item.qty}</td><td className="po-number">{item.rate.toLocaleString('en-IN')}</td><td className="po-center">{item.taxPercent ?? po.taxRate ?? 18}%</td><td className="po-number">{item.total.toLocaleString('en-IN')}</td><td className="po-number">{(item.taxAmount ?? ((item.cgstAmount || 0) + (item.sgstAmount || 0) + (item.igstAmount || 0))).toFixed(2)}</td></tr>)}</tbody>
+        <tbody>{po.items.map((item, index) => <tr key={item.id || index}><td className="po-center">{item.srNo || index + 1}</td><td className="po-preserve-lines">{item.description}</td><td className="po-center">{item.qty}</td><td className="po-number">{item.rate.toLocaleString('en-IN')}</td><td className="po-center">{item.taxPercent ?? po.taxRate ?? 18}%</td><td className="po-number">{item.total.toLocaleString('en-IN')}</td><td className="po-number">{isOldPO ? '—' : (item.taxAmount ?? ((item.cgstAmount || 0) + (item.sgstAmount || 0) + (item.igstAmount || 0))).toFixed(2)}</td></tr>)}</tbody>
       </table>
 
       <table className="po-table po-totals-table">

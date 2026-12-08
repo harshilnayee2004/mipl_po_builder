@@ -221,6 +221,10 @@ model PurchaseOrder {
   igstAmount             Decimal         @default(0) @db.Decimal(14, 2)
   taxType                String          @default("INTRA") // "INTRA" (CGST+SGST) | "INTER" (IGST)
   vendorStateCode        String          @default("")
+  // Phase 5 fix 1: true only when the server actually stored a GST split on
+  // this PO. Old POs (false) keep their original totals: the API returns
+  // null splits/line tax and derives taxType for display only.
+  gstSplitStored         Boolean         @default(false)
   roundOff               Decimal         @default(0) @db.Decimal(14, 2)
   grandTotal             Decimal         @default(0) @db.Decimal(14, 2)
   amountInWords          String          @default("")
