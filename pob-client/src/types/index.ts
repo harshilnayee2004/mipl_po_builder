@@ -1,4 +1,12 @@
-export type POStatus = 'Draft' | 'Pending' | 'Approved' | 'Sent' | 'Completed' | 'Cancelled';
+export type POStatus =
+  | 'Draft'
+  | 'Pending'
+  | 'Approved'
+  | 'Sent'
+  | 'Partially Received'
+  | 'Received'
+  | 'Completed'
+  | 'Cancelled';
 
 export type RepeatFrequency = 'None' | 'Daily' | 'Weekly' | 'Monthly';
 
@@ -12,6 +20,29 @@ export interface POItem {
   discountPercent?: number;
   taxPercent?: number;
   total: number;
+  receivedQty?: number;
+  remainingQty?: number;
+}
+
+export interface GoodsReceiptLine {
+  id: string;
+  grnId: string;
+  poItemId: string;
+  inventoryItemId: string;
+  qtyReceived: number;
+  createdAt: string;
+}
+
+export interface GoodsReceipt {
+  id: string;
+  grnNumber: string;
+  poId: string;
+  receivedDate: string;
+  notes?: string | null;
+  receivedById: string;
+  receivedBy: string;
+  createdAt: string;
+  lines: GoodsReceiptLine[];
 }
 
 export interface PaymentMilestone {
@@ -84,6 +115,7 @@ export interface PurchaseOrder {
 
   // Attachments
   attachments: POAttachment[];
+  goodsReceipts?: GoodsReceipt[];
 }
 
 export interface Vendor {

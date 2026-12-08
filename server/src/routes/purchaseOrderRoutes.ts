@@ -17,6 +17,8 @@ import {
   PO_NUMBER_CONFIG,
   resolvePoProjectCode,
 } from '../services/poNumberService';
+import { createGoodsReceiptForPO } from '../services/goodsReceiptService';
+import { StockLedgerError } from '../services/stockLedgerService';
 
 const router = Router();
 
@@ -61,7 +63,16 @@ const milestoneSchema = z.object({
   dueDate: z.string().optional().default(''),
 });
 
-const poStatusEnum = z.enum(['Draft', 'Pending', 'Approved', 'Sent', 'Completed', 'Cancelled']);
+const poStatusEnum = z.enum([
+  'Draft',
+  'Pending',
+  'Approved',
+  'Sent',
+  'Partially Received',
+  'Received',
+  'Completed',
+  'Cancelled',
+]);
 
 const poCreateSchema = z.object({
   poNumber: z.string().trim().max(120).optional(),
@@ -154,6 +165,10 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
       include: {
         items: { orderBy: { srNo: 'asc' } },
         attachments: { orderBy: { uploadedAt: 'desc' } },
+        goodsReceipts: {
+          include: { lines: true },
+          orderBy: { createdAt: 'desc' },
+        },
         createdBy: { select: { id: true, name: true, email: true } },
       },
       orderBy: { createdAt: 'desc' },
@@ -173,6 +188,10 @@ router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
       include: {
         items: { orderBy: { srNo: 'asc' } },
         attachments: { orderBy: { uploadedAt: 'desc' } },
+        goodsReceipts: {
+          include: { lines: true },
+          orderBy: { createdAt: 'desc' },
+        },
         activityLogs: { orderBy: { timestamp: 'desc' } },
         createdBy: { select: { id: true, name: true, email: true } },
       },
@@ -292,6 +311,10 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
         include: {
           items: { orderBy: { srNo: 'asc' } },
           attachments: true,
+          goodsReceipts: {
+            include: { lines: true },
+            orderBy: { createdAt: 'desc' },
+          },
           createdBy: { select: { id: true, name: true, email: true } },
         },
       });
@@ -467,6 +490,10 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
         include: {
           items: { orderBy: { srNo: 'asc' } },
           attachments: { orderBy: { uploadedAt: 'desc' } },
+          goodsReceipts: {
+            include: { lines: true },
+            orderBy: { createdAt: 'desc' },
+          },
           createdBy: { select: { id: true, name: true, email: true } },
         },
       });
@@ -552,6 +579,10 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
         include: {
           items: { orderBy: { srNo: 'asc' } },
           attachments: { orderBy: { uploadedAt: 'desc' } },
+          goodsReceipts: {
+            include: { lines: true },
+            orderBy: { createdAt: 'desc' },
+          },
           createdBy: { select: { id: true, name: true, email: true } },
         },
       });
@@ -574,6 +605,109 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
 
     res.json({ success: true, data: serializePurchaseOrder(updated) });
   } catch (error) {
+    next(error);
+  }
+});
+
+const receiveGoodsSchema = z.object({
+  receivedDate: z.string().trim().max(30).optional(),
+  notes: z.string().trim().max(1000).nullable().optional(),
+  lines: z
+    .array(
+      z.object({
+        poItemId: z.string().trim().min(1),
+        qtyReceived: z.coerce.number().positive('Received quantity must be positive'),
+      })
+    )
+    .min(1, 'Select at least one line item with quantity > 0'),
+});
+
+// GET /api/purchase-orders/:id/receipts
+router.get('/:id/receipts', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const po = await prisma.purchaseOrder.findFirst({
+      where: { id: req.params.id, isDeleted: false },
+      select: { id: true },
+    });
+    if (!po) {
+      res.status(404).json({ success: false, error: 'Purchase Order not found' });
+      return;
+    }
+
+    const receipts = await prisma.goodsReceipt.findMany({
+      where: { poId: po.id },
+      include: {
+        lines: {
+          include: {
+            poItem: true,
+            inventoryItem: {
+              include: { project: { select: { id: true, name: true, code: true } } },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    res.json({
+      success: true,
+      data: receipts.map((grn) => ({
+        ...grn,
+        lines: grn.lines.map((l) => ({
+          ...l,
+          qtyReceived: Number(l.qtyReceived),
+        })),
+      })),
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/purchase-orders/:id/receipts (Create GRN + add IN stock movements)
+router.post('/:id/receipts', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const parsed = receiveGoodsSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: parsed.error.issues[0]?.message || 'Invalid goods receipt payload',
+      });
+      return;
+    }
+
+    const result = await createGoodsReceiptForPO({
+      poId: req.params.id,
+      receivedDate: parsed.data.receivedDate,
+      notes: parsed.data.notes,
+      lines: parsed.data.lines,
+      actor: {
+        id: req.user!.id,
+        name: req.user!.name,
+        email: req.user!.email,
+        isAdmin: req.user!.isAdmin,
+        hasImsAccess: req.user!.hasImsAccess,
+      },
+    });
+
+    res.status(201).json({
+      success: true,
+      data: {
+        grn: {
+          ...result.grn,
+          lines: result.grn.lines.map((l: any) => ({
+            ...l,
+            qtyReceived: Number(l.qtyReceived),
+          })),
+        },
+        purchaseOrder: serializePurchaseOrder(result.purchaseOrder),
+      },
+    });
+  } catch (error: any) {
+    if (error instanceof StockLedgerError) {
+      res.status(error.statusCode).json({ success: false, error: error.message });
+      return;
+    }
     next(error);
   }
 });

@@ -107,6 +107,20 @@ export const purchaseOrderApi = {
       method: 'DELETE',
     });
   },
+
+  async receiveGoods(
+    id: string,
+    payload: {
+      receivedDate?: string;
+      notes?: string;
+      lines: Array<{ poItemId: string; qtyReceived: number }>;
+    }
+  ): Promise<{ grn: any; purchaseOrder: PurchaseOrder }> {
+    return fetchApi<{ grn: any; purchaseOrder: PurchaseOrder }>(`/purchase-orders/${id}/receipts`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
 };
 
 export const vendorApi = {

@@ -54,9 +54,11 @@ function Badge({
     switch (status) {
       case "Approved":
       case "Completed":
+      case "Received":
         resolvedVariant = "success"
         break
       case "Pending":
+      case "Partially Received":
         resolvedVariant = "warning"
         break
       case "Sent":

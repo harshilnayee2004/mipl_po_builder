@@ -107,6 +107,41 @@ export function serializeProduct(p: any) {
 }
 
 export function serializePurchaseOrder(po: any) {
+  const receivedByLineId = new Map<string, number>();
+  const serializedReceipts = Array.isArray(po.goodsReceipts)
+    ? po.goodsReceipts.map((grn: any) => {
+        const lines = Array.isArray(grn.lines)
+          ? grn.lines.map((line: any) => {
+              const qtyRec = Number(line.qtyReceived ?? 0);
+              receivedByLineId.set(
+                line.poItemId,
+                Number(((receivedByLineId.get(line.poItemId) || 0) + qtyRec).toFixed(3))
+              );
+              return {
+                id: line.id,
+                grnId: line.grnId,
+                poItemId: line.poItemId,
+                inventoryItemId: line.inventoryItemId,
+                qtyReceived: qtyRec,
+                createdAt:
+                  line.createdAt instanceof Date ? line.createdAt.toISOString() : line.createdAt,
+              };
+            })
+          : [];
+        return {
+          id: grn.id,
+          grnNumber: grn.grnNumber,
+          poId: grn.poId,
+          receivedDate: grn.receivedDate,
+          notes: grn.notes ?? null,
+          receivedById: grn.receivedById,
+          receivedBy: grn.receivedBy,
+          createdAt: grn.createdAt instanceof Date ? grn.createdAt.toISOString() : grn.createdAt,
+          lines,
+        };
+      })
+    : [];
+
   return {
     ...po,
     projectId: po.projectId || '',
@@ -124,15 +159,23 @@ export function serializePurchaseOrder(po: any) {
       ? po.items
           .slice()
           .sort((a: any, b: any) => a.srNo - b.srNo)
-          .map((item: any) => ({
-            ...item,
-            qty: Number(item.qty ?? 0),
-            rate: Number(item.rate ?? 0),
-            discountPercent: Number(item.discountPercent ?? 0),
-            taxPercent: Number(item.taxPercent ?? 18),
-            total: Number(item.total ?? 0),
-          }))
+          .map((item: any) => {
+            const orderedQty = Number(item.qty ?? 0);
+            const receivedQty = receivedByLineId.get(item.id) || 0;
+            const remainingQty = Math.max(0, Number((orderedQty - receivedQty).toFixed(3)));
+            return {
+              ...item,
+              qty: orderedQty,
+              rate: Number(item.rate ?? 0),
+              discountPercent: Number(item.discountPercent ?? 0),
+              taxPercent: Number(item.taxPercent ?? 18),
+              total: Number(item.total ?? 0),
+              receivedQty,
+              remainingQty,
+            };
+          })
       : [],
+    goodsReceipts: serializedReceipts,
     attachments: Array.isArray(po.attachments)
       ? po.attachments.map((att: any) => ({
           id: att.id,
