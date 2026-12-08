@@ -651,12 +651,19 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
         total: 0
       }
     ]);
-    setPaymentTermsText('50% After accpetance PO.\n50% Against successful testing video before dispatch, and in case of faulty components delivered vendor shall replace the components free of cost.');
-    setDeliveryTermsText('The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.');
-    setJurisdictionCity('Ahmedabad');
+    // Phase 6B step 4: seed default terms from company settings when present
+    const defaultTerms = (companySettings.defaultTerms || []).filter((t) => t.trim());
+    if (defaultTerms.length > 0) {
+      setPaymentTermsText(defaultTerms[0]);
+      if (defaultTerms.length > 1) setDeliveryTermsText(defaultTerms.slice(1).join('\n'));
+    } else {
+      setPaymentTermsText('50% After accpetance PO.\n50% Against successful testing video before dispatch, and in case of faulty components delivered vendor shall replace the components free of cost.');
+      setDeliveryTermsText('The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.');
+    }
+    setJurisdictionCity(companySettings.jurisdictionCity || 'Ahmedabad');
 
     showToast('Started new blank Purchase Order', 'info');
-  }, [showToast]);
+  }, [showToast, companySettings]);
 
   useEffect(() => {
     if (resetPOTrigger && resetPOTrigger > 0) {

@@ -1,9 +1,12 @@
 import { Router, Response, NextFunction } from 'express';
 import { z } from 'zod';
+import multer from 'multer';
 import { prisma } from '../config/db';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { isValidGstin, normalizeGstin, validateAndDeriveStateCode } from '../utils/gst';
 import { recordAudit, getClientIp } from '../services/auditService';
+import { requireAdmin } from '../middleware/permissionsMiddleware';
+import { isEmailConfigured } from '../services/emailService';
 
 const router = Router();
 
@@ -54,8 +57,17 @@ const settingsUpdateSchema = z.object({
   managingDirectorName: z.string().trim().max(200).optional(),
   jurisdictionCity: z.string().trim().max(100).optional(),
   defaultTerms: z.array(z.string()).optional(),
-  logoUrl: z.string().max(1000).nullable().optional(),
+  logoUrl: z.string().max(2000000).nullable().optional(),
+  // Phase 6B step 4: bank details for the PO PDF
+  bankName: z.string().trim().max(200).optional(),
+  bankAccountNumber: z.string().trim().max(60).optional(),
+  bankIfscCode: z.string().trim().max(30).optional(),
 });
+
+function serializeSettings(settings: any) {
+  // Phase 6B step 4: expose only whether email is configured — never values.
+  return { ...settings, emailConfigured: isEmailConfigured() };
+}
 
 // GET /api/settings
 router.get('/', async (_req: AuthRequest, res: Response, next: NextFunction) => {
@@ -66,14 +78,75 @@ router.get('/', async (_req: AuthRequest, res: Response, next: NextFunction) => 
         data: DEFAULT_COMPANY_SETTINGS,
       });
     }
-    res.json({ success: true, data: settings });
+    res.json({ success: true, data: serializeSettings(settings) });
   } catch (error) {
     next(error);
   }
 });
 
-// PUT /api/settings
-router.put('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
+// POST /api/settings/logo (Admin only — Phase 6B step 4)
+// PNG/JPG only, max 1 MB, magic-byte checked; stored as a data URL.
+const logoUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    if (file.mimetype === 'image/png' || file.mimetype === 'image/jpeg') cb(null, true);
+    else cb(new Error('Logo must be a PNG or JPG image'));
+  },
+});
+
+router.post('/logo', requireAdmin, (req: AuthRequest, res: Response, next: NextFunction) => {
+  logoUpload.single('logo')(req, res, async (err: any) => {
+    try {
+      if (err) {
+        const message =
+          err.code === 'LIMIT_FILE_SIZE'
+            ? 'Logo must be at most 1 MB'
+            : err.message || 'Invalid logo upload';
+        res.status(400).json({ success: false, error: message });
+        return;
+      }
+      const file = (req as any).file as Express.Multer.File | undefined;
+      if (!file) {
+        res.status(400).json({ success: false, error: 'Logo file is required' });
+        return;
+      }
+      const buf = file.buffer;
+      const isPng = buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+      const isJpeg = buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+      if (!isPng && !isJpeg) {
+        res.status(400).json({ success: false, error: 'Logo must be a PNG or JPG image' });
+        return;
+      }
+
+      const mime = isPng ? 'image/png' : 'image/jpeg';
+      const logoUrl = `data:${mime};base64,${buf.toString('base64')}`;
+
+      const existing = await prisma.companySettings.findUnique({ where: { id: 'default' } });
+      const settings = existing
+        ? await prisma.companySettings.update({ where: { id: 'default' }, data: { logoUrl } })
+        : await prisma.companySettings.create({ data: { ...DEFAULT_COMPANY_SETTINGS, logoUrl, id: 'default' } });
+
+      await recordAudit(prisma, {
+        userId: req.user?.id ?? null,
+        action: 'SETTINGS_UPDATED',
+        entityType: 'CompanySettings',
+        entityId: 'default',
+        summary: 'Updated company logo',
+        before: { logoUploaded: !!existing?.logoUrl },
+        after: { logoUploaded: true },
+        ip: getClientIp(req),
+      });
+
+      res.json({ success: true, data: serializeSettings(settings) });
+    } catch (error) {
+      next(error);
+    }
+  });
+});
+
+// PUT /api/settings (Admin only — Phase 6B step 4)
+router.put('/', requireAdmin, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const parsed = settingsUpdateSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -143,6 +216,8 @@ router.put('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
             gstin: existing.gstin,
             panNo: existing.panNo,
             email: existing.email,
+            hasBankDetails: !!existing.bankAccountNumber,
+            logoUploaded: !!existing.logoUrl,
           }
         : null,
       after: {
@@ -152,11 +227,13 @@ router.put('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
         gstin: settings.gstin,
         panNo: settings.panNo,
         email: settings.email,
+        hasBankDetails: !!settings.bankAccountNumber,
+        logoUploaded: !!settings.logoUrl,
       },
       ip: getClientIp(req),
     });
 
-    res.json({ success: true, data: settings });
+    res.json({ success: true, data: serializeSettings(settings) });
   } catch (error) {
     next(error);
   }

@@ -212,4 +212,8 @@ export interface CompanySettings {
   jurisdictionCity: string;
   defaultTerms: string[];
   logoUrl?: string;
+  bankName?: string;
+  bankAccountNumber?: string;
+  bankIfscCode?: string;
+  emailConfigured?: boolean;
 }

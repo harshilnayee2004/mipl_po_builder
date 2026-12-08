@@ -368,6 +368,10 @@ model CompanySettings {
   jurisdictionCity     String   @default("Ahmedabad")
   defaultTerms         Json     @default("[]")
   logoUrl              String?
+  // Phase 6B step 4: bank details printed on the PO PDF
+  bankName             String   @default("")
+  bankAccountNumber    String   @default("")
+  bankIfscCode         String   @default("")
   updatedAt            DateTime @updatedAt
 
   @@map("company_settings")

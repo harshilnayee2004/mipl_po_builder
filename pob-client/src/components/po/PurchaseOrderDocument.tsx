@@ -55,14 +55,21 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({ po
     : ['50% After acceptance of PO.', '50% against successful testing video before dispatch; faulty components shall be replaced free of cost.'];
   const terms = po.termsAndConditions?.length
     ? po.termsAndConditions
-    : ['The delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 within 25 days from the date of PO.'];
+    : settings.defaultTerms?.length
+      ? settings.defaultTerms
+      : ['The delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 within 25 days from the date of PO.'];
+  const hasBankDetails = !!(settings.bankName || settings.bankAccountNumber || settings.bankIfscCode);
   const paymentTermsRowCount = Math.max(paymentTerms.length, 1);
   const termsRowCount = Math.max(terms.length, 1);
 
   return (
     <article id={id} className="po-document">
       <div className="po-header-image-container">
-        <img className="po-header-image" src="/po/mipl-header.png" alt="Maharshi Industries Private Limited" style={{ width: '100%', display: 'block', borderTop: '0.25mm solid #000', borderLeft: '0.25mm solid #000', borderRight: '0.25mm solid #000', borderBottom: 'none', marginBottom: 0 }} />
+        {settings.logoUrl ? (
+          <img className="po-header-image" src={settings.logoUrl} alt="Company logo" style={{ display: 'block', maxWidth: '100%', maxHeight: '24mm', objectFit: 'contain', borderTop: '0.25mm solid #000', borderLeft: '0.25mm solid #000', borderRight: '0.25mm solid #000', borderBottom: 'none', marginBottom: 0 }} />
+        ) : (
+          <img className="po-header-image" src="/po/mipl-header.png" alt="Maharshi Industries Private Limited" style={{ width: '100%', display: 'block', borderTop: '0.25mm solid #000', borderLeft: '0.25mm solid #000', borderRight: '0.25mm solid #000', borderBottom: 'none', marginBottom: 0 }} />
+        )}
       </div>
 
       <table className="po-table po-title-table"><tbody><tr><td>Purchase Order</td></tr><tr><td className="po-gstin">GSTIN: {settings.gstin || companyDefaults.gstin}</td></tr></tbody></table>
@@ -115,6 +122,14 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({ po
       </table>
 
       <table className="po-table po-amount-table"><colgroup><col className="po-full-column" /></colgroup><tbody><tr><th>Amount In Words: <span>{po.amountInWords || numberToWordsIndian(po.grandTotal)}</span></th></tr></tbody></table>
+
+      {hasBankDetails && (
+        <table className="po-table po-amount-table" style={{ marginTop: '2mm' }}><colgroup><col className="po-full-column" /></colgroup><tbody>
+          <tr><th>Bank Details: <span>
+            {[settings.bankName, settings.bankAccountNumber ? `A/c ${settings.bankAccountNumber}` : '', settings.bankIfscCode ? `IFSC ${settings.bankIfscCode}` : ''].filter(Boolean).join(' · ')}
+          </span></th></tr>
+        </tbody></table>
+      )}
 
       <table className="po-table po-terms-table">
         <colgroup><col className="po-term-number" /><col className="po-term-label" /><col className="po-term-content" /></colgroup>

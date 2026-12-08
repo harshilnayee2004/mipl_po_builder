@@ -9,7 +9,8 @@ import {
   Search,
   ScrollText,
   Building2,
-  Package
+  Package,
+  Settings
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
@@ -46,6 +47,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'products', label: 'Products', icon: Package, badge: undefined },
     // Phase 6A step 4: audit log is admin-only (server also enforces 403)
     ...(user?.isAdmin ? [{ id: 'audit-log', label: 'Audit Log', icon: ScrollText, badge: undefined }] : []),
+    // Phase 6B step 4: company settings are admin-only
+    ...(user?.isAdmin ? [{ id: 'settings', label: 'Settings', icon: Settings, badge: undefined }] : []),
   ];
 
   return (

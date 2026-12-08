@@ -263,6 +263,22 @@ export const settingsApi = {
       body: JSON.stringify(settings),
     });
   },
+
+  async uploadLogo(file: File): Promise<CompanySettings> {
+    const form = new FormData();
+    form.append('logo', file);
+    const response = await fetch(`${API_BASE_URL}/settings/logo`, {
+      method: 'POST',
+      credentials: 'include',
+      body: form,
+    });
+    if (response.status === 401) handleSessionExpired();
+    const json = await response.json();
+    if (!response.ok || json.success === false) {
+      throw new Error(json.error || `Request failed (${response.status})`);
+    }
+    return json.data as CompanySettings;
+  },
 };
 
 export interface AuditLogEntry {

@@ -1,0 +1,181 @@
+import React, { useEffect, useState } from 'react';
+import { Settings as SettingsIcon, Loader2, ShieldAlert, Upload } from 'lucide-react';
+import { useApp } from '../context/AppContext';
+import { useAuth } from '../context/AuthContext';
+import { settingsApi } from '../services/apiService';
+import type { CompanySettings } from '../types';
+import { GST_STATE_OPTIONS } from '../utils/gst';
+
+export const SettingsPage: React.FC = () => {
+  const { companySettings, updateSettings, showToast, refreshData } = useApp();
+  const { user } = useAuth();
+  const isAdmin = !!user?.isAdmin;
+
+  const [form, setForm] = useState<CompanySettings>(companySettings);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+
+  useEffect(() => {
+    setForm(companySettings);
+  }, [companySettings]);
+
+  if (!isAdmin) {
+    return (
+      <div className="bg-white border border-slate-200/80 rounded-xl p-8 text-center shadow-2xs">
+        <ShieldAlert className="w-8 h-8 text-amber-500 mx-auto mb-3" />
+        <h2 className="text-sm font-semibold text-slate-900">Access denied</h2>
+        <p className="text-xs text-slate-500 mt-1">Company settings are available to administrators only.</p>
+      </div>
+    );
+  }
+
+  const set = (key: keyof CompanySettings, value: string | string[]) =>
+    setForm((prev) => ({ ...prev, [key]: value }));
+
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await updateSettings({
+        companyName: form.companyName,
+        tagline: form.tagline,
+        addressLine1: form.addressLine1,
+        addressLine2: form.addressLine2,
+        city: form.city,
+        state: form.state,
+        pincode: form.pincode,
+        phone: form.phone,
+        fax: form.fax,
+        email: form.email,
+        website: form.website,
+        gstin: form.gstin,
+        panNo: form.panNo,
+        jurisdictionCity: form.jurisdictionCity,
+        defaultTerms: form.defaultTerms,
+        bankName: form.bankName || '',
+        bankAccountNumber: form.bankAccountNumber || '',
+        bankIfscCode: form.bankIfscCode || '',
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleLogo = async (file: File | undefined) => {
+    if (!file) return;
+    if (!['image/png', 'image/jpeg'].includes(file.type)) {
+      showToast('Logo must be a PNG or JPG image.', 'warning');
+      return;
+    }
+    if (file.size > 1024 * 1024) {
+      showToast('Logo must be at most 1 MB.', 'warning');
+      return;
+    }
+    setUploading(true);
+    try {
+      const updated = await settingsApi.uploadLogo(file);
+      setForm((prev) => ({ ...prev, ...updated }));
+      showToast('Company logo updated.', 'success');
+      await refreshData();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to upload logo', 'error');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const inputCls =
+    'w-full text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs';
+  const labelCls = 'block text-[11px] font-medium text-slate-500 mb-1';
+
+  return (
+    <div className="space-y-4 max-w-[1000px] mx-auto font-sans text-slate-900 pb-8">
+      <header className="flex items-center gap-2.5">
+        <SettingsIcon className="w-5 h-5 text-slate-500" />
+        <div>
+          <h1 className="text-sm font-semibold tracking-tight">Company Settings</h1>
+          <p className="text-xs text-slate-500">Used on PO PDFs. Changes are recorded in the audit log.</p>
+        </div>
+      </header>
+
+      <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs space-y-3 text-xs">
+        <h2 className="text-xs font-semibold text-slate-800">Company</h2>
+        <div><label className={labelCls}>Company Name</label><input value={form.companyName || ''} onChange={(e) => set('companyName', e.target.value)} className={inputCls} /></div>
+        <div><label className={labelCls}>Address Line 1</label><input value={form.addressLine1 || ''} onChange={(e) => set('addressLine1', e.target.value)} className={inputCls} /></div>
+        <div><label className={labelCls}>Address Line 2</label><input value={form.addressLine2 || ''} onChange={(e) => set('addressLine2', e.target.value)} className={inputCls} /></div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div><label className={labelCls}>City</label><input value={form.city || ''} onChange={(e) => set('city', e.target.value)} className={inputCls} /></div>
+          <div>
+            <label className={labelCls}>State</label>
+            <select value={form.state || ''} onChange={(e) => set('state', e.target.value)} className="w-full h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs">
+              {GST_STATE_OPTIONS.map((s) => <option key={s.code} value={s.name}>{s.name}</option>)}
+            </select>
+          </div>
+          <div><label className={labelCls}>Pincode</label><input value={form.pincode || ''} onChange={(e) => set('pincode', e.target.value)} className={inputCls} /></div>
+          <div><label className={labelCls}>Jurisdiction City</label><input value={form.jurisdictionCity || ''} onChange={(e) => set('jurisdictionCity', e.target.value)} className={inputCls} /></div>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div><label className={labelCls}>GSTIN</label><input value={form.gstin || ''} onChange={(e) => set('gstin', e.target.value.toUpperCase())} className={`${inputCls} font-mono uppercase`} /></div>
+          <div><label className={labelCls}>PAN</label><input value={form.panNo || ''} onChange={(e) => set('panNo', e.target.value.toUpperCase())} className={`${inputCls} font-mono uppercase`} /></div>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div><label className={labelCls}>Phone</label><input value={form.phone || ''} onChange={(e) => set('phone', e.target.value)} className={inputCls} /></div>
+          <div><label className={labelCls}>Fax</label><input value={form.fax || ''} onChange={(e) => set('fax', e.target.value)} className={inputCls} /></div>
+          <div><label className={labelCls}>Company Email</label><input type="email" value={form.email || ''} onChange={(e) => set('email', e.target.value)} className={inputCls} /></div>
+        </div>
+      </div>
+
+      <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs space-y-3 text-xs">
+        <h2 className="text-xs font-semibold text-slate-800">Logo &amp; PDF</h2>
+        <div className="flex items-center gap-4 flex-wrap">
+          {form.logoUrl ? (
+            <img src={form.logoUrl} alt="Company logo" className="h-14 w-auto object-contain border border-slate-200 rounded-md bg-white p-1" />
+          ) : (
+            <div className="h-14 px-4 flex items-center border border-dashed border-slate-300 rounded-md text-slate-400">No logo uploaded</div>
+          )}
+          <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border border-slate-200 hover:bg-slate-50 cursor-pointer">
+            {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+            {uploading ? 'Uploading…' : 'Upload logo (PNG/JPG, max 1 MB)'}
+            <input type="file" accept=".png,.jpg,.jpeg" className="hidden" onChange={(e) => handleLogo(e.target.files?.[0])} />
+          </label>
+        </div>
+        <div>
+          <label className={labelCls}>Default PO Terms &amp; Conditions (one per line)</label>
+          <textarea
+            rows={4}
+            value={(form.defaultTerms || []).join('\n')}
+            onChange={(e) => set('defaultTerms', e.target.value.split('\n'))}
+            className={inputCls}
+          />
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div><label className={labelCls}>Bank Name</label><input value={form.bankName || ''} onChange={(e) => set('bankName', e.target.value)} className={inputCls} /></div>
+          <div><label className={labelCls}>Account Number</label><input value={form.bankAccountNumber || ''} onChange={(e) => set('bankAccountNumber', e.target.value)} className={inputCls} /></div>
+          <div><label className={labelCls}>IFSC Code</label><input value={form.bankIfscCode || ''} onChange={(e) => set('bankIfscCode', e.target.value.toUpperCase())} className={`${inputCls} font-mono uppercase`} /></div>
+        </div>
+        <p className="text-[11px] text-slate-400">Bank details and the logo appear on PO PDFs when set.</p>
+      </div>
+
+      <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs space-y-2 text-xs">
+        <h2 className="text-xs font-semibold text-slate-800">Email Service</h2>
+        <p className="text-slate-600">
+          Email delivery is{' '}
+          <span className={`font-semibold ${form.emailConfigured ? 'text-emerald-600' : 'text-amber-600'}`}>
+            {form.emailConfigured ? 'configured' : 'not configured'}
+          </span>{' '}
+          on the server. Credentials are managed in the server environment and are never shown here.
+        </p>
+      </div>
+
+      <div className="flex justify-end">
+        <button
+          type="button"
+          disabled={saving}
+          onClick={handleSave}
+          className="px-4 py-1.5 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
+        >
+          {saving ? 'Saving…' : 'Save Settings'}
+        </button>
+      </div>
+    </div>
+  );
+};
