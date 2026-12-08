@@ -512,26 +512,31 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
       }
     }
 
+    // Phase 5 fix 2 (+ Phase 4 fix A): compare submitted lines with the stored
+    // lines once — used both for the received-PO lock below and to decide
+    // whether a non-Draft PO's GST split may be recalculated at all.
+    const submittedItemsChanged =
+      data.items !== undefined &&
+      (data.items.length !== existing.items.length ||
+        data.items.some((item, idx) => {
+          const orig = existing.items[idx];
+          return (
+            (item.productId ?? null) !== (orig.productId ?? null) ||
+            (item.srNo ?? idx + 1) !== orig.srNo ||
+            item.description.trim() !== orig.description ||
+            Number(item.qty) !== Number(orig.qty) ||
+            (item.unit ?? 'Pcs') !== orig.unit ||
+            Number(item.rate) !== Number(orig.rate) ||
+            Number(item.discountPercent ?? 0) !== Number(orig.discountPercent) ||
+            Number(item.taxPercent ?? 18) !== Number(orig.taxPercent)
+          );
+        }));
+
     // Phase 4 fix A: once goods have been received, PO lines / project / vendor are locked.
     // Receipt lines and stock movements reference the original POItem rows, so they must
     // never be deleted/recreated (deleteMany would cascade-delete receipt history).
     if (hasGoodsReceipts) {
-      const itemsChanged =
-        data.items !== undefined &&
-        (data.items.length !== existing.items.length ||
-          data.items.some((item, idx) => {
-            const orig = existing.items[idx];
-            return (
-              (item.productId ?? null) !== (orig.productId ?? null) ||
-              (item.srNo ?? idx + 1) !== orig.srNo ||
-              item.description.trim() !== orig.description ||
-              Number(item.qty) !== Number(orig.qty) ||
-              (item.unit ?? 'Pcs') !== orig.unit ||
-              Number(item.rate) !== Number(orig.rate) ||
-              Number(item.discountPercent ?? 0) !== Number(orig.discountPercent) ||
-              Number(item.taxPercent ?? 18) !== Number(orig.taxPercent)
-            );
-          }));
+      const itemsChanged = submittedItemsChanged;
       const projectChanged =
         data.projectId !== undefined && (data.projectId || null) !== (existing.projectId || null);
       const vendorChanged =
@@ -602,11 +607,25 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
       return;
     }
 
+    // Phase 5 fix 2: no silent recalculation. For a non-Draft PO the GST
+    // split is recalculated only when the submitted lines actually differ
+    // from the stored lines; the stored taxType is kept and re-resolved
+    // only at finalise.
+    const isNonDraftPO = !wasDraftOrTemp;
     const shouldRecalculateTaxSplit =
-      isFinalising || (data.items !== undefined && !hasGoodsReceipts);
+      isFinalising ||
+      (!hasGoodsReceipts &&
+        data.items !== undefined &&
+        (!isNonDraftPO || submittedItemsChanged));
+
+    const effectiveTaxType = isFinalising
+      ? (taxContext.taxType ?? 'INTRA')
+      : existing.taxType === 'INTER'
+        ? 'INTER'
+        : 'INTRA';
 
     const financials = calculatePOFinancials(itemsSource, data.taxRate ?? Number(existing.taxRate), {
-      taxType: taxContext.taxType ?? (existing.taxType === 'INTER' ? 'INTER' : 'INTRA'),
+      taxType: effectiveTaxType,
     });
 
     if (wasDraftOrTemp && data.projectId) {
@@ -621,6 +640,24 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
       // Never deleteMany POItems of a received PO: receipt lines reference these rows.
       if (data.items && !hasGoodsReceipts) {
         await tx.pOItem.deleteMany({ where: { poId: existing.id } });
+      }
+
+      // Phase 5 fix 2: when PUT finalises without submitted items, persist
+      // the per-line GST splits on the existing POItem rows (as PATCH does).
+      if (isFinalising && !data.items) {
+        for (let i = 0; i < existing.items.length; i++) {
+          const line = financials.items[i];
+          if (!line) continue;
+          await tx.pOItem.update({
+            where: { id: existing.items[i].id },
+            data: {
+              cgstAmount: line.cgstAmount,
+              sgstAmount: line.sgstAmount,
+              igstAmount: line.igstAmount,
+              taxAmount: line.taxAmount,
+            },
+          });
+        }
       }
 
       const resolvedProject = wasDraftOrTemp
@@ -675,8 +712,10 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
           ...(data.vendorPhone !== undefined ? { vendorPhone: data.vendorPhone } : {}),
           ...(data.vendorEmail !== undefined ? { vendorEmail: data.vendorEmail } : {}),
           ...(data.vendorAddress !== undefined ? { vendorAddress: data.vendorAddress } : {}),
-          ...(data.vendorGstNo !== undefined ? { vendorGstNo: data.vendorGstNo } : {}),
-          ...(data.vendorState !== undefined ? { vendorState: data.vendorState } : {}),
+          // Phase 5 fix 2: the partial schema injects '' defaults — never let
+          // an omitted vendor GSTIN/state overwrite the stored values.
+          ...(data.vendorGstNo ? { vendorGstNo: data.vendorGstNo } : {}),
+          ...(data.vendorState ? { vendorState: data.vendorState } : {}),
           ...(data.deliveryAddress !== undefined ? { deliveryAddress: data.deliveryAddress } : {}),
           ...(data.billingAddress !== undefined ? { billingAddress: data.billingAddress } : {}),
           // Phase 5 step 2: only recalculated totals/splits are written when
