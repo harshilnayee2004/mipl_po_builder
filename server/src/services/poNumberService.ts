@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Prisma } from '../../prisma/client';
 
 /**
@@ -171,3 +172,76 @@ export async function resolvePoProjectCode(
     projectCode: normalizeProjectCode(opts.projectCode),
   };
 }
+
+/**
+ * Atomically increments and returns the next sequence number for (fiscalYear, prefix, projectCode)
+ * inside a Prisma transaction using PostgreSQL row-level locking on INSERT ... ON CONFLICT DO UPDATE.
+ * Numbers never repeat, even if previous POs are cancelled or soft-deleted.
+ */
+export async function allocateNextPoNumber(
+  tx: Prisma.TransactionClient,
+  opts: {
+    projectId?: string | null;
+    projectCode?: string | null;
+    date?: Date | string;
+  } = {}
+): Promise<{
+  poNumber: string;
+  fiscalYear: string;
+  projectId: string | null;
+  projectCode: string;
+  seq: number;
+}> {
+  const { projectId, projectCode } = await resolvePoProjectCode(tx, opts);
+  const fiscalYear = getIndianFiscalYear(opts.date ?? new Date());
+  const prefix = PO_NUMBER_CONFIG.prefix;
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const rows = await tx.$queryRaw<Array<{ lastNumber: number }>>`
+      INSERT INTO "po_sequences" ("id", "fiscalYear", "prefix", "projectCode", "lastNumber", "updatedAt")
+      VALUES (${randomUUID()}, ${fiscalYear}, ${prefix}, ${projectCode}, 1, NOW())
+      ON CONFLICT ("fiscalYear", "prefix", "projectCode")
+      DO UPDATE SET
+        "lastNumber" = "po_sequences"."lastNumber" + 1,
+        "updatedAt" = NOW()
+      RETURNING "lastNumber"
+    `;
+
+    const seq = Number(rows[0]?.lastNumber ?? 1);
+    const poNumber = formatPoNumber({ fiscalYear, projectCode, seq, prefix });
+
+    const existing = await tx.purchaseOrder.findUnique({
+      where: { poNumber },
+      select: { id: true },
+    });
+    if (!existing) {
+      return { poNumber, fiscalYear, projectId, projectCode, seq };
+    }
+  }
+
+  throw new Error('Failed to allocate a unique Purchase Order number after multiple attempts');
+}
+
+/**
+ * If an imported PO number matches the configured MIPL/PO/<FY>/<CODE>/<seq> format,
+ * bumps that FY + CODE counter in PoSequence past `seq` so future finalised POs never clash.
+ */
+export async function syncSequenceFromImportedPoNumber(
+  tx: Prisma.TransactionClient,
+  poNumber: string
+): Promise<ParsedPoNumber | null> {
+  const parsed = parsePoNumber(poNumber);
+  if (!parsed) return null;
+
+  await tx.$executeRaw`
+    INSERT INTO "po_sequences" ("id", "fiscalYear", "prefix", "projectCode", "lastNumber", "updatedAt")
+    VALUES (${randomUUID()}, ${parsed.fiscalYear}, ${parsed.prefix}, ${parsed.projectCode}, ${parsed.seq}, NOW())
+    ON CONFLICT ("fiscalYear", "prefix", "projectCode")
+    DO UPDATE SET
+      "lastNumber" = GREATEST("po_sequences"."lastNumber", ${parsed.seq}),
+      "updatedAt" = NOW()
+  `;
+
+  return parsed;
+}
+

@@ -42,8 +42,9 @@ model Project {
   createdBy   String?
   createdAt   DateTime        @default(now())
   updatedAt   DateTime        @updatedAt
-  members     ProjectMember[]
-  items       InventoryItem[]
+  members        ProjectMember[]
+  items          InventoryItem[]
+  purchaseOrders PurchaseOrder[]
 
   @@map("projects")
 }
@@ -173,6 +174,8 @@ model PurchaseOrder {
   phone                  String?
   email                  String?
   currency               String          @default("INR")
+  projectId              String?
+  projectCode            String?
   vendorId               String?
   vendorName             String
   contactPerson          String          @default("")
@@ -200,6 +203,7 @@ model PurchaseOrder {
   createdAt              DateTime        @default(now())
   updatedAt              DateTime        @updatedAt
 
+  project      Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
   vendor       Vendor?         @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   createdBy    User            @relation("CreatedPOs", fields: [createdById], references: [id], onDelete: Restrict)
   items        POItem[]
