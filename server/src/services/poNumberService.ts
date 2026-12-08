@@ -98,6 +98,55 @@ export function parsePoNumber(poNumber: string): ParsedPoNumber | null {
 }
 
 /**
+ * Extracts calendar year, month (1-12), and day in Asia/Kolkata (IST).
+ */
+export function getIstDateParts(dateInput: Date | string = new Date()): {
+  year: number;
+  month: number;
+  day: number;
+} {
+  let date: Date;
+  if (dateInput instanceof Date) {
+    date = dateInput;
+  } else if (/^\d{4}-\d{2}-\d{2}$/.test(dateInput.trim())) {
+    date = new Date(`${dateInput.trim()}T00:00:00+05:30`);
+  } else {
+    date = new Date(dateInput);
+  }
+
+  if (Number.isNaN(date.getTime())) {
+    throw new Error(`Invalid date provided for fiscal year computation: ${String(dateInput)}`);
+  }
+
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: PO_NUMBER_CONFIG.timeZone,
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+  }).formatToParts(date);
+
+  const year = Number(parts.find((p) => p.type === 'year')?.value);
+  const month = Number(parts.find((p) => p.type === 'month')?.value);
+  const day = Number(parts.find((p) => p.type === 'day')?.value);
+
+  return { year, month, day };
+}
+
+/**
+ * Computes the Indian Financial Year (April–March) in Asia/Kolkata time.
+ * Examples:
+ *  - 15 Feb 2027 IST -> "2026-27"
+ *  - 31 Mar 2027 23:59:59 IST -> "2026-27"
+ *  - 01 Apr 2027 00:00:00 IST -> "2027-28"
+ */
+export function getIndianFiscalYear(dateInput: Date | string = new Date()): string {
+  const { year, month } = getIstDateParts(dateInput);
+  const startYear = month >= PO_NUMBER_CONFIG.fiscalStartMonth ? year : year - 1;
+  const endYearShort = String((startYear + 1) % 100).padStart(2, '0');
+  return `${startYear}-${endYearShort}`;
+}
+
+/**
  * Resolves a PO's project code from an explicit projectId (in DB) or explicit projectCode,
  * defaulting to "GEN" when neither is set.
  */
