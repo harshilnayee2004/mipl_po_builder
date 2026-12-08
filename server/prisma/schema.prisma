@@ -27,6 +27,9 @@ model User {
   updatedAt    DateTime        @updatedAt
   memberships  ProjectMember[]
   reminders    Reminder[]
+  purchaseOrders     PurchaseOrder[] @relation("CreatedPOs")
+  poActivityLogs     POActivityLog[] @relation("POActorLogs")
+  poAttachments      POAttachment[]  @relation("POAttachmentUploader")
 
   @@map("users")
 }
@@ -107,5 +110,193 @@ model InventoryItem {
   project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
 
   @@map("inventory_items")
+}
+
+// ==========================================
+// PO BUILDER PERSISTENCE DOMAIN
+// ==========================================
+
+model Vendor {
+  id             String          @id @default(uuid())
+  name           String
+  code           String          @unique
+  contactPerson  String          @default("")
+  email          String          @default("")
+  phone          String          @default("")
+  address        String          @default("")
+  gstin          String          @default("")
+  pan            String          @default("")
+  state          String          @default("")
+  stateCode      String          @default("")
+  category       String          @default("")
+  status         String          @default("Active")
+  totalOrders    Int             @default(0)
+  totalSpent     Decimal         @default(0) @db.Decimal(14, 2)
+  rating         Int?
+  notes          String?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  purchaseOrders PurchaseOrder[]
+
+  @@map("vendors")
+}
+
+model Product {
+  id           String   @id @default(uuid())
+  code         String   @unique
+  name         String
+  description  String   @default("")
+  unit         String   @default("Pcs")
+  standardRate Decimal  @default(0) @db.Decimal(14, 2)
+  taxPercent   Decimal  @default(18) @db.Decimal(5, 2)
+  category     String   @default("")
+  stockQty     Decimal? @db.Decimal(14, 2)
+  sku          String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  poItems      POItem[]
+
+  @@map("products")
+}
+
+model PurchaseOrder {
+  id                     String          @id @default(uuid())
+  poNumber               String          @unique
+  poDate                 String
+  dateOfSupply           String
+  reverseCharge          String          @default("N")
+  state                  String          @default("Gujarat")
+  stateCode              String          @default("24")
+  panNo                  String          @default("")
+  fax                    String?
+  phone                  String?
+  email                  String?
+  currency               String          @default("INR")
+  vendorId               String?
+  vendorName             String
+  contactPerson          String          @default("")
+  vendorPhone            String          @default("")
+  vendorEmail            String          @default("")
+  vendorAddress          String          @default("")
+  vendorGstNo            String          @default("")
+  vendorState            String          @default("")
+  deliveryAddress        String          @default("")
+  billingAddress         String          @default("")
+  subtotal               Decimal         @default(0) @db.Decimal(14, 2)
+  taxRate                Decimal         @default(18) @db.Decimal(5, 2)
+  taxAmount              Decimal         @default(0) @db.Decimal(14, 2)
+  roundOff               Decimal         @default(0) @db.Decimal(14, 2)
+  grandTotal             Decimal         @default(0) @db.Decimal(14, 2)
+  amountInWords          String          @default("")
+  paymentTermsMilestones Json            @default("[]")
+  termsAndConditions     Json            @default("[]")
+  notes                  String?
+  status                 String          @default("Draft")
+  isDeleted              Boolean         @default(false)
+  deletedAt              DateTime?
+  createdById            String
+  createdByName          String          @default("")
+  createdAt              DateTime        @default(now())
+  updatedAt              DateTime        @updatedAt
+
+  vendor       Vendor?         @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  createdBy    User            @relation("CreatedPOs", fields: [createdById], references: [id], onDelete: Restrict)
+  items        POItem[]
+  activityLogs POActivityLog[]
+  attachments  POAttachment[]
+
+  @@map("purchase_orders")
+}
+
+model POItem {
+  id              String   @id @default(uuid())
+  poId            String
+  productId       String?
+  srNo            Int
+  description     String
+  qty             Decimal  @db.Decimal(14, 3)
+  unit            String   @default("Pcs")
+  rate            Decimal  @db.Decimal(14, 2)
+  discountPercent Decimal  @default(0) @db.Decimal(5, 2)
+  taxPercent      Decimal  @default(18) @db.Decimal(5, 2)
+  total           Decimal  @db.Decimal(14, 2)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  purchaseOrder PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+  product       Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@map("po_items")
+}
+
+model POActivityLog {
+  id        String   @id @default(uuid())
+  poId      String
+  poNumber  String
+  actorId   String
+  actorName String
+  action    String
+  details   String   @default("")
+  timestamp DateTime @default(now())
+
+  purchaseOrder PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+  actor         User          @relation("POActorLogs", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@map("po_activity_logs")
+}
+
+model POAttachment {
+  id           String   @id @default(uuid())
+  poId         String
+  name         String
+  storedName   String
+  mimeType     String
+  size         Int
+  uploadedById String
+  uploadedAt   DateTime @default(now())
+
+  purchaseOrder PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
+  uploadedBy    User          @relation("POAttachmentUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@map("po_attachments")
+}
+
+model CompanySettings {
+  id                   String   @id @default("default")
+  companyName          String
+  tagline              String   @default("")
+  addressLine1         String   @default("")
+  addressLine2         String   @default("")
+  city                 String   @default("")
+  state                String   @default("")
+  pincode              String   @default("")
+  phone                String   @default("")
+  fax                  String   @default("")
+  email                String   @default("")
+  website              String   @default("")
+  cinNo                String   @default("")
+  gstin                String   @default("")
+  panNo                String   @default("")
+  isoCertText          String   @default("")
+  managingDirectorName String   @default("")
+  jurisdictionCity     String   @default("Ahmedabad")
+  defaultTerms         Json     @default("[]")
+  logoUrl              String?
+  updatedAt            DateTime @updatedAt
+
+  @@map("company_settings")
+}
+
+model PoSequence {
+  id          String   @id @default(uuid())
+  fiscalYear  String
+  prefix      String   @default("MIPL/PO")
+  projectCode String   @default("GEN")
+  lastNumber  Int      @default(0)
+  updatedAt   DateTime @updatedAt
+
+  @@unique([fiscalYear, prefix, projectCode])
+  @@map("po_sequences")
 }
 

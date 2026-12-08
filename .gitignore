@@ -7,4 +7,6 @@ dist/
 coverage/
 playwright-report/
 test-results/
+uploads/
+server/uploads/
 server/prisma/client/
