@@ -12,6 +12,7 @@ export type RepeatFrequency = 'None' | 'Daily' | 'Weekly' | 'Monthly';
 
 export interface POItem {
   id: string;
+  productId?: string | null;
   srNo: number;
   description: string;
   qty: number;
@@ -19,6 +20,7 @@ export interface POItem {
   rate: number;
   discountPercent?: number;
   taxPercent?: number;
+  hsnCode?: string;
   cgstAmount?: number | null;
   sgstAmount?: number | null;
   igstAmount?: number | null;
@@ -156,12 +158,14 @@ export interface Product {
   code: string;
   name: string;
   description: string;
+  hsnCode?: string;
   unit: string;
   standardRate: number;
   taxPercent: number;
   category: string;
   stockQty?: number;
   sku?: string;
+  isActive?: boolean;
 }
 
 export interface Reminder {

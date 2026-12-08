@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { prisma } from '../config/db';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { serializeProduct } from '../utils/poHelpers';
+import { requireAdminOrTL } from '../middleware/permissionsMiddleware';
+import { recordAudit, getClientIp } from '../services/auditService';
 
 const router = Router();
 
@@ -10,9 +12,21 @@ const productCreateSchema = z.object({
   code: z.string().trim().min(1).max(60).optional(),
   name: z.string().trim().min(1, 'Product name is required').max(200),
   description: z.string().trim().max(1000).optional().default(''),
+  // Phase 6B step 3: HSN/SAC code (4–8 digits when given)
+  hsnCode: z
+    .string()
+    .trim()
+    .max(20)
+    .refine((v) => v === '' || /^\d{4,8}$/.test(v), 'HSN/SAC code must be 4–8 digits')
+    .optional()
+    .default(''),
   unit: z.string().trim().min(1).max(30).optional().default('Pcs'),
   standardRate: z.number().min(0).optional().default(0),
-  taxPercent: z.number().min(0).max(100).optional().default(18),
+  taxPercent: z
+    .number()
+    .refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST rate must be one of 0, 5, 12, 18 or 28')
+    .optional()
+    .default(18),
   category: z.string().trim().max(100).optional().default('General'),
   stockQty: z.number().min(0).optional(),
   sku: z.string().trim().max(100).optional(),
@@ -38,6 +52,7 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
         { code: { contains: q, mode: 'insensitive' } },
         { description: { contains: q, mode: 'insensitive' } },
         { sku: { contains: q, mode: 'insensitive' } },
+        { hsnCode: { contains: q, mode: 'insensitive' } },
       ];
     }
 
@@ -66,8 +81,8 @@ router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
   }
 });
 
-// POST /api/products
-router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
+// POST /api/products (Admin/TL only — Phase 6B step 3)
+router.post('/', requireAdminOrTL, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const parsed = productCreateSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -94,6 +109,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
         code,
         name: data.name,
         description: data.description,
+        hsnCode: data.hsnCode,
         unit: data.unit,
         standardRate: data.standardRate,
         taxPercent: data.taxPercent,
@@ -104,14 +120,24 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       },
     });
 
+    await recordAudit(prisma, {
+      userId: req.user!.id,
+      action: 'PRODUCT_CREATED',
+      entityType: 'Product',
+      entityId: product.id,
+      summary: `Created product ${product.name}`,
+      after: { name: product.name, code: product.code, hsnCode: product.hsnCode },
+      ip: getClientIp(req),
+    });
+
     res.status(201).json({ success: true, data: serializeProduct(product) });
   } catch (error) {
     next(error);
   }
 });
 
-// PUT /api/products/:id
-router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
+// PUT /api/products/:id (Admin/TL only)
+router.put('/:id', requireAdminOrTL, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const parsed = productUpdateSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -128,9 +154,34 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
       return;
     }
 
+    // Only apply fields actually present (partial schema carries defaults)
+    const updateData: Record<string, unknown> = {};
+    for (const key of Object.keys(req.body || {})) {
+      if (key in parsed.data) (updateData as any)[key] = (parsed.data as any)[key];
+    }
+
+    if (updateData.code && updateData.code !== existing.code) {
+      const duplicate = await prisma.product.findUnique({ where: { code: updateData.code as string } });
+      if (duplicate) {
+        res.status(409).json({ success: false, error: `Product code '${updateData.code}' already exists` });
+        return;
+      }
+    }
+
     const product = await prisma.product.update({
       where: { id: req.params.id },
-      data: parsed.data,
+      data: updateData,
+    });
+
+    await recordAudit(prisma, {
+      userId: req.user!.id,
+      action: 'PRODUCT_UPDATED',
+      entityType: 'Product',
+      entityId: product.id,
+      summary: `Updated product ${product.name}`,
+      before: { name: existing.name, hsnCode: existing.hsnCode },
+      after: { name: product.name, hsnCode: product.hsnCode },
+      ip: getClientIp(req),
     });
 
     res.json({ success: true, data: serializeProduct(product) });
@@ -139,8 +190,8 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
   }
 });
 
-// PATCH /api/products/:id/status
-router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFunction) => {
+// PATCH /api/products/:id/status (Admin/TL only)
+router.patch('/:id/status', requireAdminOrTL, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const schema = z.object({ isActive: z.boolean() });
     const parsed = schema.safeParse(req.body);
@@ -166,8 +217,8 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
   }
 });
 
-// DELETE /api/products/:id (soft delete)
-router.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
+// DELETE /api/products/:id (soft deactivate — Admin/TL only)
+router.delete('/:id', requireAdminOrTL, async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
     const existing = await prisma.product.findUnique({ where: { id: req.params.id } });
     if (!existing) {

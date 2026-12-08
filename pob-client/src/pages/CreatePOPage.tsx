@@ -546,14 +546,18 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     setItems(updated);
   };
 
-  const _handleSelectPresetProduct = (index: number, productId: string) => {
+  // Phase 6B step 3: picking a product auto-fills the line (all still editable)
+  const handleSelectPresetProduct = (index: number, productId: string) => {
+    if (isLockedAfterReceipt) return;
     const prod = products.find(p => p.id === productId);
     if (!prod) return;
 
     const updated = [...items];
     updated[index] = {
       ...updated[index],
-      description: `${prod.code} - ${prod.name}`,
+      productId: prod.id,
+      description: prod.description?.trim() ? `${prod.name}: ${prod.description.trim()}` : prod.name,
+      hsnCode: prod.hsnCode || '',
       unit: prod.unit,
       rate: prod.standardRate,
       taxPercent: prod.taxPercent,
@@ -1223,6 +1227,20 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               </div>
+                            </div>
+
+                            <div>
+                              <select
+                                value={item.productId || ''}
+                                disabled={isLockedAfterReceipt}
+                                onChange={(e) => handleSelectPresetProduct(idx, e.target.value)}
+                                className="w-full h-7 text-[11px] px-1.5 rounded border border-slate-200 bg-white text-slate-600 focus:border-slate-400 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
+                              >
+                                <option value="">Pick a product to auto-fill…</option>
+                                {products.map((p) => (
+                                  <option key={p.id} value={p.id}>{p.code} — {p.name}{p.hsnCode ? ` (HSN ${p.hsnCode})` : ''}</option>
+                                ))}
+                              </select>
                             </div>
 
                             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-start">

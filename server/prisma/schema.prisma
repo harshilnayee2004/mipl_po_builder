@@ -173,6 +173,7 @@ model Product {
   code         String   @unique
   name         String
   description  String   @default("")
+  hsnCode      String   @default("")
   unit         String   @default("Pcs")
   standardRate Decimal  @default(0) @db.Decimal(14, 2)
   taxPercent   Decimal  @default(18) @db.Decimal(5, 2)
@@ -262,6 +263,7 @@ model POItem {
   rate            Decimal  @db.Decimal(14, 2)
   discountPercent Decimal  @default(0) @db.Decimal(5, 2)
   taxPercent      Decimal  @default(18) @db.Decimal(5, 2)
+  hsnCode         String   @default("")
   // Phase 5 step 2: per-line GST split (server-calculated at finalise)
   cgstAmount      Decimal  @default(0) @db.Decimal(14, 2)
   sgstAmount      Decimal  @default(0) @db.Decimal(14, 2)

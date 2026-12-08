@@ -589,7 +589,7 @@ export const POListPage: React.FC<POListPageProps> = ({
                                       {po.items.map((item, idx) => (
                                         <tr key={item.id || idx} className="hover:bg-slate-50/50">
                                           <td className="py-2.5 px-3 text-center font-mono text-slate-400">{item.srNo || idx + 1}</td>
-                                          <td className="py-2.5 px-3 font-medium text-slate-900">{item.description}</td>
+                                          <td className="py-2.5 px-3 font-medium text-slate-900">{item.description}{item.hsnCode ? <span className="block text-[10px] font-mono text-slate-400">HSN: {item.hsnCode}</span> : null}</td>
                                           <td className="py-2.5 px-3 text-center font-bold text-slate-800">{item.qty}</td>
                                           <td className="py-2.5 px-3 text-center font-mono text-emerald-700">
                                             {Number(item.receivedQty || 0)}

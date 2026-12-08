@@ -11,6 +11,7 @@ export interface POItemInput {
   rate: number;
   discountPercent?: number;
   taxPercent?: number;
+  hsnCode?: string | null;
 }
 
 function round2(value: number): number {
@@ -65,6 +66,7 @@ export function calculatePOFinancials(
       rate,
       discountPercent,
       taxPercent,
+      hsnCode: (item.hsnCode || '').trim(),
       cgstAmount,
       sgstAmount,
       igstAmount,
@@ -155,6 +157,7 @@ export function serializeVendor(v: any) {
 export function serializeProduct(p: any) {
   return {
     ...p,
+    hsnCode: p.hsnCode || '',
     standardRate: Number(p.standardRate ?? 0),
     taxPercent: Number(p.taxPercent ?? 18),
     stockQty: p.stockQty !== null && p.stockQty !== undefined ? Number(p.stockQty) : undefined,
@@ -248,6 +251,7 @@ export function serializePurchaseOrder(po: any) {
               rate: Number(item.rate ?? 0),
               discountPercent: Number(item.discountPercent ?? 0),
               taxPercent: Number(item.taxPercent ?? 18),
+              hsnCode: item.hsnCode || '',
               cgstAmount: gstSplitStored ? Number(item.cgstAmount ?? 0) : null,
               sgstAmount: gstSplitStored ? Number(item.sgstAmount ?? 0) : null,
               igstAmount: gstSplitStored ? Number(item.igstAmount ?? 0) : null,

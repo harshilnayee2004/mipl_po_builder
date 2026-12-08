@@ -49,6 +49,7 @@ const importPOItemSchema = z.object({
   rate: z.coerce.number().min(0).optional().default(0),
   discountPercent: z.coerce.number().min(0).max(100).optional().default(0),
   taxPercent: z.coerce.number().min(0).max(100).optional().default(18),
+  hsnCode: z.string().trim().max(20).optional().default(''),
 });
 
 const importMilestoneSchema = z.object({
@@ -286,6 +287,7 @@ router.post('/local', async (req: AuthRequest, res: Response, next: NextFunction
                 rate: item.rate,
                 discountPercent: item.discountPercent ?? 0,
                 taxPercent: item.taxPercent ?? po.taxRate ?? 18,
+                hsnCode: (item as any).hsnCode || '',
               }))
             : [
                 {

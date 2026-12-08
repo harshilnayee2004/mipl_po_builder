@@ -204,8 +204,16 @@ export const vendorApi = {
 };
 
 export const productApi = {
-  async list(): Promise<Product[]> {
-    return fetchApi<Product[]>('/products');
+  async list(params?: { search?: string; includeInactive?: boolean }): Promise<Product[]> {
+    const qs = new URLSearchParams();
+    if (params?.search) qs.append('search', params.search);
+    if (params?.includeInactive) qs.append('includeInactive', 'true');
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return fetchApi<Product[]>(`/products${suffix}`);
+  },
+
+  async deactivate(id: string): Promise<Product> {
+    return fetchApi<Product>(`/products/${id}`, { method: 'DELETE' });
   },
 
   async create(product: Omit<Product, 'id'>): Promise<Product> {

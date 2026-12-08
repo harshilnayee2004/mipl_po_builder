@@ -71,6 +71,7 @@ const poItemSchema = z.object({
     .refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST rate must be one of 0, 5, 12, 18 or 28')
     .optional()
     .default(18),
+  hsnCode: z.string().trim().max(20).optional().default(''),
 });
 
 const milestoneSchema = z.object({
@@ -554,7 +555,8 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
             (item.unit ?? 'Pcs') !== orig.unit ||
             Number(item.rate) !== Number(orig.rate) ||
             Number(item.discountPercent ?? 0) !== Number(orig.discountPercent) ||
-            Number(item.taxPercent ?? 18) !== Number(orig.taxPercent)
+            Number(item.taxPercent ?? 18) !== Number(orig.taxPercent) ||
+            (item.hsnCode ?? '') !== (orig.hsnCode || '')
           );
         }));
 
@@ -593,6 +595,7 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
           rate: Number(item.rate),
           discountPercent: Number(item.discountPercent),
           taxPercent: Number(item.taxPercent),
+          hsnCode: item.hsnCode || '',
         }))
       : (data.items ??
         existing.items.map((item) => ({
@@ -604,6 +607,7 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
           rate: Number(item.rate),
           discountPercent: Number(item.discountPercent),
           taxPercent: Number(item.taxPercent),
+          hsnCode: item.hsnCode || '',
         })));
 
     const wasDraftOrTemp =
