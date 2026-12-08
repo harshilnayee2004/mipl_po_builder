@@ -1,0 +1,426 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import request from 'supertest';
+import app from '../src/index';
+import { prisma } from '../src/config/db';
+import { hashPassword } from '../src/models/User';
+import { sendDailyLowStockDigest } from '../src/services/lowStockService';
+
+async function resetTestDatabase() {
+  await prisma.stockMovement.deleteMany();
+  await prisma.goodsReceiptLine.deleteMany();
+  await prisma.goodsReceipt.deleteMany();
+  await prisma.pOActivityLog.deleteMany();
+  await prisma.pOAttachment.deleteMany();
+  await prisma.pOItem.deleteMany();
+  await prisma.purchaseOrder.deleteMany();
+  await prisma.vendor.deleteMany();
+  await prisma.product.deleteMany();
+  await prisma.companySettings.deleteMany();
+  await prisma.poSequence.deleteMany();
+  await prisma.inventoryItem.deleteMany();
+  await prisma.reminder.deleteMany();
+  await prisma.projectMember.deleteMany();
+  await prisma.project.deleteMany();
+  await prisma.user.deleteMany();
+}
+
+async function createAndLoginUser(opts: {
+  name: string;
+  email: string;
+  isAdmin?: boolean;
+  hasPoAccess?: boolean;
+  hasImsAccess?: boolean;
+}) {
+  const password = 'SecretPass123!';
+  const hashedPassword = await hashPassword(password);
+  const user = await prisma.user.create({
+    data: {
+      name: opts.name,
+      email: opts.email.toLowerCase(),
+      password: hashedPassword,
+      isAdmin: opts.isAdmin ?? false,
+      hasPoAccess: opts.hasPoAccess ?? true,
+      hasImsAccess: opts.hasImsAccess ?? true,
+      mustChangePassword: false,
+    },
+  });
+
+  const loginRes = await request(app)
+    .post('/api/auth/login')
+    .send({ email: user.email, password });
+  expect(loginRes.status).toBe(200);
+  return { user, cookie: loginRes.headers['set-cookie'] };
+}
+
+describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
+  beforeAll(async () => {
+    const dbUrl = new URL(process.env.DATABASE_URL!);
+    expect(dbUrl.pathname).toBe('/po_builder_test');
+    await prisma.$connect();
+  });
+
+  beforeEach(async () => {
+    await resetTestDatabase();
+  });
+
+  afterAll(async () => {
+    await resetTestDatabase();
+    await prisma.$disconnect();
+  });
+
+  it('creates separate per-line inventory items from multi-line PO, handles partial + repeat receipts, and rejects over-receipt', async () => {
+    const editor = await createAndLoginUser({
+      name: 'Project Editor',
+      email: 'editor-grn@test.local',
+      hasPoAccess: true,
+      hasImsAccess: true,
+    });
+
+    const project = await prisma.project.create({
+      data: { name: 'ROV Alpha', code: 'ROVA', createdBy: editor.user.id },
+    });
+    await prisma.projectMember.create({
+      data: { projectId: project.id, userId: editor.user.id, role: 'EDITOR' },
+    });
+
+    // Draft PO cannot receive goods yet
+    const draftRes = await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', editor.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-20',
+        projectId: project.id,
+        vendorName: 'Marine Supply Co',
+        status: 'Draft',
+        items: [
+          { description: 'Thruster T200', qty: 10, unit: 'Pcs', rate: 1000, taxPercent: 18 },
+          { description: 'Tether 100m', qty: 5, unit: 'Roll', rate: 2000, taxPercent: 18 },
+          { description: 'Subsea Connector', qty: 8, unit: 'Pcs', rate: 500, taxPercent: 18 },
+        ],
+      });
+    expect(draftRes.status).toBe(201);
+    const po = draftRes.body.data;
+    expect(po.items).toHaveLength(3);
+
+    const draftGrnRes = await request(app)
+      .post(`/api/purchase-orders/${po.id}/receipts`)
+      .set('Cookie', editor.cookie)
+      .send({ lines: [{ poItemId: po.items[0].id, qtyReceived: 2 }] });
+    expect(draftGrnRes.status).toBe(400);
+
+    // Finalise PO
+    const finaliseRes = await request(app)
+      .put(`/api/purchase-orders/${po.id}`)
+      .set('Cookie', editor.cookie)
+      .send({ status: 'Approved' });
+    expect(finaliseRes.status).toBe(200);
+    expect(finaliseRes.body.data.status).toBe('Approved');
+
+    const [line1, line2, line3] = finaliseRes.body.data.items;
+
+    // GRN 1: partial on line 1 (4/10), full on line 2 (5/5)
+    const grn1Res = await request(app)
+      .post(`/api/purchase-orders/${po.id}/receipts`)
+      .set('Cookie', editor.cookie)
+      .send({
+        receivedDate: '2026-12-09',
+        notes: 'Batch 1 delivery',
+        lines: [
+          { poItemId: line1.id, qtyReceived: 4 },
+          { poItemId: line2.id, qtyReceived: 5 },
+        ],
+      });
+    expect(grn1Res.status).toBe(201);
+    expect(grn1Res.body.data.grn.grnNumber).toMatch(/^GRN\//);
+    expect(grn1Res.body.data.purchaseOrder.status).toBe('Partially Received');
+
+    // Over-receipt on line 1 (trying to receive 7 when only 6 remaining) must fail with 400
+    const overRes = await request(app)
+      .post(`/api/purchase-orders/${po.id}/receipts`)
+      .set('Cookie', editor.cookie)
+      .send({
+        lines: [{ poItemId: line1.id, qtyReceived: 7 }],
+      });
+    expect(overRes.status).toBe(400);
+
+    // GRN 2: repeat receipt on line 1 (6 remaining) + full on line 3 (8)
+    const grn2Res = await request(app)
+      .post(`/api/purchase-orders/${po.id}/receipts`)
+      .set('Cookie', editor.cookie)
+      .send({
+        receivedDate: '2026-12-10',
+        notes: 'Final batch delivery',
+        lines: [
+          { poItemId: line1.id, qtyReceived: 6 },
+          { poItemId: line3.id, qtyReceived: 8 },
+        ],
+      });
+    expect(grn2Res.status).toBe(201);
+    expect(grn2Res.body.data.purchaseOrder.status).toBe('Received');
+
+    // Verify 3 distinct InventoryItem rows exist (no multi-line collapse), with accurate stocks
+    const invRes = await request(app)
+      .get(`/api/inventory/items?projectId=${project.id}`)
+      .set('Cookie', editor.cookie);
+    expect(invRes.status).toBe(200);
+    expect(invRes.body.data).toHaveLength(3);
+
+    const bySource = new Map<string, any>(
+      invRes.body.data.map((it: any) => [it.sourceId, it])
+    );
+    expect(bySource.get(line1.id).quantity).toBe(10); // 4 + 6 added cumulatively
+    expect(bySource.get(line2.id).quantity).toBe(5);
+    expect(bySource.get(line3.id).quantity).toBe(8);
+
+    // Verify line 1 item has 2 IN stock movements linked to the GRNs and PO
+    const movRes = await request(app)
+      .get(`/api/inventory/items/${bySource.get(line1.id).id}/movements`)
+      .set('Cookie', editor.cookie);
+    expect(movRes.status).toBe(200);
+    expect(movRes.body.data).toHaveLength(2);
+    expect(movRes.body.data.every((m: any) => m.type === 'IN' && m.poItemId === line1.id)).toBe(true);
+  });
+
+  it('enforces movement-only stock changes and rejects negative stock and missing adjust reasons', async () => {
+    const editor = await createAndLoginUser({
+      name: 'Stock Editor',
+      email: 'stock-ledger@test.local',
+      hasImsAccess: true,
+    });
+
+    // Reject negative initial quantity
+    const negCreate = await request(app)
+      .post('/api/inventory/items')
+      .set('Cookie', editor.cookie)
+      .send({ name: 'Capacitor', quantity: -1, unit: 'pcs' });
+    expect(negCreate.status).toBe(400);
+
+    // Valid creation records initial IN movement
+    const createRes = await request(app)
+      .post('/api/inventory/items')
+      .set('Cookie', editor.cookie)
+      .send({ name: 'Capacitor', quantity: 5, unit: 'pcs' });
+    expect(createRes.status).toBe(201);
+    const itemId = createRes.body.data.id;
+
+    // Direct quantity mutation via PUT /items/:id is rejected
+    const directPut = await request(app)
+      .put(`/api/inventory/items/${itemId}`)
+      .set('Cookie', editor.cookie)
+      .send({ name: 'Capacitor', quantity: 99 });
+    expect(directPut.status).toBe(400);
+
+    // Adjust without reason rejected
+    const noReason = await request(app)
+      .post(`/api/inventory/items/${itemId}/adjust`)
+      .set('Cookie', editor.cookie)
+      .send({ qty: -2, reason: '   ' });
+    expect(noReason.status).toBe(400);
+
+    // Adjust making stock negative (-6 when qty is 5) rejected with 400
+    const negAdjust = await request(app)
+      .post(`/api/inventory/items/${itemId}/adjust`)
+      .set('Cookie', editor.cookie)
+      .send({ qty: -6, reason: 'Bench test' });
+    expect(negAdjust.status).toBe(400);
+
+    // OUT movement exceeding stock (6 when qty is 5) rejected with 400
+    const negOut = await request(app)
+      .post(`/api/inventory/items/${itemId}/movements`)
+      .set('Cookie', editor.cookie)
+      .send({ type: 'OUT', qty: 6, reason: 'Over issue' });
+    expect(negOut.status).toBe(400);
+
+    // Valid adjust -3 leaves 2
+    const okAdjust = await request(app)
+      .post(`/api/inventory/items/${itemId}/adjust`)
+      .set('Cookie', editor.cookie)
+      .send({ qty: -3, reason: 'Used in prototype #2' });
+    expect(okAdjust.status).toBe(201);
+    expect(okAdjust.body.data.item.quantity).toBe(2);
+
+    const movList = await request(app)
+      .get(`/api/inventory/items/${itemId}/movements`)
+      .set('Cookie', editor.cookie);
+    expect(movList.status).toBe(200);
+    expect(movList.body.data).toHaveLength(2); // Initial IN (5) + ADJUST (-3)
+  });
+
+  it('denies VIEWERs from creating GRNs or adjusting project stock, and blocks general GRN without IMS access', async () => {
+    const admin = await createAndLoginUser({
+      name: 'Admin User',
+      email: 'admin-grn@test.local',
+      isAdmin: true,
+    });
+    const viewer = await createAndLoginUser({
+      name: 'Viewer User',
+      email: 'viewer-grn@test.local',
+      hasPoAccess: true,
+      hasImsAccess: true,
+    });
+    const poOnly = await createAndLoginUser({
+      name: 'PO Only User',
+      email: 'po-only-grn@test.local',
+      hasPoAccess: true,
+      hasImsAccess: false,
+    });
+
+    const project = await prisma.project.create({
+      data: { name: 'AUV Beta', code: 'AUVB', createdBy: admin.user.id },
+    });
+    await prisma.projectMember.create({
+      data: { projectId: project.id, userId: viewer.user.id, role: 'VIEWER' },
+    });
+
+    // Finalised Project PO
+    const projPoRes = await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', admin.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-18',
+        projectId: project.id,
+        vendorName: 'Vendor P',
+        status: 'Approved',
+        items: [{ description: 'Sonar Unit', qty: 2, unit: 'Pcs', rate: 5000, taxPercent: 18 }],
+      });
+    const projPo = projPoRes.body.data;
+
+    // Viewer cannot create GRN on project PO
+    const viewerGrn = await request(app)
+      .post(`/api/purchase-orders/${projPo.id}/receipts`)
+      .set('Cookie', viewer.cookie)
+      .send({ lines: [{ poItemId: projPo.items[0].id, qtyReceived: 1 }] });
+    expect(viewerGrn.status).toBe(403);
+
+    // Admin creates GRN -> generates inventory item in project
+    const adminGrn = await request(app)
+      .post(`/api/purchase-orders/${projPo.id}/receipts`)
+      .set('Cookie', admin.cookie)
+      .send({ lines: [{ poItemId: projPo.items[0].id, qtyReceived: 2 }] });
+    expect(adminGrn.status).toBe(201);
+    const createdInvItemId = adminGrn.body.data.grn.lines[0].inventoryItemId;
+
+    // Viewer cannot adjust that project item
+    const viewerAdj = await request(app)
+      .post(`/api/inventory/items/${createdInvItemId}/adjust`)
+      .set('Cookie', viewer.cookie)
+      .send({ qty: -1, reason: 'Viewer attempt' });
+    expect(viewerAdj.status).toBe(403);
+
+    // Finalised General Stock PO -> PO-only user without IMS access gets 403 on GRN
+    const genPoRes = await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', poOnly.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-18',
+        vendorName: 'Vendor G',
+        status: 'Approved',
+        items: [{ description: 'Bolt Pack', qty: 10, unit: 'Box', rate: 100, taxPercent: 18 }],
+      });
+    const genPo = genPoRes.body.data;
+
+    const poOnlyGrn = await request(app)
+      .post(`/api/purchase-orders/${genPo.id}/receipts`)
+      .set('Cookie', poOnly.cookie)
+      .send({ lines: [{ poItemId: genPo.items[0].id, qtyReceived: 5 }] });
+    expect(poOnlyGrn.status).toBe(403);
+  });
+
+  it('filters low-stock items accurately and sends scoped low-stock digest to admins and TLs', async () => {
+    const admin = await createAndLoginUser({
+      name: 'Super Admin',
+      email: 'admin-low@test.local',
+      isAdmin: true,
+    });
+    const tl = await createAndLoginUser({
+      name: 'Project TL',
+      email: 'tl-low@test.local',
+      hasImsAccess: true,
+    });
+    const editor = await createAndLoginUser({
+      name: 'Regular Editor',
+      email: 'editor-low@test.local',
+      hasImsAccess: true,
+    });
+
+    const p1 = await prisma.project.create({
+      data: { name: 'Submarine P1', code: 'SUB1', createdBy: admin.user.id },
+    });
+    const p2 = await prisma.project.create({
+      data: { name: 'Glider P2', code: 'GLD2', createdBy: admin.user.id },
+    });
+
+    await prisma.projectMember.create({
+      data: { projectId: p1.id, userId: tl.user.id, role: 'TL' },
+    });
+    await prisma.projectMember.create({
+      data: { projectId: p1.id, userId: editor.user.id, role: 'EDITOR' },
+    });
+
+    // P1 low-stock item (qty 2 <= minQty 5)
+    await prisma.inventoryItem.create({
+      data: { name: 'O-Ring Kit', quantity: 2, minQty: 5, unit: 'sets', projectId: p1.id, createdBy: 'Admin' },
+    });
+    // P1 healthy item (qty 10 > minQty 5)
+    await prisma.inventoryItem.create({
+      data: { name: 'Ballast Weight', quantity: 10, minQty: 5, unit: 'pcs', projectId: p1.id, createdBy: 'Admin' },
+    });
+    // P1 no threshold (minQty null)
+    await prisma.inventoryItem.create({
+      data: { name: 'M4 Screw', quantity: 0, minQty: null, unit: 'pcs', projectId: p1.id, createdBy: 'Admin' },
+    });
+    // P2 low-stock item (TL is NOT in P2)
+    await prisma.inventoryItem.create({
+      data: { name: 'Buoyancy Foam', quantity: 1, minQty: 3, unit: 'blocks', projectId: p2.id, createdBy: 'Admin' },
+    });
+
+    // Admin sees both low-stock items
+    const adminLow = await request(app)
+      .get('/api/inventory/items?lowStock=true')
+      .set('Cookie', admin.cookie);
+    expect(adminLow.status).toBe(200);
+    expect(adminLow.body.data.map((i: any) => i.name).sort()).toEqual(['Buoyancy Foam', 'O-Ring Kit']);
+
+    // TL only sees P1's low-stock item via /api/inventory/low-stock
+    const tlLow = await request(app)
+      .get('/api/inventory/low-stock')
+      .set('Cookie', tl.cookie);
+    expect(tlLow.status).toBe(200);
+    expect(tlLow.body.data.map((i: any) => i.name)).toEqual(['O-Ring Kit']);
+
+    // Verify daily low-stock digest sends server-templated emails only to Admin and TL (not Editor)
+    const sentMessages: Array<{ to: string | string[]; subject: string; text: string }> = [];
+    const mockSend = vi.fn(async (opts: { to: string | string[]; subject: string; text: string }) => {
+      sentMessages.push(opts);
+      const recipients = Array.isArray(opts.to) ? opts.to : [opts.to];
+      return {
+        total: recipients.length,
+        successCount: recipients.length,
+        failedCount: 0,
+        results: recipients.map((recipient) => ({ recipient, status: 'sent' as const })),
+      };
+    });
+
+    const summary = await sendDailyLowStockDigest({
+      skipConfigCheck: true,
+      sendEmailFn: mockSend,
+    });
+
+    expect(summary.lowStockItemCount).toBe(2);
+    expect(summary.recipientCount).toBe(2); // Admin + TL only
+    expect(summary.sentCount).toBe(2);
+
+    const adminEmail = sentMessages.find((m) => m.to === 'admin-low@test.local');
+    const tlEmail = sentMessages.find((m) => m.to === 'tl-low@test.local');
+    const editorEmail = sentMessages.find((m) => m.to === 'editor-low@test.local');
+
+    expect(adminEmail?.text).toContain('O-Ring Kit');
+    expect(adminEmail?.text).toContain('Buoyancy Foam');
+    expect(tlEmail?.text).toContain('O-Ring Kit');
+    expect(tlEmail?.text).not.toContain('Buoyancy Foam');
+    expect(editorEmail).toBeUndefined();
+  });
+});
