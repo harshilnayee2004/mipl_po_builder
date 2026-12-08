@@ -523,4 +523,76 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
     expect(afterRes.body.data.items.map((i: any) => i.id)).toEqual(originalItemIds);
     expect(line2.id).toBeTruthy();
   });
+
+  it('Phase 4 fix B: Partially Received / Received statuses can only be set by a goods receipt', async () => {
+    const editor = await createAndLoginUser({
+      name: 'Status Editor',
+      email: 'status-grn@test.local',
+      hasPoAccess: true,
+      hasImsAccess: true,
+    });
+
+    const project = await prisma.project.create({
+      data: { name: 'Status Project', code: 'STATP', createdBy: editor.user.id },
+    });
+    await prisma.projectMember.create({
+      data: { projectId: project.id, userId: editor.user.id, role: 'EDITOR' },
+    });
+
+    const createRes = await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', editor.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-20',
+        projectId: project.id,
+        vendorName: 'Status Vendor',
+        status: 'Approved',
+        items: [{ description: 'Status Item', qty: 3, unit: 'Pcs', rate: 100, taxPercent: 18 }],
+      });
+    expect(createRes.status).toBe(201);
+    const po = createRes.body.data;
+    expect(po.status).toBe('Approved');
+
+    // PATCH cannot set GRN-only statuses
+    for (const status of ['Partially Received', 'Received']) {
+      const patchRes = await request(app)
+        .patch(`/api/purchase-orders/${po.id}/status`)
+        .set('Cookie', editor.cookie)
+        .send({ status });
+      expect(patchRes.status).toBe(400);
+      expect(patchRes.body.error).toMatch(/goods receipt/i);
+    }
+
+    // PUT cannot set GRN-only statuses either
+    for (const status of ['Partially Received', 'Received']) {
+      const putRes = await request(app)
+        .put(`/api/purchase-orders/${po.id}`)
+        .set('Cookie', editor.cookie)
+        .send({ status });
+      expect(putRes.status).toBe(400);
+      expect(putRes.body.error).toMatch(/goods receipt/i);
+    }
+
+    // Status is unchanged after the rejected attempts
+    const afterRes = await request(app)
+      .get(`/api/purchase-orders/${po.id}`)
+      .set('Cookie', editor.cookie);
+    expect(afterRes.body.data.status).toBe('Approved');
+
+    // ...but the GRN service itself still sets both statuses
+    const grn1 = await request(app)
+      .post(`/api/purchase-orders/${po.id}/receipts`)
+      .set('Cookie', editor.cookie)
+      .send({ lines: [{ poItemId: po.items[0].id, qtyReceived: 1 }] });
+    expect(grn1.status).toBe(201);
+    expect(grn1.body.data.purchaseOrder.status).toBe('Partially Received');
+
+    const grn2 = await request(app)
+      .post(`/api/purchase-orders/${po.id}/receipts`)
+      .set('Cookie', editor.cookie)
+      .send({ lines: [{ poItemId: po.items[0].id, qtyReceived: 2 }] });
+    expect(grn2.status).toBe(201);
+    expect(grn2.body.data.purchaseOrder.status).toBe('Received');
+  });
 });

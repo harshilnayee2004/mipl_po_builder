@@ -113,6 +113,10 @@ const poStatusUpdateSchema = z.object({
   status: poStatusEnum,
 });
 
+// Phase 4 fix B: these statuses are derived from goods receipts and may only be
+// set by the GRN service (createGoodsReceiptForPO), never via PUT/PATCH.
+const GRN_ONLY_STATUSES = new Set(['Partially Received', 'Received']);
+
 // GET /api/purchase-orders/project-options
 router.get('/project-options', async (_req: AuthRequest, res: Response, next: NextFunction) => {
   try {
@@ -357,6 +361,15 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
       return;
     }
 
+    // Phase 4 fix B: Partially Received / Received are set only by the GRN service.
+    if (parsed.data.status && GRN_ONLY_STATUSES.has(parsed.data.status)) {
+      res.status(400).json({
+        success: false,
+        error: `Status "${parsed.data.status}" can only be set by recording a goods receipt`,
+      });
+      return;
+    }
+
     const existing = await prisma.purchaseOrder.findFirst({
       where: { id: req.params.id, isDeleted: false },
       include: {
@@ -590,6 +603,15 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
     const parsed = poStatusUpdateSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ success: false, error: 'Invalid PO status value' });
+      return;
+    }
+
+    // Phase 4 fix B: Partially Received / Received are set only by the GRN service.
+    if (GRN_ONLY_STATUSES.has(parsed.data.status)) {
+      res.status(400).json({
+        success: false,
+        error: `Status "${parsed.data.status}" can only be set by recording a goods receipt`,
+      });
       return;
     }
 
