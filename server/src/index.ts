@@ -18,7 +18,7 @@ import { requireModuleAccess, requirePasswordChanged } from './middleware/permis
 import { getJwtSecret } from './config/jwt';
 
 if (process.env.NODE_ENV !== 'test') {
-  dotenv.config({ override: true });
+  dotenv.config();
 }
 
 try {

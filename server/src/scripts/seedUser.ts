@@ -3,8 +3,10 @@ import path from 'path';
 import { connectDB, prisma } from '../config/db';
 import { hashPassword } from '../models/User';
 
-// Load environment variables if running directly
-dotenv.config({ path: path.join(__dirname, '../../.env'), override: true });
+// Load environment variables if running directly (skip in test mode so test DB URL is preserved)
+if (process.env.NODE_ENV !== 'test') {
+  dotenv.config({ path: path.join(__dirname, '../../.env') });
+}
 
 export const seedInitialUser = async (): Promise<void> => {
   try {
