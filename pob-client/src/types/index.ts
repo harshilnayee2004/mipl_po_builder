@@ -19,6 +19,10 @@ export interface POItem {
   rate: number;
   discountPercent?: number;
   taxPercent?: number;
+  cgstAmount?: number;
+  sgstAmount?: number;
+  igstAmount?: number;
+  taxAmount?: number;
   total: number;
   receivedQty?: number;
   remainingQty?: number;
@@ -94,10 +98,16 @@ export interface PurchaseOrder {
   // Products Table
   items: POItem[];
 
+  vendorStateCode?: string;
+
   // Financial Calculations
   subtotal: number;
-  taxRate: number; // e.g., 18 for 18% ICGST
+  taxRate: number; // uniform per-line GST rate, or effective rate when lines differ
   taxAmount: number;
+  cgstAmount?: number;
+  sgstAmount?: number;
+  igstAmount?: number;
+  taxType?: 'INTRA' | 'INTER';
   roundOff: number;
   grandTotal: number;
   amountInWords: string;

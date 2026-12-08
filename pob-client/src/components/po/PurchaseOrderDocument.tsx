@@ -21,8 +21,19 @@ const companyDefaults = {
 };
 
 export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({ po, settings, id = 'po-print-root' }) => {
-  const isInterstate = (po.stateCode || '24') !== (po.vendorState === 'Gujarat' ? '24' : '27');
-  const taxLabel = isInterstate ? `Add: Input ICGST @ ${po.taxRate || 18}%` : `Add: Input GST @ ${po.taxRate || 18}%`;
+  // Phase 5 step 3: tax treatment comes from the server-stored taxType when
+  // present; older POs fall back to comparing state codes / vendor state.
+  const companyStateCode = po.stateCode || settings.stateCode || '24';
+  const vendorStateCode = po.vendorStateCode || (/^\d{2}/.test(po.vendorGstNo || '') ? (po.vendorGstNo || '').slice(0, 2) : '');
+  const isInterstate = po.taxType
+    ? po.taxType === 'INTER'
+    : vendorStateCode
+      ? vendorStateCode !== companyStateCode
+      : !!po.vendorState && po.vendorState.trim().toLowerCase() !== 'gujarat';
+  const hasSplit = (po.cgstAmount || 0) + (po.sgstAmount || 0) + (po.igstAmount || 0) > 0;
+  const cgstAmount = po.cgstAmount ?? (hasSplit ? 0 : isInterstate ? 0 : Number((po.taxAmount / 2).toFixed(2)));
+  const sgstAmount = po.sgstAmount ?? (hasSplit ? 0 : isInterstate ? 0 : Number((po.taxAmount - cgstAmount).toFixed(2)));
+  const igstAmount = po.igstAmount ?? (hasSplit ? 0 : isInterstate ? po.taxAmount : 0);
   const paymentTerms = po.paymentTermsMilestones?.length
     ? po.paymentTermsMilestones.map((milestone) => `${milestone.percentage > 0 ? `${milestone.percentage}% ` : ''}${milestone.condition}`)
     : ['50% After acceptance of PO.', '50% against successful testing video before dispatch; faulty components shall be replaced free of cost.'];
@@ -65,16 +76,23 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({ po
       </table>
 
       <table className="po-table po-items-table">
-        <colgroup><col className="po-item-number" /><col className="po-item-description" /><col className="po-item-quantity" /><col className="po-item-rate" /><col className="po-item-total" /></colgroup>
-        <thead><tr><th>Sr.<br />No.</th><th>Description</th><th>Qty</th><th>Rate</th><th>Total</th></tr></thead>
-        <tbody>{po.items.map((item, index) => <tr key={item.id || index}><td className="po-center">{item.srNo || index + 1}</td><td className="po-preserve-lines">{item.description}</td><td className="po-center">{item.qty}</td><td className="po-number">{item.rate.toLocaleString('en-IN')}</td><td className="po-number">{item.total.toLocaleString('en-IN')}</td></tr>)}</tbody>
+        <colgroup><col className="po-item-number" /><col className="po-item-description" /><col className="po-item-quantity" /><col className="po-item-rate" /><col className="po-item-gst" /><col className="po-item-total" /><col className="po-item-tax" /></colgroup>
+        <thead><tr><th>Sr.<br />No.</th><th>Description</th><th>Qty</th><th>Rate</th><th>GST%</th><th>Total</th><th>Tax Amt</th></tr></thead>
+        <tbody>{po.items.map((item, index) => <tr key={item.id || index}><td className="po-center">{item.srNo || index + 1}</td><td className="po-preserve-lines">{item.description}</td><td className="po-center">{item.qty}</td><td className="po-number">{item.rate.toLocaleString('en-IN')}</td><td className="po-center">{item.taxPercent ?? po.taxRate ?? 18}%</td><td className="po-number">{item.total.toLocaleString('en-IN')}</td><td className="po-number">{(item.taxAmount ?? ((item.cgstAmount || 0) + (item.sgstAmount || 0) + (item.igstAmount || 0))).toFixed(2)}</td></tr>)}</tbody>
       </table>
 
       <table className="po-table po-totals-table">
         <colgroup><col className="po-totals-label" /><col className="po-totals-value" /></colgroup>
         <tbody>
           <tr><th>Total</th><td>{po.subtotal.toFixed(2)}</td></tr>
-          <tr><th>{taxLabel}</th><td>{po.taxAmount.toFixed(2)}</td></tr>
+          {isInterstate ? (
+            <tr><th>Add: IGST</th><td>{igstAmount.toFixed(2)}</td></tr>
+          ) : (
+            <>
+              <tr><th>Add: CGST</th><td>{cgstAmount.toFixed(2)}</td></tr>
+              <tr><th>Add: SGST</th><td>{sgstAmount.toFixed(2)}</td></tr>
+            </>
+          )}
           <tr><th>Round Off</th><td>{po.roundOff.toFixed(2)}</td></tr>
         </tbody>
         <tfoot><tr><th>Total Value</th><td>{po.grandTotal.toFixed(2)}</td></tr></tfoot>

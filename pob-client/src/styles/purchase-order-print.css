@@ -201,19 +201,27 @@
 }
 
 .po-document .po-item-description {
-  width: 100mm;
+  width: 76mm;
 }
 
 .po-document .po-item-quantity {
-  width: 19mm;
+  width: 16mm;
 }
 
 .po-document .po-item-rate {
-  width: 29mm;
+  width: 26mm;
+}
+
+.po-document .po-item-gst {
+  width: 14mm;
 }
 
 .po-document .po-item-total {
-  width: 32mm;
+  width: 26mm;
+}
+
+.po-document .po-item-tax {
+  width: 22mm;
 }
 
 .po-document .po-items-table thead th {

@@ -25,6 +25,7 @@ import { useApp } from '../context/AppContext';
 import type { PurchaseOrder, POItem, POStatus } from '../types';
 import { Input, Select, DatePicker, Textarea } from '../components/ui';
 import { numberToWordsIndian } from '../utils/formatters';
+import { GST_RATE_OPTIONS, calculateTaxPreview, resolvePreviewTaxType } from '../utils/gst';
 import { PurchaseOrderDocument } from '../components/po/PurchaseOrderDocument';
 import { exportPOToPDF, printPODocument } from '../utils/pdfExport';
 import { ReminderSetupDialog } from '../components/ReminderSetupDialog';
@@ -276,10 +277,22 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     }
   };
 
-  // Calculations
-  const subtotal = items.reduce((sum, item) => sum + (item.qty * item.rate), 0);
-  const taxRate = 18;
-  const taxAmount = Math.round(subtotal * (taxRate / 100));
+  // Calculations — Phase 5 step 3: per-line GST rates with a live
+  // CGST+SGST (intra-state) or IGST (inter-state) preview. The server
+  // recomputes the authoritative split at finalise.
+  const { taxType: previewTaxType, vendorStateCode: previewVendorStateCode } = resolvePreviewTaxType({
+    companyState: companyState || 'Gujarat',
+    companyStateCode: companyStateCode || companySettings.stateCode || '24',
+    vendorState: partyState,
+    vendorGstin: partyGstNo,
+  });
+  const taxPreview = calculateTaxPreview(items, previewTaxType);
+  const subtotal = taxPreview.subtotal;
+  const taxRate = taxPreview.taxRate;
+  const taxAmount = taxPreview.taxAmount;
+  const cgstAmount = taxPreview.cgstAmount;
+  const sgstAmount = taxPreview.sgstAmount;
+  const igstAmount = taxPreview.igstAmount;
   const rawGrandTotal = subtotal + taxAmount;
   const grandTotal = Math.round(rawGrandTotal);
   const roundOff = Number((grandTotal - rawGrandTotal).toFixed(2));
@@ -348,6 +361,11 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
   const handleSavePO = async (targetStatus: Extract<POStatus, 'Draft' | 'Approved'>): Promise<PurchaseOrder | null> => {
     if (!partyName.trim()) {
       showToast('Please enter a Vendor / Party Name before saving.', 'warning');
+      return null;
+    }
+
+    if (targetStatus === 'Approved' && !partyState.trim() && !partyGstNo.trim()) {
+      showToast('Vendor state is required to finalise: GST treatment (CGST/SGST or IGST) cannot be determined without it.', 'warning');
       return null;
     }
 
@@ -483,10 +501,22 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     deliveryAddress: deliveryTermsText,
     billingAddress: '',
 
-    items: items,
+    items: items.map((item, idx) => ({
+      ...item,
+      total: taxPreview.lines[idx]?.total ?? item.qty * item.rate,
+      cgstAmount: taxPreview.lines[idx]?.cgstAmount ?? 0,
+      sgstAmount: taxPreview.lines[idx]?.sgstAmount ?? 0,
+      igstAmount: taxPreview.lines[idx]?.igstAmount ?? 0,
+      taxAmount: taxPreview.lines[idx]?.taxAmount ?? 0,
+    })),
     subtotal: subtotal,
     taxRate: taxRate,
     taxAmount: taxAmount,
+    cgstAmount: cgstAmount,
+    sgstAmount: sgstAmount,
+    igstAmount: igstAmount,
+    taxType: previewTaxType,
+    vendorStateCode: previewVendorStateCode,
     roundOff: roundOff,
     grandTotal: grandTotal,
     amountInWords: amountInWords,
@@ -1094,6 +1124,11 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                             placeholder="State"
                             className="w-full text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
                           />
+                          <p className="mt-1 text-[10px] text-slate-400">
+                            {previewVendorStateCode
+                              ? `GST state code: ${previewVendorStateCode} (${previewTaxType === 'INTER' ? 'IGST' : 'CGST + SGST'})`
+                              : 'Required to finalise — determines CGST/SGST vs IGST'}
+                          </p>
                         </div>
                       </div>
 
@@ -1228,12 +1263,28 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                               </div>
                             </div>
 
-                            <div className="flex items-center justify-between text-[11px] pt-1">
+                            <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] pt-1">
+                              <span className="flex items-center gap-1.5">
+                                <label className="text-slate-400">GST</label>
+                                <select
+                                  value={String(item.taxPercent ?? 18)}
+                                  disabled={isLockedAfterReceipt}
+                                  onChange={(e) => handleItemChange(idx, 'taxPercent', Number(e.target.value))}
+                                  className="h-6 text-[11px] font-mono px-1 rounded border border-slate-200 bg-white text-slate-900 focus:border-slate-400 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
+                                >
+                                  {GST_RATE_OPTIONS.map((rate) => (
+                                    <option key={rate} value={rate}>{rate}%</option>
+                                  ))}
+                                </select>
+                                <span className="text-slate-400 font-mono">
+                                  {previewTaxType === 'INTER' ? 'IGST' : 'CGST+SGST'} ₹{(taxPreview.lines[idx]?.taxAmount ?? 0).toFixed(2)}
+                                </span>
+                              </span>
                               <span className="text-slate-400 font-mono">
                                 {item.qty} × ₹{item.rate.toLocaleString('en-IN')}
                               </span>
                               <span className="font-mono font-semibold text-slate-900">
-                                ₹{(item.qty * item.rate).toLocaleString('en-IN')}
+                                ₹{(taxPreview.lines[idx]?.total ?? item.qty * item.rate).toLocaleString('en-IN')}
                               </span>
                             </div>
 
@@ -1259,10 +1310,23 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                             <span>Subtotal:</span>
                             <span className="font-mono">₹{subtotal.toFixed(2)}</span>
                           </div>
-                          <div className="flex justify-between text-slate-500">
-                            <span>GST @ 18%:</span>
-                            <span className="font-mono">₹{taxAmount.toFixed(2)}</span>
-                          </div>
+                          {previewTaxType === 'INTER' ? (
+                            <div className="flex justify-between text-slate-500">
+                              <span>IGST:</span>
+                              <span className="font-mono">₹{igstAmount.toFixed(2)}</span>
+                            </div>
+                          ) : (
+                            <>
+                              <div className="flex justify-between text-slate-500">
+                                <span>CGST:</span>
+                                <span className="font-mono">₹{cgstAmount.toFixed(2)}</span>
+                              </div>
+                              <div className="flex justify-between text-slate-500">
+                                <span>SGST:</span>
+                                <span className="font-mono">₹{sgstAmount.toFixed(2)}</span>
+                              </div>
+                            </>
+                          )}
                           <div className="flex justify-between text-slate-400">
                             <span>Round Off:</span>
                             <span className="font-mono">₹{roundOff.toFixed(2)}</span>

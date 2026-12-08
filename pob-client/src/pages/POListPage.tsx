@@ -596,7 +596,7 @@ export const POListPage: React.FC<POListPageProps> = ({
                                           </td>
                                           <td className="py-2.5 px-3 text-center text-slate-500">{item.unit}</td>
                                           <td className="py-2.5 px-3 text-right text-slate-700">{formatCurrency(item.rate, po.currency)}</td>
-                                          <td className="py-2.5 px-3 text-right text-slate-600">{item.taxPercent || 18}%</td>
+                                          <td className="py-2.5 px-3 text-right text-slate-600">{item.taxPercent ?? 18}%</td>
                                           <td className="py-2.5 px-3 text-right font-bold text-slate-900">{formatCurrency(item.total, po.currency)}</td>
                                         </tr>
                                       ))}
@@ -607,7 +607,7 @@ export const POListPage: React.FC<POListPageProps> = ({
                                         <td className="py-2.5 px-3 text-right">{formatCurrency(po.subtotal, po.currency)}</td>
                                       </tr>
                                       <tr>
-                                        <td colSpan={7} className="py-2.5 px-3 text-right">Tax Amount ({po.taxRate || 18}%):</td>
+                                        <td colSpan={7} className="py-2.5 px-3 text-right">{po.taxType === 'INTER' ? 'IGST:' : (po.cgstAmount !== undefined || po.sgstAmount !== undefined) ? 'CGST + SGST:' : 'Tax Amount:'}</td>
                                         <td className="py-2.5 px-3 text-right">{formatCurrency(po.taxAmount, po.currency)}</td>
                                       </tr>
                                       <tr className="text-sm bg-blue-50/60 text-blue-900">
