@@ -446,6 +446,16 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     !poNumber ||
     poNumber.startsWith('TMP/PO/');
 
+  // Phase 4 fix A: once goods have been received against this PO, its lines
+  // (and, on the server, project/vendor) are locked. The server also rejects
+  // such edits with 409; here we disable line editing and explain why.
+  const editingPO = editingPoId ? purchaseOrders.find((p) => p.id === editingPoId) : undefined;
+  const isLockedAfterReceipt =
+    !!editingPoId &&
+    ((editingPO?.goodsReceipts?.length ?? 0) > 0 ||
+      poStatus === 'Partially Received' ||
+      poStatus === 'Received');
+
   // Construct Live PO for real-time document preview
   const livePO: PurchaseOrder = {
     id: 'preview_live',
@@ -493,6 +503,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
   // Dynamic Item changes
   const handleItemChange = (index: number, field: keyof POItem, value: any) => {
+    if (isLockedAfterReceipt) return;
     const updated = [...items];
     const item = { ...updated[index], [field]: value };
 
@@ -522,6 +533,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
   };
 
   const handleAddItemRow = () => {
+    if (isLockedAfterReceipt) return;
     setItems(prev => [
       ...prev,
       {
@@ -538,6 +550,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
   };
 
   const handleRemoveItemRow = (index: number) => {
+    if (isLockedAfterReceipt) return;
     if (items.length <= 1) return;
     setItems(prev => prev.filter((_, i) => i !== index));
   };
@@ -1129,6 +1142,13 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                   >
                     <div className="p-4 space-y-3 text-xs">
 
+                      {isLockedAfterReceipt && (
+                        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 px-4 text-xs text-amber-900">
+                          <span className="font-semibold">Line items are locked.</span>{' '}
+                          Goods have been received against this Purchase Order, so its items, project and vendor can no longer be changed. Receipt history and remaining quantities are preserved on the server.
+                        </div>
+                      )}
+
                       {/* Items List */}
                       <div className="space-y-2.5">
                         {items.map((item, idx) => (
@@ -1147,7 +1167,8 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleRemoveItemRow(idx)}
-                                  disabled={items.length <= 1}
+                                  disabled={items.length <= 1 || isLockedAfterReceipt}
+                                  title={isLockedAfterReceipt ? 'Line items are locked after goods receipt' : undefined}
                                   className="p-1 text-slate-300 hover:text-rose-600 transition-colors disabled:opacity-20"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -1160,6 +1181,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                                 <Textarea
                                   rows={2}
                                   value={item.description}
+                                  disabled={isLockedAfterReceipt}
                                   onChange={(e) => handleItemChange(idx, 'description', e.target.value)}
                                   className="w-full text-xs p-2 bg-white leading-relaxed border-slate-200 min-h-14"
                                   placeholder="Item description & specifications..."
@@ -1173,8 +1195,9 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                                     type="number"
                                     min="1"
                                     value={item.qty}
+                                    disabled={isLockedAfterReceipt}
                                     onChange={(e) => handleItemChange(idx, 'qty', Number(e.target.value))}
-                                    className="w-full text-xs font-mono p-1.5 border border-slate-200 rounded text-slate-900 bg-white focus:border-slate-400 focus:outline-none"
+                                    className="w-full text-xs font-mono p-1.5 border border-slate-200 rounded text-slate-900 bg-white focus:border-slate-400 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
                                   />
                                 </div>
 
@@ -1183,9 +1206,10 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                                   <input
                                     type="text"
                                     value={item.unit || 'Pcs'}
+                                    disabled={isLockedAfterReceipt}
                                     onChange={(e) => handleItemChange(idx, 'unit', e.target.value)}
                                     placeholder="Unit"
-                                    className="w-full text-xs p-1.5 border border-slate-200 rounded text-slate-900 bg-white focus:border-slate-400 focus:outline-none"
+                                    className="w-full text-xs p-1.5 border border-slate-200 rounded text-slate-900 bg-white focus:border-slate-400 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
                                   />
                                 </div>
 
@@ -1195,9 +1219,10 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                                     type="number"
                                     min="0"
                                     value={item.rate}
+                                    disabled={isLockedAfterReceipt}
                                     onChange={(e) => handleItemChange(idx, 'rate', Number(e.target.value))}
                                     placeholder="Rate"
-                                    className="w-full text-xs font-mono p-1.5 border border-slate-200 rounded text-slate-900 bg-white focus:border-slate-400 focus:outline-none"
+                                    className="w-full text-xs font-mono p-1.5 border border-slate-200 rounded text-slate-900 bg-white focus:border-slate-400 focus:outline-none disabled:bg-slate-50 disabled:text-slate-500"
                                   />
                                 </div>
                               </div>
@@ -1221,7 +1246,9 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                         <button
                           type="button"
                           onClick={handleAddItemRow}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-slate-200/80 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                          disabled={isLockedAfterReceipt}
+                          title={isLockedAfterReceipt ? 'Line items are locked after goods receipt' : undefined}
+                          className="flex items-center gap-1.5 px-3 py-1.5 rounded border border-slate-200/80 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           <span>Add Row</span>

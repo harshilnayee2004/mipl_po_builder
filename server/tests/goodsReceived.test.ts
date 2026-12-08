@@ -423,4 +423,104 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
     expect(tlEmail?.text).not.toContain('Buoyancy Foam');
     expect(editorEmail).toBeUndefined();
   });
+
+  it('Phase 4 fix A: locks PO lines, project and vendor after a partial receipt and blocks deletion', async () => {
+    const editor = await createAndLoginUser({
+      name: 'Lock Editor',
+      email: 'lock-po@test.local',
+      hasPoAccess: true,
+      hasImsAccess: true,
+    });
+
+    const project = await prisma.project.create({
+      data: { name: 'Lock Project', code: 'LOCKP', createdBy: editor.user.id },
+    });
+    const otherProject = await prisma.project.create({
+      data: { name: 'Other Project', code: 'OTHERP', createdBy: editor.user.id },
+    });
+    await prisma.projectMember.create({
+      data: { projectId: project.id, userId: editor.user.id, role: 'EDITOR' },
+    });
+
+    const createRes = await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', editor.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-20',
+        projectId: project.id,
+        vendorName: 'Lock Vendor',
+        status: 'Draft',
+        items: [
+          { description: 'Locked Item A', qty: 10, unit: 'Pcs', rate: 100, taxPercent: 18 },
+          { description: 'Locked Item B', qty: 4, unit: 'Pcs', rate: 200, taxPercent: 18 },
+        ],
+      });
+    expect(createRes.status).toBe(201);
+    const po = createRes.body.data;
+
+    const finaliseRes = await request(app)
+      .put(`/api/purchase-orders/${po.id}`)
+      .set('Cookie', editor.cookie)
+      .send({ status: 'Approved' });
+    expect(finaliseRes.status).toBe(200);
+    const [line1, line2] = finaliseRes.body.data.items;
+    const originalItemIds = finaliseRes.body.data.items.map((i: any) => i.id);
+
+    // Partial receipt: 4 of 10 on line 1
+    const grnRes = await request(app)
+      .post(`/api/purchase-orders/${po.id}/receipts`)
+      .set('Cookie', editor.cookie)
+      .send({ lines: [{ poItemId: line1.id, qtyReceived: 4 }] });
+    expect(grnRes.status).toBe(201);
+    expect(grnRes.body.data.purchaseOrder.status).toBe('Partially Received');
+
+    const itemPayload = (qty1: number) => [
+      { description: 'Locked Item A', qty: qty1, unit: 'Pcs', rate: 100, taxPercent: 18 },
+      { description: 'Locked Item B', qty: 4, unit: 'Pcs', rate: 200, taxPercent: 18 },
+    ];
+
+    // Editing items after a partial receipt is rejected with 409
+    const editItemsRes = await request(app)
+      .put(`/api/purchase-orders/${po.id}`)
+      .set('Cookie', editor.cookie)
+      .send({ items: itemPayload(9) });
+    expect(editItemsRes.status).toBe(409);
+
+    // Changing project or vendor is likewise rejected with 409
+    const editProjectRes = await request(app)
+      .put(`/api/purchase-orders/${po.id}`)
+      .set('Cookie', editor.cookie)
+      .send({ projectId: otherProject.id });
+    expect(editProjectRes.status).toBe(409);
+    expect((await request(app)
+      .put(`/api/purchase-orders/${po.id}`)
+      .set('Cookie', editor.cookie)
+      .send({ vendorName: 'Changed Vendor' })).status).toBe(409);
+
+    // Deleting a PO with receipts is blocked with 409
+    const deleteRes = await request(app)
+      .delete(`/api/purchase-orders/${po.id}`)
+      .set('Cookie', editor.cookie);
+    expect(deleteRes.status).toBe(409);
+
+    // Receipt history and remaining quantity are unchanged after the rejected edits,
+    // and the original POItem rows were not deleted/recreated (ids preserved).
+    const afterRes = await request(app)
+      .get(`/api/purchase-orders/${po.id}`)
+      .set('Cookie', editor.cookie);
+    expect(afterRes.status).toBe(200);
+    expect(afterRes.body.data.status).toBe('Partially Received');
+    expect(afterRes.body.data.projectId).toBe(project.id);
+    expect(afterRes.body.data.vendorName).toBe('Lock Vendor');
+    expect(afterRes.body.data.goodsReceipts).toHaveLength(1);
+    expect(afterRes.body.data.goodsReceipts[0].lines).toHaveLength(1);
+    expect(afterRes.body.data.goodsReceipts[0].lines[0].qtyReceived).toBe(4);
+    expect(afterRes.body.data.items[0].qty).toBe(10);
+    expect(afterRes.body.data.items[0].receivedQty).toBe(4);
+    expect(afterRes.body.data.items[0].remainingQty).toBe(6);
+    expect(afterRes.body.data.items[1].remainingQty).toBe(4);
+    expect(afterRes.body.data.items.map((i: any) => i.id)).toEqual(originalItemIds);
+    expect(line2.id).toBeTruthy();
+  });
 });

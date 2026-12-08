@@ -359,7 +359,10 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
 
     const existing = await prisma.purchaseOrder.findFirst({
       where: { id: req.params.id, isDeleted: false },
-      include: { items: { orderBy: { srNo: 'asc' } } },
+      include: {
+        items: { orderBy: { srNo: 'asc' } },
+        goodsReceipts: { select: { id: true } },
+      },
     });
 
     if (!existing) {
@@ -369,6 +372,7 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
 
     const data = parsed.data;
     const actorName = req.user!.name || req.user!.email;
+    const hasGoodsReceipts = existing.goodsReceipts.length > 0;
 
     let resolvedVendorId: string | null = existing.vendorId;
     if (data.vendorId !== undefined) {
@@ -384,18 +388,68 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
       }
     }
 
-    const itemsSource =
-      data.items ??
-      existing.items.map((item) => ({
-        productId: item.productId,
-        srNo: item.srNo,
-        description: item.description,
-        qty: Number(item.qty),
-        unit: item.unit,
-        rate: Number(item.rate),
-        discountPercent: Number(item.discountPercent),
-        taxPercent: Number(item.taxPercent),
-      }));
+    // Phase 4 fix A: once goods have been received, PO lines / project / vendor are locked.
+    // Receipt lines and stock movements reference the original POItem rows, so they must
+    // never be deleted/recreated (deleteMany would cascade-delete receipt history).
+    if (hasGoodsReceipts) {
+      const itemsChanged =
+        data.items !== undefined &&
+        (data.items.length !== existing.items.length ||
+          data.items.some((item, idx) => {
+            const orig = existing.items[idx];
+            return (
+              (item.productId ?? null) !== (orig.productId ?? null) ||
+              (item.srNo ?? idx + 1) !== orig.srNo ||
+              item.description.trim() !== orig.description ||
+              Number(item.qty) !== Number(orig.qty) ||
+              (item.unit ?? 'Pcs') !== orig.unit ||
+              Number(item.rate) !== Number(orig.rate) ||
+              Number(item.discountPercent ?? 0) !== Number(orig.discountPercent) ||
+              Number(item.taxPercent ?? 18) !== Number(orig.taxPercent)
+            );
+          }));
+      const projectChanged =
+        data.projectId !== undefined && (data.projectId || null) !== (existing.projectId || null);
+      const vendorChanged =
+        resolvedVendorId !== (existing.vendorId ?? null) ||
+        (data.vendorName !== undefined && data.vendorName.trim() !== existing.vendorName);
+
+      if (itemsChanged || projectChanged || vendorChanged) {
+        const changedParts = [
+          ...(itemsChanged ? ['items'] : []),
+          ...(projectChanged ? ['project'] : []),
+          ...(vendorChanged ? ['vendor'] : []),
+        ];
+        res.status(409).json({
+          success: false,
+          error: `Purchase Order lines are locked after goods receipt: ${changedParts.join(', ')} cannot be changed`,
+        });
+        return;
+      }
+    }
+
+    const itemsSource = hasGoodsReceipts
+      ? existing.items.map((item) => ({
+          productId: item.productId,
+          srNo: item.srNo,
+          description: item.description,
+          qty: Number(item.qty),
+          unit: item.unit,
+          rate: Number(item.rate),
+          discountPercent: Number(item.discountPercent),
+          taxPercent: Number(item.taxPercent),
+        }))
+      : (data.items ??
+        existing.items.map((item) => ({
+          productId: item.productId,
+          srNo: item.srNo,
+          description: item.description,
+          qty: Number(item.qty),
+          unit: item.unit,
+          rate: Number(item.rate),
+          discountPercent: Number(item.discountPercent),
+          taxPercent: Number(item.taxPercent),
+        })));
 
     const financials = calculatePOFinancials(
       itemsSource,
@@ -417,7 +471,8 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
     }
 
     const updated = await prisma.$transaction(async (tx) => {
-      if (data.items) {
+      // Never deleteMany POItems of a received PO: receipt lines reference these rows.
+      if (data.items && !hasGoodsReceipts) {
         await tx.pOItem.deleteMany({ where: { poId: existing.id } });
       }
 
@@ -485,7 +540,7 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
             : {}),
           ...(data.notes !== undefined ? { notes: data.notes } : {}),
           ...(data.status !== undefined ? { status: data.status } : {}),
-          ...(data.items ? { items: { create: financials.items } } : {}),
+          ...(data.items && !hasGoodsReceipts ? { items: { create: financials.items } } : {}),
         },
         include: {
           items: { orderBy: { srNo: 'asc' } },
@@ -717,9 +772,19 @@ router.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction
   try {
     const existing = await prisma.purchaseOrder.findFirst({
       where: { id: req.params.id, isDeleted: false },
+      include: { goodsReceipts: { select: { id: true } } },
     });
     if (!existing) {
       res.status(404).json({ success: false, error: 'Purchase Order not found' });
+      return;
+    }
+
+    // Phase 4 fix A: a PO with goods receipts (and the stock it created) cannot be deleted.
+    if (existing.goodsReceipts.length > 0) {
+      res.status(409).json({
+        success: false,
+        error: 'Purchase Order cannot be deleted after goods receipt',
+      });
       return;
     }
 
