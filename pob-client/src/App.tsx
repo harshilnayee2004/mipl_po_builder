@@ -378,9 +378,10 @@ const MainLayout: React.FC = () => {
 // Auth
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LoginPage } from './pages/LoginPage';
+import { AccessDeniedView } from './components/auth/AccessDeniedView';
 
 const AuthGuard: React.FC = () => {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { user, isAuthenticated, isLoading } = useAuth();
 
   if (isLoading) {
     return <AuthLoadingScreen />;
@@ -388,6 +389,10 @@ const AuthGuard: React.FC = () => {
 
   if (!isAuthenticated) {
     return <LoginPage />;
+  }
+
+  if (user && !user.hasPoAccess && !user.isAdmin) {
+    return <AccessDeniedView />;
   }
 
   return <MainLayout />;

@@ -4,6 +4,9 @@ export interface UserProfile {
   id: string;
   name: string;
   email: string;
+  isAdmin?: boolean;
+  hasPoAccess?: boolean;
+  hasImsAccess?: boolean;
 }
 
 interface AuthContextType {
