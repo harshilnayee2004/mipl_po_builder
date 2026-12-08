@@ -1,0 +1,15 @@
+{
+  "name": "pob-builder-workspace",
+  "version": "1.0.0",
+  "description": "Maharshi Industries PO Builder - Workspace Launcher for Client & Server",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently -n \"SERVER,CLIENT\" -c \"magenta.bold,cyan.bold\" \"npm run dev --prefix server\" \"npm run dev --prefix pob-client\"",
+    "start": "concurrently -n \"SERVER,CLIENT\" -c \"magenta.bold,cyan.bold\" \"npm run dev --prefix server\" \"npm run dev --prefix pob-client\"",
+    "build": "npm run build --prefix server && npm run build --prefix pob-client",
+    "start:prod": "concurrently -n \"SERVER,CLIENT\" -c \"magenta.bold,cyan.bold\" \"npm run start --prefix server\" \"npm run preview --prefix pob-client\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

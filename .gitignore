@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+
+# Build & cache outputs
+dist/
+build/
+.vite/
+coverage/
+
+# Logs & uploads
+logs/
+*.log
+uploads/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Keys & certificates
+*.pem
+*.key
+
+# Database dumps
+*.sql
+*.dump
+*.db
+!server/prisma/migrations/**/*.sql

@@ -1,0 +1,79 @@
+import express, { Request, Response } from 'express';
+import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import dotenv from 'dotenv';
+import { connectDB } from './config/db';
+import { errorHandler } from './middleware/errorHandler';
+import authRoutes from './routes/authRoutes';
+import userRoutes from './routes/userRoutes';
+import projectRoutes from './routes/projectRoutes';
+import inventoryRoutes from './routes/inventoryRoutes';
+import reminderRoutes from './routes/reminderRoutes';
+import emailRoutes from './routes/emailRoutes';
+import { isEmailConfigured } from './services/emailService';
+import { initReminderScheduler } from './services/reminderScheduler';
+import { seedInitialUser } from './scripts/seedUser';
+import { protect } from './middleware/authMiddleware';
+import { requireModuleAccess } from './middleware/permissionsMiddleware';
+
+dotenv.config({ override: true });
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+
+// Connect Database & Seed System User
+connectDB().then(() => {
+  seedInitialUser();
+});
+
+// Initialize Daily 10:00 AM Cron Scheduler
+initReminderScheduler();
+
+// Middleware
+app.use(
+  cors({
+    origin: [CLIENT_ORIGIN, 'http://localhost:3000', 'http://127.0.0.1:5173', 'http://localhost:5174'],
+    credentials: true,
+  })
+);
+app.use(cookieParser());
+app.use(express.json({ limit: '5mb' }));
+app.use(express.urlencoded({ extended: true, limit: '5mb' }));
+
+// Health Check Endpoint
+app.get('/health', (_req: Request, res: Response) => {
+  res.status(200).json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    service: 'unified-pob-ims-server',
+    emailServiceConfigured: isEmailConfigured(),
+  });
+});
+
+// Shared Infrastructure API Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/projects', projectRoutes);
+
+// Inventory Management Domain API Routes
+app.use('/api/inventory', inventoryRoutes);
+
+// PO Builder Domain API Routes (with module guard)
+app.use('/api/reminders', protect, requireModuleAccess('po'), reminderRoutes);
+app.use('/api/email', protect, requireModuleAccess('po'), emailRoutes);
+
+// 404 Handler
+app.use((_req: Request, res: Response) => {
+  res.status(404).json({ success: false, error: 'API Endpoint Not Found' });
+});
+
+// Global Error Handler
+app.use(errorHandler);
+
+// Start Server
+app.listen(PORT, () => {
+  console.log(`[Server] Service running on http://localhost:${PORT}`);
+});
+
+export default app;
