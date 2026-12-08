@@ -4,7 +4,7 @@ import { prisma } from '../config/db';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { calculatePOFinancials, generateTempPoNumber, recalculateVendorTotals } from '../utils/poHelpers';
 import { syncSequenceFromImportedPoNumber } from '../services/poNumberService';
-import { resolveStateCode } from '../utils/gst';
+import { resolveStateCode, resolveTaxType } from '../utils/gst';
 
 const router = Router();
 
@@ -300,7 +300,25 @@ router.post('/local', async (req: AuthRequest, res: Response, next: NextFunction
                 },
               ];
 
-        const financials = calculatePOFinancials(rawItems, po.taxRate ?? 18);
+        // Phase 5 fix 4: resolve the tax type from the linked vendor record
+        // (its GSTIN/state/stateCode) when present, not only the PO payload.
+        const vendorRecordForTax = resolvedVendorId
+          ? await tx.vendor.findUnique({
+              where: { id: resolvedVendorId },
+              select: { gstin: true, state: true, stateCode: true },
+            })
+          : null;
+        const importTax = resolveTaxType({
+          companyState: po.state || 'Gujarat',
+          companyStateCode: po.stateCode || '',
+          vendorState: vendorRecordForTax?.state || po.vendorState,
+          vendorStateCode: vendorRecordForTax?.stateCode || '',
+          vendorGstin: vendorRecordForTax?.gstin || po.vendorGstNo,
+        });
+
+        const financials = calculatePOFinancials(rawItems, po.taxRate ?? 18, {
+          taxType: importTax.taxType ?? 'INTRA',
+        });
 
         const createdPO = await tx.purchaseOrder.create({
           data: {
@@ -333,7 +351,9 @@ router.post('/local', async (req: AuthRequest, res: Response, next: NextFunction
             sgstAmount: financials.sgstAmount,
             igstAmount: financials.igstAmount,
             taxType: financials.taxType,
-            vendorStateCode: resolveStateCode({ state: po.vendorState, gstin: po.vendorGstNo }),
+            vendorStateCode:
+              importTax.vendorStateCode ||
+              resolveStateCode({ state: po.vendorState, gstin: po.vendorGstNo }),
             gstSplitStored: true,
             roundOff: financials.roundOff,
             grandTotal: financials.grandTotal,

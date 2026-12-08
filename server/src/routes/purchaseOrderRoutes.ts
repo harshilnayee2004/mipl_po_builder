@@ -135,10 +135,12 @@ const poStatusUpdateSchema = z.object({
 const GRN_ONLY_STATUSES = new Set(['Partially Received', 'Received']);
 
 /**
- * Phase 5 step 2: resolve company state (from CompanySettings, falling back
- * to the PO payload snapshot) and vendor state (payload fields first, then
- * the linked Vendor record) into a tax treatment. taxType is null when the
- * vendor state cannot be determined — finalise is blocked in that case.
+ * Phase 5 step 2 + fix 4: resolve company state (from CompanySettings,
+ * falling back to the PO payload snapshot) and vendor state into a tax
+ * treatment. When the PO has a linked vendor record, the RECORD's GSTIN,
+ * state and stateCode decide the tax type — not values typed on the PO
+ * (payload values are only a fallback when the record has none). taxType is
+ * null when the vendor state cannot be determined — finalise is blocked.
  */
 async function resolvePoTaxContext(input: {
   companyState?: string | null;
@@ -154,17 +156,19 @@ async function resolvePoTaxContext(input: {
     (input.companyStateCode || '').trim() ||
     '';
 
-  const vendorState = (input.vendorState || '').trim() || (input.vendorRecord?.state || '').trim();
-  const vendorGstin = (input.vendorGstNo || '').trim() || (input.vendorRecord?.gstin || '').trim();
+  const vendorState = (input.vendorRecord?.state || '').trim() || (input.vendorState || '').trim();
+  const vendorGstin = (input.vendorRecord?.gstin || '').trim() || (input.vendorGstNo || '').trim();
   const { taxType, vendorStateCode } = resolveTaxType({
     companyState,
     companyStateCode,
     vendorState,
-    vendorStateCode: input.vendorRecord?.stateCode || '',
+    vendorStateCode:
+      (input.vendorRecord?.stateCode || '').trim() ||
+      resolveStateCode({ state: vendorState, gstin: vendorGstin }),
     vendorGstin,
   });
 
-  return { companyState, companyStateCode, vendorStateCode, taxType };
+  return { companyState, companyStateCode, vendorStateCode, vendorState, vendorGstin, taxType };
 }
 
 const VENDOR_STATE_REQUIRED_ERROR =
@@ -397,8 +401,9 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
           vendorPhone: data.vendorPhone,
           vendorEmail: data.vendorEmail,
           vendorAddress: data.vendorAddress,
-          vendorGstNo: data.vendorGstNo,
-          vendorState: data.vendorState,
+          // Phase 5 fix 4: snapshot the resolved (vendor-record-priority) values
+          vendorGstNo: taxContext.vendorGstin || data.vendorGstNo,
+          vendorState: taxContext.vendorState || data.vendorState,
           deliveryAddress: data.deliveryAddress,
           billingAddress: data.billingAddress,
           subtotal: financials.subtotal,
@@ -741,6 +746,9 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
           // an omitted vendor GSTIN/state overwrite the stored values.
           ...(data.vendorGstNo ? { vendorGstNo: data.vendorGstNo } : {}),
           ...(data.vendorState ? { vendorState: data.vendorState } : {}),
+          // Phase 5 fix 4: a linked vendor record's state/GSTIN win over typed PO values
+          ...(vendorRecordForTax?.state ? { vendorState: taxContext.vendorState } : {}),
+          ...(vendorRecordForTax?.gstin ? { vendorGstNo: taxContext.vendorGstin } : {}),
           ...(data.deliveryAddress !== undefined ? { deliveryAddress: data.deliveryAddress } : {}),
           ...(data.billingAddress !== undefined ? { billingAddress: data.billingAddress } : {}),
           // Phase 5 step 2: only recalculated totals/splits are written when
@@ -937,6 +945,9 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
           igstAmount: financials.igstAmount,
           taxType: financials.taxType,
           vendorStateCode: taxContext.vendorStateCode,
+          // Phase 5 fix 4: snapshot record-resolved vendor state/GSTIN
+          vendorState: taxContext.vendorState,
+          vendorGstNo: taxContext.vendorGstin,
           gstSplitStored: true,
           roundOff: financials.roundOff,
           grandTotal: financials.grandTotal,

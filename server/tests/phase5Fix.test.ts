@@ -391,4 +391,112 @@ describe('Phase 5 Fix-up Tests', () => {
       .send({ state: 'Gujarat', gstin: '27FSQPK8765M1ZI' });
     expect(mismatch.status).toBe(400);
   });
+
+  it('fix 4: vendor record decides tax type over typed PO values', async () => {
+    const admin = await createAndLoginUser({
+      name: 'Fix4 Admin',
+      email: 'fix4-admin@test.local',
+      isAdmin: true,
+    });
+
+    const mhVendor = await request(app)
+      .post('/api/vendors')
+      .set('Cookie', admin.cookie)
+      .send({ name: 'MH Record Vendor', gstin: '27FSQPK8765M1ZI', state: 'Maharashtra' });
+    expect(mhVendor.status).toBe(201);
+    const mhVendorId = mhVendor.body.data.id;
+    expect(mhVendor.body.data.stateCode).toBe('27');
+
+    // Typed as Gujarat on the PO, but the linked record is Maharashtra -> IGST
+    const interRes = await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', admin.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-20',
+        vendorId: mhVendorId,
+        vendorName: 'MH Record Vendor',
+        vendorState: 'Gujarat',
+        status: 'Approved',
+        items: [{ description: 'Record Item', qty: 2, unit: 'Pcs', rate: 1000, taxPercent: 18 }],
+      });
+    expect(interRes.status).toBe(201);
+    expect(interRes.body.data.taxType).toBe('INTER');
+    expect(interRes.body.data.vendorStateCode).toBe('27');
+    expect(interRes.body.data.igstAmount).toBe(360);
+    expect(interRes.body.data.cgstAmount).toBe(0);
+
+    // And the reverse: Gujarat record, Maharashtra typed on the PO -> CGST/SGST
+    const gjVendor = await request(app)
+      .post('/api/vendors')
+      .set('Cookie', admin.cookie)
+      .send({ name: 'GJ Record Vendor', gstin: '24AAACR8890P1Z1', state: 'Gujarat' });
+    expect(gjVendor.status).toBe(201);
+
+    const intraRes = await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', admin.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-20',
+        vendorId: gjVendor.body.data.id,
+        vendorName: 'GJ Record Vendor',
+        vendorState: 'Maharashtra',
+        vendorGstNo: '27FSQPK8765M1ZI',
+        status: 'Approved',
+        items: [{ description: 'Record Item 2', qty: 2, unit: 'Pcs', rate: 1000, taxPercent: 18 }],
+      });
+    expect(intraRes.status).toBe(201);
+    expect(intraRes.body.data.taxType).toBe('INTRA');
+    expect(intraRes.body.data.vendorStateCode).toBe('24');
+    expect(intraRes.body.data.cgstAmount).toBe(180);
+    expect(intraRes.body.data.igstAmount).toBe(0);
+  });
+
+  it('fix 4: import resolves tax type from the vendor record', async () => {
+    const admin = await createAndLoginUser({
+      name: 'Import Admin',
+      email: 'fix4-import@test.local',
+      isAdmin: true,
+    });
+
+    const res = await request(app)
+      .post('/api/import/local')
+      .set('Cookie', admin.cookie)
+      .send({
+        vendors: [
+          {
+            id: 'v-fx4-mh',
+            name: 'Imported MH Vendor',
+            code: 'IMP-FX4-MH',
+            gstin: '27FSQPK8765M1ZI',
+            state: 'Maharashtra',
+            stateCode: '27',
+          },
+        ],
+        products: [],
+        purchaseOrders: [
+          {
+            id: 'po-fx4-1',
+            poNumber: 'MIPL/PO/2025-26/GEN/950',
+            poDate: '2026-01-15',
+            dateOfSupply: '2026-02-01',
+            vendorId: 'v-fx4-mh',
+            vendorName: 'Imported MH Vendor',
+            vendorState: 'Gujarat',
+            status: 'Approved',
+            items: [{ description: 'Imported Item', qty: 2, unit: 'Pcs', rate: 1000, taxPercent: 18 }],
+          },
+        ],
+        reminders: [],
+        settings: null,
+      });
+    expect(res.status).toBe(200);
+
+    const po = await prisma.purchaseOrder.findUnique({ where: { poNumber: 'MIPL/PO/2025-26/GEN/950' } });
+    expect(po).toBeTruthy();
+    expect(po?.taxType).toBe('INTER');
+    expect(Number(po?.igstAmount)).toBe(360);
+    expect(po?.vendorStateCode).toBe('27');
+  });
 });
