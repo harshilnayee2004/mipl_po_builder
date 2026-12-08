@@ -52,6 +52,7 @@ export const requireModuleAccess = (moduleName: 'po' | 'ims') => {
 /**
  * Check if the user has required project-level permission ('VIEWER' | 'EDITOR')
  * Expects projectId in req.params.projectId, req.params.id, req.body.projectId, or req.query.projectId.
+ * Never falls through to general IMS access when no project membership exists.
  */
 export const requireProjectPermission = (requiredRole: 'VIEWER' | 'EDITOR' = 'VIEWER') => {
   return async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
@@ -66,15 +67,10 @@ export const requireProjectPermission = (requiredRole: 'VIEWER' | 'EDITOR' = 'VI
       return;
     }
 
-    const projectId = req.params.projectId || req.body.projectId || req.query.projectId;
+    const projectId = req.params.projectId || req.params.id || req.body?.projectId || req.query?.projectId;
 
-    // General Items (no project associated) require basic IMS access
     if (!projectId) {
-      if (!req.user.hasImsAccess) {
-        res.status(403).json({ success: false, error: 'Access denied: Inventory Management access required' });
-        return;
-      }
-      next();
+      res.status(403).json({ success: false, error: 'Access denied: Project membership required' });
       return;
     }
 

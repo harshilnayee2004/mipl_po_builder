@@ -1,7 +1,7 @@
 import { Router, Response } from 'express';
 import { prisma } from '../config/db';
 import { protect, AuthRequest } from '../middleware/authMiddleware';
-import { requireModuleAccess } from '../middleware/permissionsMiddleware';
+import { requireModuleAccess, requireProjectPermission } from '../middleware/permissionsMiddleware';
 import { POInventorySyncService } from '../services/poInventorySync';
 
 const router = Router();
@@ -200,6 +200,22 @@ router.put('/items/:id', async (req: AuthRequest, res: Response): Promise<void> 
     }
 
     const { name, description, partNumber, quantity, unit, projectId, sourceType, sourceId } = req.body;
+
+    // If changing item's project to a specific project, verify EDITOR/TL permission on target project
+    const nextProjectId = projectId !== undefined ? (projectId || null) : existing.projectId;
+    if (nextProjectId && nextProjectId !== existing.projectId && !req.user!.isAdmin) {
+      const targetMembership = await prisma.projectMember.findUnique({
+        where: {
+          projectId_userId: { projectId: String(nextProjectId), userId: req.user!.id },
+        },
+      });
+
+      if (!targetMembership || (targetMembership.role !== 'EDITOR' && targetMembership.role !== 'TL')) {
+        res.status(403).json({ success: false, error: 'Access denied: Editor or Team Leader permission required for target project' });
+        return;
+      }
+    }
+
     const updateData: any = {
       updatedBy: req.user!.name || req.user!.email,
     };
@@ -264,8 +280,8 @@ router.delete('/items/:id', async (req: AuthRequest, res: Response): Promise<voi
 
 // @route   POST /api/inventory/sync/po
 // @desc    Synchronize PO items into Inventory Management items
-// @access  Private (IMS Users)
-router.post('/sync/po', async (req: AuthRequest, res: Response): Promise<void> => {
+// @access  Private (Project Editor/TL or Admin)
+router.post('/sync/po', requireProjectPermission('EDITOR'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { projectId, items } = req.body;
 
