@@ -2,7 +2,7 @@ import { Router, Response, NextFunction } from 'express';
 import { z } from 'zod';
 import { prisma } from '../config/db';
 import { AuthRequest } from '../middleware/authMiddleware';
-import { isValidGstin, normalizeGstin, stateCodeFromGstin } from '../utils/gst';
+import { isValidGstin, normalizeGstin, validateAndDeriveStateCode } from '../utils/gst';
 import { recordAudit, getClientIp } from '../services/auditService';
 
 const router = Router();
@@ -87,16 +87,32 @@ router.put('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
     const existing = await prisma.companySettings.findUnique({ where: { id: 'default' } });
     const data = { ...parsed.data };
 
-    // Phase 5 step 1: GSTIN validated when given; state code derived from
-    // its first 2 digits when present.
+    // Phase 5 step 1 + fix 3: GSTIN validated when given; state validated
+    // against the official GST state list; stateCode re-derived from the
+    // GSTIN prefix or the (changed) state name, and GSTIN/state mismatches
+    // are rejected.
     if (data.gstin !== undefined) {
       data.gstin = normalizeGstin(data.gstin);
       if (!isValidGstin(data.gstin)) {
         res.status(400).json({ success: false, error: 'Invalid GSTIN format' });
         return;
       }
-      const derived = stateCodeFromGstin(data.gstin);
-      if (derived) data.stateCode = derived;
+    }
+    if (data.state !== undefined || data.gstin !== undefined || data.stateCode !== undefined) {
+      const effectiveState = data.state ?? existing?.state ?? '';
+      const effectiveGstin = data.gstin !== undefined ? data.gstin : existing?.gstin || '';
+      const check = validateAndDeriveStateCode({
+        state: effectiveState,
+        stateCode: data.stateCode,
+        gstin: effectiveGstin,
+      });
+      if (check.error) {
+        res.status(400).json({ success: false, error: check.error });
+        return;
+      }
+      if (data.state !== undefined || data.gstin !== undefined) {
+        data.stateCode = check.stateCode;
+      }
     }
 
     const settings = existing

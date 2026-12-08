@@ -25,7 +25,7 @@ import { useApp } from '../context/AppContext';
 import type { PurchaseOrder, POItem, POStatus } from '../types';
 import { Input, Select, DatePicker, Textarea } from '../components/ui';
 import { numberToWordsIndian } from '../utils/formatters';
-import { GST_RATE_OPTIONS, calculateTaxPreview, resolvePreviewTaxType } from '../utils/gst';
+import { GST_RATE_OPTIONS, GST_STATE_OPTIONS, calculateTaxPreview, resolvePreviewTaxType, stateCodeForStateName } from '../utils/gst';
 import { PurchaseOrderDocument } from '../components/po/PurchaseOrderDocument';
 import { exportPOToPDF, printPODocument } from '../utils/pdfExport';
 import { ReminderSetupDialog } from '../components/ReminderSetupDialog';
@@ -947,12 +947,22 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
                         {showCompanyDetails && (
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2">
-                            <Input
-                              label="State :-"
-                              value={companyState}
-                              onChange={(e) => setCompanyState(e.target.value)}
-                              className="text-xs"
-                            />
+                            <div>
+                              <label className="block text-[11px] font-semibold text-slate-700 mb-1">State :-</label>
+                              <select
+                                value={companyState}
+                                onChange={(e) => {
+                                  setCompanyState(e.target.value);
+                                  const code = stateCodeForStateName(e.target.value);
+                                  if (code) setCompanyStateCode(code);
+                                }}
+                                className="w-full h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs"
+                              >
+                                {GST_STATE_OPTIONS.map((s) => (
+                                  <option key={s.code} value={s.name}>{s.name}</option>
+                                ))}
+                              </select>
+                            </div>
                             <Input
                               label="Code :-"
                               value={companyStateCode}
@@ -1118,13 +1128,16 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                           <label className="block text-[11px] font-medium text-slate-500 mb-1">
                             State :
                           </label>
-                          <input
-                            type="text"
+                          <select
                             value={partyState}
                             onChange={(e) => setPartyState(e.target.value)}
-                            placeholder="State"
-                            className="w-full text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
-                          />
+                            className="w-full h-8 text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2 shadow-2xs"
+                          >
+                            <option value="">Select state</option>
+                            {GST_STATE_OPTIONS.map((s) => (
+                              <option key={s.code} value={s.name}>{s.name}</option>
+                            ))}
+                          </select>
                           <p className="mt-1 text-[10px] text-slate-400">
                             {previewVendorStateCode
                               ? `GST state code: ${previewVendorStateCode} (${previewTaxType === 'INTER' ? 'IGST' : 'CGST + SGST'})`

@@ -285,4 +285,110 @@ describe('Phase 5 Fix-up Tests', () => {
     // Display-only derived type (Maharashtra vs Gujarat company) stays INTER
     expect(res.body.data.taxType).toBe('INTER');
   });
+
+  it('fix 3: unknown states are rejected, aliases resolve, GSTIN prefix must match state', async () => {
+    const admin = await createAndLoginUser({
+      name: 'State Admin',
+      email: 'fix3-admin@test.local',
+      isAdmin: true,
+    });
+
+    // "Gujrat" (typo) rejected on vendor create
+    const typo = await request(app)
+      .post('/api/vendors')
+      .set('Cookie', admin.cookie)
+      .send({ name: 'Typo Vendor', state: 'Gujrat' });
+    expect(typo.status).toBe(400);
+    expect(typo.body.error).toMatch(/unknown state/i);
+
+    // Alias Orissa resolves to Odisha code 21 without a GSTIN
+    const alias = await request(app)
+      .post('/api/vendors')
+      .set('Cookie', admin.cookie)
+      .send({ name: 'Alias Vendor', state: 'Orissa' });
+    expect(alias.status).toBe(201);
+    expect(alias.body.data.stateCode).toBe('21');
+
+    // NCT of Delhi alias resolves to 07
+    const delhi = await request(app)
+      .post('/api/vendors')
+      .set('Cookie', admin.cookie)
+      .send({ name: 'Delhi Vendor', state: 'NCT of Delhi' });
+    expect(delhi.status).toBe(201);
+    expect(delhi.body.data.stateCode).toBe('07');
+
+    // GSTIN prefix/state mismatch rejected
+    const mismatch = await request(app)
+      .post('/api/vendors')
+      .set('Cookie', admin.cookie)
+      .send({ name: 'Mismatch Vendor', state: 'Gujarat', gstin: '27FSQPK8765M1ZI' });
+    expect(mismatch.status).toBe(400);
+    expect(mismatch.body.error).toMatch(/does not match/i);
+
+    // Unknown GSTIN prefix rejected
+    const unknownPrefix = await request(app)
+      .post('/api/vendors')
+      .set('Cookie', admin.cookie)
+      .send({ name: 'Nowhere Vendor', gstin: '99ABCDE1234F1Z5' });
+    expect(unknownPrefix.status).toBe(400);
+
+    // PO with a typo vendor state is rejected too
+    const badPo = await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', admin.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-20',
+        vendorName: 'Typo PO Vendor',
+        vendorState: 'Gujrat',
+        status: 'Approved',
+        items: [{ description: 'Item', qty: 1, unit: 'Pcs', rate: 100, taxPercent: 18 }],
+      });
+    expect(badPo.status).toBe(400);
+    expect(badPo.body.error).toMatch(/unknown state/i);
+  });
+
+  it('fix 3: company settings re-derive stateCode on state change and reject unknown states', async () => {
+    const admin = await createAndLoginUser({
+      name: 'Settings Admin',
+      email: 'fix3-settings@test.local',
+      isAdmin: true,
+    });
+
+    const typo = await request(app)
+      .put('/api/settings')
+      .set('Cookie', admin.cookie)
+      .send({ state: 'Gujrat' });
+    expect(typo.status).toBe(400);
+    expect(typo.body.error).toMatch(/unknown state/i);
+
+    // State + matching GSTIN: code derived from GSTIN prefix
+    const mh = await request(app)
+      .put('/api/settings')
+      .set('Cookie', admin.cookie)
+      .send({ state: 'Maharashtra', gstin: '27FSQPK8765M1ZI' });
+    expect(mh.status).toBe(200);
+    expect(mh.body.data.stateCode).toBe('27');
+
+    // Changing only the state (GSTIN cleared) re-derives from the name
+    const cleared = await request(app)
+      .put('/api/settings')
+      .set('Cookie', admin.cookie)
+      .send({ gstin: '' });
+    expect(cleared.status).toBe(200);
+
+    const gj = await request(app)
+      .put('/api/settings')
+      .set('Cookie', admin.cookie)
+      .send({ state: 'Gujarat' });
+    expect(gj.status).toBe(200);
+    expect(gj.body.data.stateCode).toBe('24');
+
+    // Mismatched GSTIN vs state rejected
+    const mismatch = await request(app)
+      .put('/api/settings')
+      .set('Cookie', admin.cookie)
+      .send({ state: 'Gujarat', gstin: '27FSQPK8765M1ZI' });
+    expect(mismatch.status).toBe(400);
+  });
 });

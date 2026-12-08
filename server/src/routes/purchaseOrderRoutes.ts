@@ -19,7 +19,7 @@ import {
 } from '../services/poNumberService';
 import { createGoodsReceiptForPO } from '../services/goodsReceiptService';
 import { StockLedgerError } from '../services/stockLedgerService';
-import { resolveStateCode, resolveTaxType } from '../utils/gst';
+import { resolveStateCode, resolveTaxType, validateAndDeriveStateCode } from '../utils/gst';
 import { recordAudit, getClientIp } from '../services/auditService';
 
 const router = Router();
@@ -317,6 +317,18 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       vendorRecord = existingVendor;
     }
 
+    // Phase 5 fix 3: reject unknown vendor states / GSTIN-state mismatches
+    if ((data.vendorState || '').trim() || (data.vendorGstNo || '').trim()) {
+      const stateCheck = validateAndDeriveStateCode({
+        state: data.vendorState,
+        gstin: data.vendorGstNo,
+      });
+      if (stateCheck.error) {
+        res.status(400).json({ success: false, error: stateCheck.error });
+        return;
+      }
+    }
+
     const isFinalisingCreate = data.status !== 'Draft' && data.status !== 'Cancelled';
     const taxContext = await resolvePoTaxContext({
       companyState: data.state,
@@ -589,6 +601,19 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
     // Phase 5 step 2: GST split is (re)calculated only when finalising or
     // when lines are being written; otherwise stored values are preserved
     // (old POs are never recalculated on unrelated edits).
+    // Phase 5 fix 3: reject unknown vendor states / GSTIN-state mismatches
+    // on the effective (payload-or-stored) values when either is supplied.
+    if ((data.vendorState || '').trim() || (data.vendorGstNo || '').trim()) {
+      const stateCheck = validateAndDeriveStateCode({
+        state: data.vendorState || existing.vendorState,
+        gstin: data.vendorGstNo || existing.vendorGstNo,
+      });
+      if (stateCheck.error) {
+        res.status(400).json({ success: false, error: stateCheck.error });
+        return;
+      }
+    }
+
     const vendorRecordForTax = resolvedVendorId
       ? await prisma.vendor.findUnique({ where: { id: resolvedVendorId } })
       : null;

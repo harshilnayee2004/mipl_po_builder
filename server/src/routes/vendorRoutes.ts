@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { prisma } from '../config/db';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { serializeVendor } from '../utils/poHelpers';
-import { isValidGstin, normalizeGstin, stateCodeFromGstin } from '../utils/gst';
+import { isValidGstin, normalizeGstin, validateAndDeriveStateCode } from '../utils/gst';
 
 const router = Router();
 
@@ -96,8 +96,17 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       res.status(400).json({ success: false, error: 'Invalid GSTIN format' });
       return;
     }
-    const derivedStateCode = stateCodeFromGstin(data.gstin);
-    if (derivedStateCode) data.stateCode = derivedStateCode;
+    // Phase 5 fix 3: unknown state names / GSTIN prefixes / mismatches rejected
+    const stateCheck = validateAndDeriveStateCode({
+      state: data.state,
+      stateCode: data.stateCode,
+      gstin: data.gstin,
+    });
+    if (stateCheck.error) {
+      res.status(400).json({ success: false, error: stateCheck.error });
+      return;
+    }
+    data.stateCode = stateCheck.stateCode;
 
     const code =
       data.code ||
@@ -167,8 +176,24 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
         res.status(400).json({ success: false, error: 'Invalid GSTIN format' });
         return;
       }
-      const derivedStateCode = stateCodeFromGstin(updateData.gstin as string);
-      if (derivedStateCode) updateData.stateCode = derivedStateCode;
+    }
+    // Phase 5 fix 3: validate the effective state/GSTIN combination and
+    // re-derive stateCode whenever state or GSTIN changes.
+    if (
+      updateData.state !== undefined ||
+      updateData.gstin !== undefined ||
+      updateData.stateCode !== undefined
+    ) {
+      const stateCheck = validateAndDeriveStateCode({
+        state: (updateData.state as string | undefined) ?? existing.state,
+        stateCode: (updateData.stateCode as string | undefined) ?? existing.stateCode,
+        gstin: (updateData.gstin as string | undefined) ?? existing.gstin,
+      });
+      if (stateCheck.error) {
+        res.status(400).json({ success: false, error: stateCheck.error });
+        return;
+      }
+      updateData.stateCode = stateCheck.stateCode;
     }
 
     const vendor = await prisma.vendor.update({
