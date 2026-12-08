@@ -1,0 +1,641 @@
+import { Router, Response, NextFunction } from 'express';
+import fs from 'fs';
+import path from 'path';
+import multer from 'multer';
+import { z } from 'zod';
+import { prisma } from '../config/db';
+import { AuthRequest } from '../middleware/authMiddleware';
+import {
+  calculatePOFinancials,
+  generateTempPoNumber,
+  recalculateVendorTotals,
+  serializeActivityLog,
+  serializePurchaseOrder,
+} from '../utils/poHelpers';
+
+const router = Router();
+
+const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
+if (!fs.existsSync(UPLOADS_DIR)) {
+  fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => {
+    if (!fs.existsSync(UPLOADS_DIR)) {
+      fs.mkdirSync(UPLOADS_DIR, { recursive: true });
+    }
+    cb(null, UPLOADS_DIR);
+  },
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname).replace(/[^a-zA-Z0-9.]/g, '');
+    cb(null, `${Date.now()}-${Math.random().toString(36).slice(2, 10)}${ext}`);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 10 * 1024 * 1024 },
+});
+
+const poItemSchema = z.object({
+  productId: z.string().nullable().optional(),
+  srNo: z.number().int().min(1).optional(),
+  description: z.string().trim().min(1, 'Item description is required').max(2000),
+  qty: z.number().min(0),
+  unit: z.string().trim().min(1).max(40).optional().default('Pcs'),
+  rate: z.number().min(0),
+  discountPercent: z.number().min(0).max(100).optional().default(0),
+  taxPercent: z.number().min(0).max(100).optional().default(18),
+});
+
+const milestoneSchema = z.object({
+  id: z.string().optional(),
+  percentage: z.number().min(0).max(100).optional().default(0),
+  condition: z.string(),
+  dueDate: z.string().optional().default(''),
+});
+
+const poStatusEnum = z.enum(['Draft', 'Pending', 'Approved', 'Sent', 'Completed', 'Cancelled']);
+
+const poCreateSchema = z.object({
+  poNumber: z.string().trim().max(120).optional(),
+  poDate: z.string().trim().min(1, 'PO date is required').max(30),
+  dateOfSupply: z.string().trim().min(1, 'Date of supply is required').max(30),
+  reverseCharge: z.enum(['Y', 'N']).optional().default('N'),
+  state: z.string().trim().max(100).optional().default('Gujarat'),
+  stateCode: z.string().trim().max(10).optional().default('24'),
+  panNo: z.string().trim().max(30).optional().default(''),
+  fax: z.string().trim().max(100).nullable().optional(),
+  phone: z.string().trim().max(100).nullable().optional(),
+  email: z.string().trim().max(200).nullable().optional(),
+  currency: z.string().trim().max(10).optional().default('INR'),
+  vendorId: z.string().nullable().optional(),
+  vendorName: z.string().trim().min(1, 'Vendor name is required').max(200),
+  contactPerson: z.string().trim().max(150).optional().default(''),
+  vendorPhone: z.string().trim().max(50).optional().default(''),
+  vendorEmail: z.string().trim().max(200).optional().default(''),
+  vendorAddress: z.string().trim().max(500).optional().default(''),
+  vendorGstNo: z.string().trim().max(40).optional().default(''),
+  vendorState: z.string().trim().max(100).optional().default(''),
+  deliveryAddress: z.string().trim().max(1000).optional().default(''),
+  billingAddress: z.string().trim().max(1000).optional().default(''),
+  taxRate: z.number().min(0).max(100).optional().default(18),
+  amountInWords: z.string().trim().max(500).optional().default(''),
+  paymentTermsMilestones: z.array(milestoneSchema).optional().default([]),
+  termsAndConditions: z.array(z.string()).optional().default([]),
+  notes: z.string().trim().max(2000).nullable().optional(),
+  status: poStatusEnum.optional().default('Draft'),
+  items: z.array(poItemSchema).min(1, 'At least one PO line item is required'),
+});
+
+const poUpdateSchema = poCreateSchema.partial();
+
+const poStatusUpdateSchema = z.object({
+  status: poStatusEnum,
+});
+
+// GET /api/purchase-orders/activity-logs
+router.get('/activity-logs', async (_req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const logs = await prisma.pOActivityLog.findMany({
+      orderBy: { timestamp: 'desc' },
+      take: 300,
+    });
+    res.json({ success: true, data: logs.map(serializeActivityLog) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/purchase-orders
+router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const { status, vendorId, search } = req.query;
+    const where: any = { isDeleted: false };
+
+    if (status && typeof status === 'string' && status !== 'ALL') {
+      where.status = status;
+    }
+    if (vendorId && typeof vendorId === 'string' && vendorId !== 'ALL') {
+      where.vendorId = vendorId;
+    }
+    if (search && typeof search === 'string' && search.trim()) {
+      const q = search.trim();
+      where.OR = [
+        { poNumber: { contains: q, mode: 'insensitive' } },
+        { vendorName: { contains: q, mode: 'insensitive' } },
+        { createdByName: { contains: q, mode: 'insensitive' } },
+      ];
+    }
+
+    const pos = await prisma.purchaseOrder.findMany({
+      where,
+      include: {
+        items: { orderBy: { srNo: 'asc' } },
+        attachments: { orderBy: { uploadedAt: 'desc' } },
+        createdBy: { select: { id: true, name: true, email: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    res.json({ success: true, data: pos.map(serializePurchaseOrder) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/purchase-orders/:id
+router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const po = await prisma.purchaseOrder.findFirst({
+      where: { id: req.params.id, isDeleted: false },
+      include: {
+        items: { orderBy: { srNo: 'asc' } },
+        attachments: { orderBy: { uploadedAt: 'desc' } },
+        activityLogs: { orderBy: { timestamp: 'desc' } },
+        createdBy: { select: { id: true, name: true, email: true } },
+      },
+    });
+
+    if (!po) {
+      res.status(404).json({ success: false, error: 'Purchase Order not found' });
+      return;
+    }
+
+    res.json({
+      success: true,
+      data: {
+        ...serializePurchaseOrder(po),
+        activityLogs: po.activityLogs.map(serializeActivityLog),
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/purchase-orders
+router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const parsed = poCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: parsed.error.issues[0]?.message || 'Invalid Purchase Order payload',
+      });
+      return;
+    }
+
+    const data = parsed.data;
+    const actorName = req.user!.name || req.user!.email;
+
+    // Resolve vendorId if provided; verify it exists or set null if unknown mock id
+    let resolvedVendorId: string | null = null;
+    if (data.vendorId) {
+      const existingVendor = await prisma.vendor.findUnique({ where: { id: data.vendorId } });
+      if (!existingVendor) {
+        res.status(400).json({ success: false, error: 'Referenced vendorId does not exist' });
+        return;
+      }
+      resolvedVendorId = existingVendor.id;
+    }
+
+    const financials = calculatePOFinancials(data.items, data.taxRate);
+
+    const created = await prisma.$transaction(async (tx) => {
+      const poNumber =
+        data.poNumber && data.poNumber.length > 0
+          ? data.poNumber
+          : await generateTempPoNumber(tx);
+
+      const po = await tx.purchaseOrder.create({
+        data: {
+          poNumber,
+          poDate: data.poDate,
+          dateOfSupply: data.dateOfSupply,
+          reverseCharge: data.reverseCharge,
+          state: data.state,
+          stateCode: data.stateCode,
+          panNo: data.panNo,
+          fax: data.fax ?? null,
+          phone: data.phone ?? null,
+          email: data.email ?? null,
+          currency: data.currency,
+          vendorId: resolvedVendorId,
+          vendorName: data.vendorName,
+          contactPerson: data.contactPerson,
+          vendorPhone: data.vendorPhone,
+          vendorEmail: data.vendorEmail,
+          vendorAddress: data.vendorAddress,
+          vendorGstNo: data.vendorGstNo,
+          vendorState: data.vendorState,
+          deliveryAddress: data.deliveryAddress,
+          billingAddress: data.billingAddress,
+          subtotal: financials.subtotal,
+          taxRate: financials.taxRate,
+          taxAmount: financials.taxAmount,
+          roundOff: financials.roundOff,
+          grandTotal: financials.grandTotal,
+          amountInWords: data.amountInWords,
+          paymentTermsMilestones: data.paymentTermsMilestones,
+          termsAndConditions: data.termsAndConditions,
+          notes: data.notes ?? null,
+          status: data.status,
+          createdById: req.user!.id,
+          createdByName: actorName,
+          items: {
+            create: financials.items,
+          },
+        },
+        include: {
+          items: { orderBy: { srNo: 'asc' } },
+          attachments: true,
+          createdBy: { select: { id: true, name: true, email: true } },
+        },
+      });
+
+      await tx.pOActivityLog.create({
+        data: {
+          poId: po.id,
+          poNumber: po.poNumber,
+          actorId: req.user!.id,
+          actorName,
+          action: 'Created',
+          details: `Created Purchase Order (${po.status}) for ${po.vendorName} worth ₹${financials.grandTotal.toLocaleString('en-IN')}`,
+        },
+      });
+
+      await recalculateVendorTotals(tx, resolvedVendorId);
+
+      return po;
+    });
+
+    res.status(201).json({ success: true, data: serializePurchaseOrder(created) });
+  } catch (error: any) {
+    if (error.code === 'P2002') {
+      res.status(409).json({ success: false, error: 'A Purchase Order with this PO number already exists' });
+      return;
+    }
+    next(error);
+  }
+});
+
+// PUT /api/purchase-orders/:id
+router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const parsed = poUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: parsed.error.issues[0]?.message || 'Invalid Purchase Order update payload',
+      });
+      return;
+    }
+
+    const existing = await prisma.purchaseOrder.findFirst({
+      where: { id: req.params.id, isDeleted: false },
+      include: { items: { orderBy: { srNo: 'asc' } } },
+    });
+
+    if (!existing) {
+      res.status(404).json({ success: false, error: 'Purchase Order not found' });
+      return;
+    }
+
+    const data = parsed.data;
+    const actorName = req.user!.name || req.user!.email;
+
+    let resolvedVendorId: string | null = existing.vendorId;
+    if (data.vendorId !== undefined) {
+      if (data.vendorId === null || data.vendorId === '') {
+        resolvedVendorId = null;
+      } else {
+        const v = await prisma.vendor.findUnique({ where: { id: data.vendorId } });
+        if (!v) {
+          res.status(400).json({ success: false, error: 'Referenced vendorId does not exist' });
+          return;
+        }
+        resolvedVendorId = v.id;
+      }
+    }
+
+    const itemsSource =
+      data.items ??
+      existing.items.map((item) => ({
+        productId: item.productId,
+        srNo: item.srNo,
+        description: item.description,
+        qty: Number(item.qty),
+        unit: item.unit,
+        rate: Number(item.rate),
+        discountPercent: Number(item.discountPercent),
+        taxPercent: Number(item.taxPercent),
+      }));
+
+    const financials = calculatePOFinancials(
+      itemsSource,
+      data.taxRate ?? Number(existing.taxRate)
+    );
+
+    const updated = await prisma.$transaction(async (tx) => {
+      if (data.items) {
+        await tx.pOItem.deleteMany({ where: { poId: existing.id } });
+      }
+
+      const po = await tx.purchaseOrder.update({
+        where: { id: existing.id },
+        data: {
+          ...(data.poNumber !== undefined && data.poNumber.length > 0 ? { poNumber: data.poNumber } : {}),
+          ...(data.poDate !== undefined ? { poDate: data.poDate } : {}),
+          ...(data.dateOfSupply !== undefined ? { dateOfSupply: data.dateOfSupply } : {}),
+          ...(data.reverseCharge !== undefined ? { reverseCharge: data.reverseCharge } : {}),
+          ...(data.state !== undefined ? { state: data.state } : {}),
+          ...(data.stateCode !== undefined ? { stateCode: data.stateCode } : {}),
+          ...(data.panNo !== undefined ? { panNo: data.panNo } : {}),
+          ...(data.fax !== undefined ? { fax: data.fax } : {}),
+          ...(data.phone !== undefined ? { phone: data.phone } : {}),
+          ...(data.email !== undefined ? { email: data.email } : {}),
+          ...(data.currency !== undefined ? { currency: data.currency } : {}),
+          vendorId: resolvedVendorId,
+          ...(data.vendorName !== undefined ? { vendorName: data.vendorName } : {}),
+          ...(data.contactPerson !== undefined ? { contactPerson: data.contactPerson } : {}),
+          ...(data.vendorPhone !== undefined ? { vendorPhone: data.vendorPhone } : {}),
+          ...(data.vendorEmail !== undefined ? { vendorEmail: data.vendorEmail } : {}),
+          ...(data.vendorAddress !== undefined ? { vendorAddress: data.vendorAddress } : {}),
+          ...(data.vendorGstNo !== undefined ? { vendorGstNo: data.vendorGstNo } : {}),
+          ...(data.vendorState !== undefined ? { vendorState: data.vendorState } : {}),
+          ...(data.deliveryAddress !== undefined ? { deliveryAddress: data.deliveryAddress } : {}),
+          ...(data.billingAddress !== undefined ? { billingAddress: data.billingAddress } : {}),
+          subtotal: financials.subtotal,
+          taxRate: financials.taxRate,
+          taxAmount: financials.taxAmount,
+          roundOff: financials.roundOff,
+          grandTotal: financials.grandTotal,
+          ...(data.amountInWords !== undefined ? { amountInWords: data.amountInWords } : {}),
+          ...(data.paymentTermsMilestones !== undefined
+            ? { paymentTermsMilestones: data.paymentTermsMilestones }
+            : {}),
+          ...(data.termsAndConditions !== undefined
+            ? { termsAndConditions: data.termsAndConditions }
+            : {}),
+          ...(data.notes !== undefined ? { notes: data.notes } : {}),
+          ...(data.status !== undefined ? { status: data.status } : {}),
+          ...(data.items ? { items: { create: financials.items } } : {}),
+        },
+        include: {
+          items: { orderBy: { srNo: 'asc' } },
+          attachments: { orderBy: { uploadedAt: 'desc' } },
+          createdBy: { select: { id: true, name: true, email: true } },
+        },
+      });
+
+      await tx.pOActivityLog.create({
+        data: {
+          poId: po.id,
+          poNumber: po.poNumber,
+          actorId: req.user!.id,
+          actorName,
+          action: 'Edited',
+          details: 'Updated Purchase Order details.',
+        },
+      });
+
+      if (existing.vendorId && existing.vendorId !== resolvedVendorId) {
+        await recalculateVendorTotals(tx, existing.vendorId);
+      }
+      await recalculateVendorTotals(tx, resolvedVendorId);
+
+      return po;
+    });
+
+    res.json({ success: true, data: serializePurchaseOrder(updated) });
+  } catch (error: any) {
+    if (error.code === 'P2002') {
+      res.status(409).json({ success: false, error: 'A Purchase Order with this PO number already exists' });
+      return;
+    }
+    next(error);
+  }
+});
+
+// PATCH /api/purchase-orders/:id/status
+router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const parsed = poStatusUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, error: 'Invalid PO status value' });
+      return;
+    }
+
+    const existing = await prisma.purchaseOrder.findFirst({
+      where: { id: req.params.id, isDeleted: false },
+    });
+    if (!existing) {
+      res.status(404).json({ success: false, error: 'Purchase Order not found' });
+      return;
+    }
+
+    const nextStatus = parsed.data.status;
+    const actorName = req.user!.name || req.user!.email;
+    const actionType =
+      nextStatus === 'Approved' ? 'Approved' : nextStatus === 'Sent' ? 'Sent' : 'Status Changed';
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const po = await tx.purchaseOrder.update({
+        where: { id: existing.id },
+        data: { status: nextStatus },
+        include: {
+          items: { orderBy: { srNo: 'asc' } },
+          attachments: { orderBy: { uploadedAt: 'desc' } },
+          createdBy: { select: { id: true, name: true, email: true } },
+        },
+      });
+
+      await tx.pOActivityLog.create({
+        data: {
+          poId: po.id,
+          poNumber: po.poNumber,
+          actorId: req.user!.id,
+          actorName,
+          action: actionType,
+          details: `Status changed from ${existing.status} to ${nextStatus}`,
+        },
+      });
+
+      await recalculateVendorTotals(tx, po.vendorId);
+
+      return po;
+    });
+
+    res.json({ success: true, data: serializePurchaseOrder(updated) });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// DELETE /api/purchase-orders/:id (soft delete / cancel + reverse vendor totals)
+router.delete('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const existing = await prisma.purchaseOrder.findFirst({
+      where: { id: req.params.id, isDeleted: false },
+    });
+    if (!existing) {
+      res.status(404).json({ success: false, error: 'Purchase Order not found' });
+      return;
+    }
+
+    const actorName = req.user!.name || req.user!.email;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.purchaseOrder.update({
+        where: { id: existing.id },
+        data: {
+          isDeleted: true,
+          deletedAt: new Date(),
+          status: 'Cancelled',
+        },
+      });
+
+      await tx.pOActivityLog.create({
+        data: {
+          poId: existing.id,
+          poNumber: existing.poNumber,
+          actorId: req.user!.id,
+          actorName,
+          action: 'Status Changed',
+          details: 'Purchase Order deleted / cancelled',
+        },
+      });
+
+      await recalculateVendorTotals(tx, existing.vendorId);
+    });
+
+    res.json({ success: true, message: `Purchase Order ${existing.poNumber} deleted` });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// POST /api/purchase-orders/:id/attachments - Upload file to server/uploads and save metadata
+router.post(
+  '/:id/attachments',
+  upload.single('file'),
+  async (req: AuthRequest, res: Response, next: NextFunction) => {
+    try {
+      const po = await prisma.purchaseOrder.findFirst({
+        where: { id: req.params.id, isDeleted: false },
+      });
+
+      if (!po) {
+        if (req.file && fs.existsSync(req.file.path)) {
+          fs.unlinkSync(req.file.path);
+        }
+        res.status(404).json({ success: false, error: 'Purchase Order not found' });
+        return;
+      }
+
+      if (!req.file) {
+        res.status(400).json({ success: false, error: 'File is required' });
+        return;
+      }
+
+      const actorName = req.user!.name || req.user!.email;
+
+      const attachment = await prisma.$transaction(async (tx) => {
+        const created = await tx.pOAttachment.create({
+          data: {
+            poId: po.id,
+            name: req.file!.originalname,
+            storedName: req.file!.filename,
+            mimeType: req.file!.mimetype || 'application/octet-stream',
+            size: req.file!.size,
+            uploadedById: req.user!.id,
+          },
+        });
+
+        await tx.pOActivityLog.create({
+          data: {
+            poId: po.id,
+            poNumber: po.poNumber,
+            actorId: req.user!.id,
+            actorName,
+            action: 'Attachment Uploaded',
+            details: `Uploaded attachment "${req.file!.originalname}"`,
+          },
+        });
+
+        return created;
+      });
+
+      res.status(201).json({
+        success: true,
+        data: {
+          id: attachment.id,
+          name: attachment.name,
+          size: attachment.size,
+          type: attachment.mimeType,
+          uploadedAt: attachment.uploadedAt,
+          url: `/api/purchase-orders/${po.id}/attachments/${attachment.id}`,
+        },
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+// GET /api/purchase-orders/:id/attachments/:attachmentId
+router.get('/:id/attachments/:attachmentId', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const attachment = await prisma.pOAttachment.findFirst({
+      where: {
+        id: req.params.attachmentId,
+        poId: req.params.id,
+      },
+    });
+    if (!attachment) {
+      res.status(404).json({ success: false, error: 'Attachment not found' });
+      return;
+    }
+
+    const filePath = path.resolve(UPLOADS_DIR, path.basename(attachment.storedName));
+    if (!fs.existsSync(filePath)) {
+      res.status(404).json({ success: false, error: 'Attachment file missing on server' });
+      return;
+    }
+
+    res.download(filePath, attachment.name);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// DELETE /api/purchase-orders/:id/attachments/:attachmentId
+router.delete('/:id/attachments/:attachmentId', async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const attachment = await prisma.pOAttachment.findFirst({
+      where: {
+        id: req.params.attachmentId,
+        poId: req.params.id,
+      },
+    });
+    if (!attachment) {
+      res.status(404).json({ success: false, error: 'Attachment not found' });
+      return;
+    }
+
+    await prisma.pOAttachment.delete({ where: { id: attachment.id } });
+
+    const filePath = path.resolve(UPLOADS_DIR, path.basename(attachment.storedName));
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+
+    res.json({ success: true, message: 'Attachment deleted' });
+  } catch (error) {
+    next(error);
+  }
+});
+
+export default router;
