@@ -144,7 +144,6 @@ const MainLayout: React.FC = () => {
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
         onNewPO={handleNewPO}
-        onRequestLogout={() => setIsLogoutModalOpen(true)}
       />
 
       {/* Main Content Viewport */}
@@ -300,9 +299,11 @@ const MainLayout: React.FC = () => {
             </div>
 
             {/* Document Rendering */}
-            <div className="bg-slate-200 p-4 sm:p-8 rounded-xl overflow-x-auto flex justify-center">
-              <div className="bg-white shadow-2xl border border-slate-300 rounded max-w-[820px] w-full">
-                <PurchaseOrderDocument po={activePreviewPO} settings={companySettings} id="po-modal-print-root" />
+            <div className="bg-slate-200 p-4 sm:p-8 rounded-xl overflow-x-auto">
+              <div className="min-w-full w-fit mx-auto">
+                <div className="bg-white shadow-2xl border border-slate-300 rounded max-w-[820px] w-full">
+                  <PurchaseOrderDocument po={activePreviewPO} settings={companySettings} id="po-modal-print-root" />
+                </div>
               </div>
             </div>
 

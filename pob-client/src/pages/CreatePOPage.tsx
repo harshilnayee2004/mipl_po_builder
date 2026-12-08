@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Plus,
@@ -53,11 +53,15 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
   // Layout View Mode: 'split' | 'form' | 'preview'
   const [viewMode, setViewMode] = useState<'split' | 'form' | 'preview'>('split');
+  const previewContainerRef = useRef<HTMLDivElement>(null);
+  const docContentRef = useRef<HTMLDivElement>(null);
+  const [documentHeight, setDocumentHeight] = useState<number>(1120);
+
   const [zoomLevel, setZoomLevel] = useState<number>(() => {
     const savedZoom = localStorage.getItem('po_preview_zoom');
     if (savedZoom) {
       const parsed = parseInt(savedZoom, 10);
-      if (!isNaN(parsed) && parsed >= 50 && parsed <= 150) {
+      if (!isNaN(parsed) && parsed >= 40 && parsed <= 150) {
         return parsed;
       }
     }
@@ -67,6 +71,42 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
   useEffect(() => {
     localStorage.setItem('po_preview_zoom', zoomLevel.toString());
   }, [zoomLevel]);
+
+  const handleFitToWidth = useCallback(() => {
+    if (previewContainerRef.current) {
+      const containerWidth = previewContainerRef.current.clientWidth;
+      const availableWidth = Math.max(containerWidth - 36, 200);
+      const fit = Math.min(130, Math.max(45, Math.floor((availableWidth / 794) * 100)));
+      setZoomLevel(fit);
+    }
+  }, []);
+
+  // Measure document height dynamically
+  useEffect(() => {
+    if (!docContentRef.current) return;
+    const observer = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.target === docContentRef.current) {
+          setDocumentHeight(Math.max(entry.contentRect.height, 1000));
+        }
+      }
+    });
+    observer.observe(docContentRef.current);
+    return () => observer.disconnect();
+  }, []);
+
+  // Auto-fit on first load in split mode if zoom would overflow
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (previewContainerRef.current && viewMode === 'split') {
+        const containerWidth = previewContainerRef.current.clientWidth;
+        if (containerWidth < 820 && (!localStorage.getItem('po_preview_zoom') || zoomLevel >= 90)) {
+          handleFitToWidth();
+        }
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [viewMode, handleFitToWidth]);
 
   const [isExportingPDF, setIsExportingPDF] = useState<boolean>(false);
   const [showReminderSetup, setShowReminderSetup] = useState<boolean>(false);
@@ -1221,21 +1261,31 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
                 {/* Zoom Controls */}
                 <div className="flex items-center gap-1.5">
+                  <button
+                    onClick={handleFitToWidth}
+                    title="Fit to Width"
+                    className="px-2 py-0.5 rounded text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors border border-slate-700"
+                  >
+                    Fit
+                  </button>
+                  <button
+                    onClick={() => setZoomLevel(100)}
+                    title="100% Scale"
+                    className="px-1.5 py-0.5 rounded text-[11px] font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white transition-colors border border-slate-700"
+                  >
+                    100%
+                  </button>
                   <div className="flex items-center bg-slate-800 rounded p-0.5 text-xs text-slate-300 border border-slate-700">
                     <button
-                      onClick={() => setZoomLevel(prev => Math.max(50, prev - 10))}
+                      onClick={() => setZoomLevel(prev => Math.max(40, prev - 10))}
                       title="Zoom Out"
                       className="p-1 hover:bg-slate-700 rounded transition-colors"
                     >
                       <ZoomOut className="w-3 h-3" />
                     </button>
-                    <button
-                      onClick={() => setZoomLevel(95)}
-                      title="Reset Zoom (95%)"
-                      className="px-1.5 font-mono text-[10px] hover:text-white transition-colors"
-                    >
+                    <span className="px-1.5 font-mono text-[10px] text-slate-200">
                       {zoomLevel}%
-                    </button>
+                    </span>
                     <button
                       onClick={() => setZoomLevel(prev => Math.min(150, prev + 10))}
                       title="Zoom In"
@@ -1248,12 +1298,34 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
               </div>
 
               {/* Document Render Area */}
-              <div className="p-4 sm:p-5 bg-slate-900/90 overflow-y-auto overflow-x-auto flex-1 flex justify-center items-start">
-                <div
-                  className="bg-white shadow-2xl border border-slate-300 rounded transition-transform duration-150 origin-top"
-                  style={{ transform: `scale(${zoomLevel / 100})`, width: '820px', minWidth: '820px' }}
-                >
-                  <PurchaseOrderDocument po={livePO} settings={{ ...companySettings, jurisdictionCity }} id="po-print-root" />
+              <div
+                ref={previewContainerRef}
+                className="p-4 sm:p-5 bg-slate-900/90 overflow-y-auto overflow-x-auto flex-1"
+              >
+                <div className="min-w-full w-fit mx-auto flex flex-col items-center">
+                  <div
+                    style={{
+                      width: `${Math.round(794 * (zoomLevel / 100))}px`,
+                      height: `${Math.round(documentHeight * (zoomLevel / 100))}px`,
+                      position: 'relative',
+                    }}
+                    className="transition-all duration-150"
+                  >
+                    <div
+                      ref={docContentRef}
+                      className="bg-white shadow-2xl border border-slate-300 rounded origin-top-left"
+                      style={{
+                        width: '794px',
+                        minWidth: '794px',
+                        transform: `scale(${zoomLevel / 100})`,
+                        position: 'absolute',
+                        top: 0,
+                        left: 0,
+                      }}
+                    >
+                      <PurchaseOrderDocument po={livePO} settings={{ ...companySettings, jurisdictionCity }} id="po-print-root" />
+                    </div>
+                  </div>
                 </div>
               </div>
 

@@ -1,5 +1,18 @@
-import React, { useState } from 'react';
-import { Package, Search, Plus, RefreshCw, Edit2, Trash2, Loader2, FileText, Tag } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import {
+  Package,
+  Search,
+  Plus,
+  RefreshCw,
+  Edit3,
+  Trash2,
+  Loader2,
+  FileText,
+  Tag,
+  Boxes,
+  Layers,
+  X,
+} from 'lucide-react';
 import { useInventory } from '../context/InventoryContext';
 import { useAuth } from '../context/AuthContext';
 import type { InventoryItem } from '../types/inventory';
@@ -7,12 +20,29 @@ import { inventoryApi } from '../services/inventoryApi';
 import { useNavigate } from 'react-router-dom';
 
 // shadcn UI Components
-import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
-import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table';
+import {
+  Table,
+  TableHeader,
+  TableBody,
+  TableHead,
+  TableRow,
+  TableCell,
+} from '@/components/ui/table';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 
 interface ItemsPageProps {
   onOpenAddItem: (defaultProjectId?: string | null) => void;
@@ -39,86 +69,238 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
 
   const [search, setSearch] = useState('');
   const [sourceFilter, setSourceFilter] = useState<'ALL' | 'MANUAL' | 'PO'>('ALL');
-
-  // Filter items logic
-  const filteredItems = items.filter((item) => {
-    // Project filter
-    if (selectedProjectId === 'GENERAL') {
-      if (item.projectId !== null) return false;
-    } else if (selectedProjectId && selectedProjectId !== 'ALL') {
-      if (item.projectId !== selectedProjectId) return false;
-    }
-
-    // Source filter
-    if (sourceFilter !== 'ALL') {
-      if (item.sourceType !== sourceFilter) return false;
-    }
-
-    // Search query
-    if (search.trim()) {
-      const q = search.toLowerCase();
-      const matchName = item.name.toLowerCase().includes(q);
-      const matchPart = item.partNumber ? item.partNumber.toLowerCase().includes(q) : false;
-      const matchDesc = item.description ? item.description.toLowerCase().includes(q) : false;
-      return matchName || matchPart || matchDesc;
-    }
-
-    return true;
-  });
+  const [deleteConfirmItem, setDeleteConfirmItem] = useState<InventoryItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const activeProject = projects.find((p) => p.id === selectedProjectId);
-  const canEditCurrentScope = selectedProjectId === 'GENERAL' || selectedProjectId === 'ALL'
-    ? user?.hasImsAccess || user?.isAdmin
-    : canEditProject(selectedProjectId);
+  const canEditCurrentScope =
+    selectedProjectId === 'GENERAL' || selectedProjectId === 'ALL'
+      ? user?.hasImsAccess || user?.isAdmin
+      : canEditProject(selectedProjectId);
 
-  const handleDeleteItem = async (item: InventoryItem) => {
-    if (!window.confirm(`Are you sure you want to delete inventory item '${item.name}'?`)) {
-      return;
-    }
+  // Filter items logic
+  const filteredItems = useMemo(() => {
+    return items.filter((item) => {
+      // Project filter
+      if (selectedProjectId === 'GENERAL') {
+        if (item.projectId !== null) return false;
+      } else if (selectedProjectId && selectedProjectId !== 'ALL') {
+        if (item.projectId !== selectedProjectId) return false;
+      }
 
+      // Source filter
+      if (sourceFilter !== 'ALL') {
+        if (item.sourceType !== sourceFilter) return false;
+      }
+
+      // Search query
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const matchName = item.name.toLowerCase().includes(q);
+        const matchPart = item.partNumber ? item.partNumber.toLowerCase().includes(q) : false;
+        const matchDesc = item.description ? item.description.toLowerCase().includes(q) : false;
+        return matchName || matchPart || matchDesc;
+      }
+
+      return true;
+    });
+  }, [items, selectedProjectId, sourceFilter, search]);
+
+  // Statistics calculation for scope
+  const stats = useMemo(() => {
+    const scoped = items.filter((item) => {
+      if (selectedProjectId === 'GENERAL') return item.projectId === null;
+      if (selectedProjectId && selectedProjectId !== 'ALL') return item.projectId === selectedProjectId;
+      return true;
+    });
+
+    const totalQty = scoped.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+    const poSyncedCount = scoped.filter((item) => item.sourceType === 'PO').length;
+    const manualCount = scoped.filter((item) => item.sourceType !== 'PO').length;
+
+    return {
+      totalItems: scoped.length,
+      totalQty,
+      poSyncedCount,
+      manualCount,
+    };
+  }, [items, selectedProjectId]);
+
+  const handleConfirmDeleteItem = async () => {
+    if (!deleteConfirmItem) return;
     try {
-      await inventoryApi.deleteItem(item.id);
-      showToast(`Item '${item.name}' deleted successfully`, 'info');
+      setIsDeleting(true);
+      await inventoryApi.deleteItem(deleteConfirmItem.id);
+      showToast(`Item '${deleteConfirmItem.name}' deleted successfully`, 'info');
+      setDeleteConfirmItem(null);
       await refreshItems();
     } catch (err: any) {
       showToast(err.message || 'Failed to delete item', 'error');
+    } finally {
+      setIsDeleting(false);
     }
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 pb-10">
 
-      {/* Top Header & Filter Controls Card */}
-      <Card className="p-4 sm:p-5 space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-lg font-bold text-foreground flex items-center gap-2">
-              <Package className="w-5 h-5 text-primary" />
-              <span>
-                {selectedProjectId === 'GENERAL'
-                  ? 'General Inventory Items'
-                  : activeProject
-                    ? `Items: ${activeProject.name} (${activeProject.code})`
-                    : 'All Inventory Items'}
-              </span>
+      {/* ── Page Header ─────────────────────────────────────────── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-base font-semibold text-foreground">
+              {selectedProjectId === 'GENERAL'
+                ? 'General Inventory Items'
+                : activeProject
+                  ? `Items: ${activeProject.name}`
+                  : 'All Inventory Items'}
             </h1>
-            <p className="text-xs text-muted-foreground mt-0.5 font-medium">
-              Project item requirement tracking and manual / PO-synced inventory.
-            </p>
+            {activeProject && (
+              <Badge variant="outline" className="font-mono text-[10px] h-4 px-1.5">
+                {activeProject.code}
+              </Badge>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Track requirements, manual stock items, and synchronized PO inventory
+          </p>
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex items-center gap-2 flex-shrink-0">
+          <Button
+            onClick={onOpenPOSync}
+            variant="outline"
+            size="sm"
+            className="gap-1.5 text-xs h-8"
+          >
+            <RefreshCw className="size-3.5 text-indigo-500" />
+            <span>PO Sync</span>
+          </Button>
+
+          {canEditCurrentScope && (
+            <Button
+              onClick={() =>
+                onOpenAddItem(
+                  selectedProjectId === 'ALL' || selectedProjectId === 'GENERAL'
+                    ? null
+                    : selectedProjectId
+                )
+              }
+              size="sm"
+              className="gap-1.5 text-xs h-8"
+            >
+              <Plus className="size-3.5" />
+              <span>Add Item</span>
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* ── Filter Bar & Stats ──────────────────────────────────── */}
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-muted/30 p-2.5 rounded-lg border border-border">
+        {/* Search & Select Controls */}
+        <div className="flex flex-wrap items-center gap-2 flex-1">
+          {/* Search bar */}
+          <div className="relative flex-1 min-w-[200px] max-w-sm">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
+            <Input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search items, part #, desc…"
+              className="pl-8 pr-8 h-8 text-xs bg-background"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3" />
+              </button>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              onClick={onOpenPOSync}
-              variant="outline"
-              size="sm"
-              leftIcon={<RefreshCw className="w-3.5 h-3.5 text-indigo-600" />}
-              className="text-xs"
-            >
-              PO Sync Import
-            </Button>
+          {/* Project View Scope */}
+          <div className="w-[200px] sm:w-[220px]">
+            <Select
+              value={selectedProjectId || 'ALL'}
+              onValueChange={(val) => {
+                if (val === 'ALL') {
+                  navigate('/inventory');
+                } else {
+                  navigate(`/projects/${val}/items`);
+                }
+              }}
+              placeholder="Filter by Project"
+              className="h-8 text-xs bg-background"
+              options={[
+                { value: 'ALL', label: 'All Projects & General' },
+                { value: 'GENERAL', label: 'General Inventory Only' },
+                ...projects.map((p) => ({
+                  value: p.id,
+                  label: `${p.name} (${p.code})`,
+                })),
+              ]}
+            />
+          </div>
 
-            {canEditCurrentScope && (
+          {/* Source Filter */}
+          <div className="w-[130px]">
+            <Select
+              value={sourceFilter}
+              onValueChange={(val) => setSourceFilter(val as 'ALL' | 'MANUAL' | 'PO')}
+              placeholder="All Sources"
+              className="h-8 text-xs bg-background"
+              options={[
+                { value: 'ALL', label: 'All Sources' },
+                { value: 'MANUAL', label: 'Manual Items' },
+                { value: 'PO', label: 'PO Synced' },
+              ]}
+            />
+          </div>
+        </div>
+
+        {/* Quick Scope Metric Pills */}
+        <div className="flex items-center gap-3 text-[11px] text-muted-foreground px-1 self-end md:self-center">
+          <span className="flex items-center gap-1">
+            <Boxes className="size-3 text-muted-foreground/70" />
+            <strong className="text-foreground font-semibold">{stats.totalItems}</strong> items
+          </span>
+          <span className="text-border">|</span>
+          <span className="flex items-center gap-1">
+            <Layers className="size-3 text-muted-foreground/70" />
+            <strong className="text-foreground font-semibold">{stats.totalQty.toLocaleString()}</strong> units
+          </span>
+        </div>
+      </div>
+
+      {/* ── Table Container ─────────────────────────────────────── */}
+      <div className="rounded-lg border border-border bg-background overflow-hidden">
+        {isLoadingItems ? (
+          <div className="flex flex-col items-center justify-center py-16 gap-2 text-muted-foreground">
+            <Loader2 className="size-5 animate-spin text-primary" />
+            <span className="text-xs">Loading inventory items…</span>
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 gap-3 text-muted-foreground">
+            <div className="size-10 rounded-full bg-muted flex items-center justify-center">
+              <Package className="size-5 opacity-50" />
+            </div>
+            <div className="text-center">
+              <p className="text-xs font-medium text-foreground">
+                {search
+                  ? `No inventory items matching "${search}"`
+                  : 'No inventory items registered in this view'}
+              </p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {search
+                  ? 'Try clearing your search query or adjusting filters'
+                  : 'Add manual items or sync purchase orders to get started'}
+              </p>
+            </div>
+            {canEditCurrentScope && !search && (
               <Button
                 onClick={() =>
                   onOpenAddItem(
@@ -128,102 +310,38 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
                   )
                 }
                 size="sm"
-                leftIcon={<Plus className="w-4 h-4" />}
+                className="gap-1.5 text-xs mt-1"
               >
-                Add Item
+                <Plus className="size-3.5" />
+                Add First Item
               </Button>
             )}
           </div>
-        </div>
-
-        {/* Filters Row */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-3 border-t border-border">
-
-          {/* Search bar */}
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name, part number, description..."
-              className="pl-9 h-9 text-xs"
-            />
-          </div>
-
-          <Select
-            value={selectedProjectId || 'ALL'}
-            onValueChange={(val) => {
-              if (val === 'ALL') {
-                navigate('/inventory');
-              } else {
-                navigate(`/projects/${val}/items`);
-              }
-            }}
-            placeholder="Select view scope..."
-            className="w-[240px] h-9 text-xs"
-            options={[
-              { value: 'ALL', label: 'All Projects & General Items' },
-              ...projects.map((p) => ({
-                value: p.id,
-                label: `${p.name} (${p.code})`,
-              })),
-            ]}
-          />
-
-          {/* Source Filter */}
-          <Select
-            value={sourceFilter}
-            onValueChange={(val) => setSourceFilter(val as 'ALL' | 'MANUAL' | 'PO')}
-            placeholder="All Sources"
-            className="w-[140px] h-9 text-xs"
-            options={[
-              { value: 'ALL', label: 'All Sources' },
-              { value: 'MANUAL', label: 'Manual Items' },
-              { value: 'PO', label: 'PO Synced Items' },
-            ]}
-          />
-        </div>
-      </Card>
-
-      {/* Item Table View */}
-      {isLoadingItems ? (
-        <div className="p-12 text-center text-muted-foreground">
-          <Loader2 className="w-8 h-8 animate-spin mx-auto mb-3 text-primary" />
-          <p className="text-xs font-medium">Fetching inventory items...</p>
-        </div>
-      ) : filteredItems.length === 0 ? (
-        <Card className="p-12 text-center">
-          <Package className="w-12 h-12 text-muted-foreground/40 mx-auto mb-3" />
-          <h3 className="text-base font-bold text-foreground">No Inventory Items Found</h3>
-          <p className="text-xs text-muted-foreground max-w-md mx-auto mt-1 mb-4">
-            {search
-              ? `No items matching search query '${search}'`
-              : 'There are no inventory items registered for this view scope.'}
-          </p>
-          {canEditCurrentScope && (
-            <Button
-              onClick={() => onOpenAddItem(selectedProjectId === 'ALL' ? null : selectedProjectId)}
-              size="sm"
-              leftIcon={<Plus className="w-4 h-4" />}
-              className="mx-auto"
-            >
-              Add First Inventory Item
-            </Button>
-          )}
-        </Card>
-      ) : (
-        <Card className="overflow-hidden p-0">
+        ) : (
           <Table>
-            <TableHeader className="bg-muted/50">
-              <TableRow>
-                <TableHead className="py-3 px-4 text-xs">Item Name & Details</TableHead>
-                <TableHead className="py-3 px-4 text-xs">Part # / Code</TableHead>
-                <TableHead className="py-3 px-4 text-xs">Quantity</TableHead>
-                <TableHead className="py-3 px-4 text-xs">Project</TableHead>
-                <TableHead className="py-3 px-4 text-xs">Source</TableHead>
-                <TableHead className="py-3 px-4 text-xs">Created By</TableHead>
-                <TableHead className="py-3 px-4 text-right text-xs">Actions</TableHead>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-4">
+                  Item Details
+                </TableHead>
+                <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-4">
+                  Part # / SKU
+                </TableHead>
+                <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-4 text-right">
+                  Quantity
+                </TableHead>
+                <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-4">
+                  Project
+                </TableHead>
+                <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-4">
+                  Source
+                </TableHead>
+                <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-4">
+                  Created By
+                </TableHead>
+                <TableHead className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide px-4 text-right">
+                  Actions
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -231,96 +349,115 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
                 const itemCanEdit = canEditProject(item.projectId);
 
                 return (
-                  <TableRow key={item.id} className="group">
+                  <TableRow key={item.id} className="group hover:bg-muted/40 transition-colors">
 
-                    {/* Name & Description */}
-                    <TableCell className="py-3.5 px-4">
-                      <div className="font-bold text-foreground text-xs group-hover:text-primary transition-colors">
-                        {item.name}
-                      </div>
-                      {item.description && (
-                        <div className="text-muted-foreground text-[11px] line-clamp-1 mt-0.5 font-medium">
-                          {item.description}
+                    {/* Item Name & Description */}
+                    <TableCell className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <div className="size-8 rounded-lg bg-muted border border-border flex items-center justify-center flex-shrink-0">
+                          <Package className="size-3.5 text-muted-foreground" />
                         </div>
-                      )}
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-foreground truncate max-w-xs group-hover:text-primary transition-colors">
+                            {item.name}
+                          </div>
+                          {item.description ? (
+                            <div className="text-[11px] text-muted-foreground truncate max-w-xs mt-0.5">
+                              {item.description}
+                            </div>
+                          ) : (
+                            <div className="text-[11px] text-muted-foreground/50 italic mt-0.5">
+                              No description
+                            </div>
+                          )}
+                        </div>
+                      </div>
                     </TableCell>
 
-                    {/* Part # */}
-                    <TableCell className="py-3.5 px-4 font-mono font-medium text-foreground">
+                    {/* Part # / SKU */}
+                    <TableCell className="px-4 py-3">
                       {item.partNumber ? (
-                        <Badge variant="outline" className="font-mono text-[11px]">
+                        <Badge variant="outline" className="font-mono text-[10px] h-4 px-1.5 font-normal">
                           {item.partNumber}
                         </Badge>
                       ) : (
-                        <span className="text-muted-foreground">—</span>
+                        <span className="text-muted-foreground/50 text-xs">—</span>
                       )}
                     </TableCell>
 
                     {/* Quantity & Unit */}
-                    <TableCell className="py-3.5 px-4">
-                      <div className="font-extrabold text-xs text-foreground">
-                        {item.quantity}{' '}
-                        <span className="text-[11px] font-medium text-muted-foreground">{item.unit || 'pcs'}</span>
+                    <TableCell className="px-4 py-3 text-right">
+                      <div className="inline-flex items-baseline gap-1">
+                        <span className="text-xs font-bold text-foreground">
+                          {Number(item.quantity).toLocaleString()}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground font-medium uppercase">
+                          {item.unit || 'pcs'}
+                        </span>
                       </div>
                     </TableCell>
 
-                    {/* Project Badge */}
-                    <TableCell className="py-3.5 px-4">
+                    {/* Project Scope */}
+                    <TableCell className="px-4 py-3">
                       {item.project ? (
-                        <Badge variant="info" className="text-[11px]">
-                          <Tag className="w-3 h-3 mr-1" />
-                          {item.project.code}
+                        <Badge variant="info" className="gap-1 text-[10px] h-5">
+                          <Tag className="size-2.5" />
+                          <span className="font-mono font-medium">{item.project.code}</span>
                         </Badge>
                       ) : (
-                        <Badge variant="secondary" className="text-[11px]">
-                          General Item
+                        <Badge variant="secondary" className="text-[10px] h-5">
+                          General
                         </Badge>
                       )}
                     </TableCell>
 
                     {/* Source */}
-                    <TableCell className="py-3.5 px-4">
+                    <TableCell className="px-4 py-3">
                       {item.sourceType === 'PO' ? (
-                        <Badge variant="purple" className="text-[11px]">
-                          <FileText className="w-3 h-3 mr-1" />
-                          {item.sourceId || 'PO Synced'}
+                        <Badge variant="purple" className="gap-1 text-[10px] h-5">
+                          <FileText className="size-2.5" />
+                          <span className="font-mono">{item.sourceId || 'PO Sync'}</span>
                         </Badge>
                       ) : (
-                        <span className="text-muted-foreground text-[11px] font-medium">Manual</span>
+                        <span className="text-[11px] text-muted-foreground font-medium">
+                          Manual
+                        </span>
                       )}
                     </TableCell>
 
                     {/* Created By */}
-                    <TableCell className="py-3.5 px-4 text-muted-foreground text-[11px] font-medium">
-                      {item.createdBy}
+                    <TableCell className="px-4 py-3">
+                      <span className="text-[11px] text-muted-foreground truncate max-w-[120px] inline-block">
+                        {item.createdBy || 'System'}
+                      </span>
                     </TableCell>
 
                     {/* Actions */}
-                    <TableCell className="py-3.5 px-4 text-right">
+                    <TableCell className="px-4 py-3 text-right">
                       {itemCanEdit ? (
                         <div className="flex items-center justify-end gap-1">
                           <Button
                             onClick={() => onOpenEditItem(item)}
                             variant="ghost"
                             size="icon-xs"
-                            className="hover:text-primary"
+                            className="text-muted-foreground hover:text-foreground"
                             title="Edit item"
                           >
-                            <Edit2 className="w-3.5 h-3.5" />
+                            <Edit3 className="size-3.5" />
                           </Button>
 
                           <Button
-                            onClick={() => handleDeleteItem(item)}
+                            onClick={() => setDeleteConfirmItem(item)}
                             variant="ghost"
                             size="icon-xs"
-                            className="hover:bg-destructive/10 hover:text-destructive"
+                            className="text-muted-foreground hover:text-destructive"
                             title="Delete item"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="size-3.5" />
                           </Button>
                         </div>
                       ) : (
-                        <span className="text-muted-foreground text-[11px]">Read-only</span>
+                        <span className="text-muted-foreground/60 text-[11px]">Read-only</span>
                       )}
                     </TableCell>
 
@@ -329,9 +466,51 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
               })}
             </TableBody>
           </Table>
-        </Card>
+        )}
+      </div>
+
+      {/* ── Footer Info ─────────────────────────────────────────── */}
+      {!isLoadingItems && filteredItems.length > 0 && (
+        <p className="text-xs text-muted-foreground px-0.5">
+          Showing {filteredItems.length} item{filteredItems.length !== 1 ? 's' : ''}
+          {search && ` matching "${search}"`}
+          {sourceFilter !== 'ALL' && ` (${sourceFilter === 'PO' ? 'PO Synced' : 'Manual'} only)`}
+        </p>
       )}
+
+      {/* ── Delete Confirmation Alert Dialog ────────────────────── */}
+      <AlertDialog
+        open={!!deleteConfirmItem}
+        onOpenChange={(open) => {
+          if (!open) setDeleteConfirmItem(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive rounded-full">
+              <Trash2 className="size-5" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Delete Inventory Item?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to permanently delete inventory item{' '}
+              <span className="font-semibold text-foreground">{deleteConfirmItem?.name}</span>
+              {deleteConfirmItem?.partNumber ? ` (${deleteConfirmItem.partNumber})` : ''}? This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={isDeleting}
+              onClick={handleConfirmDeleteItem}
+            >
+              {isDeleting ? 'Deleting...' : 'Delete Item'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
     </div>
   );
 };
+

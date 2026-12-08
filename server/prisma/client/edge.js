@@ -187,7 +187,7 @@ const config = {
       "value": "prisma-client-js"
     },
     "output": {
-      "value": "C:\\Users\\dhvan\\OneDrive\\Desktop\\backend\\internal\\po-generator\\server\\prisma\\client",
+      "value": "C:\\Users\\harsh\\Downloads\\po-generator\\server\\prisma\\client",
       "fromEnvVar": null
     },
     "config": {
@@ -201,11 +201,11 @@ const config = {
       }
     ],
     "previewFeatures": [],
-    "sourceFilePath": "C:\\Users\\dhvan\\OneDrive\\Desktop\\backend\\internal\\po-generator\\server\\prisma\\schema.prisma",
+    "sourceFilePath": "C:\\Users\\harsh\\Downloads\\po-generator\\server\\prisma\\schema.prisma",
     "isCustomOutput": true
   },
   "relativeEnvPaths": {
-    "rootEnvPath": "../../.env",
+    "rootEnvPath": null,
     "schemaEnvPath": "../../.env"
   },
   "relativePath": "..",

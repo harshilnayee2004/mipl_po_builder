@@ -1,7 +1,7 @@
 {
-  "name": "MIPL PO Builder",
-  "short_name": "MIPL PO Builder",
-  "description": "Enterprise Purchase Order Generator & Smart Reminder System for Maharshi Industries Pvt. Ltd.",
+  "name": "MIPL Inventory Management System",
+  "short_name": "MIPL IMS",
+  "description": "Enterprise Inventory Management System for Maharshi Industries Pvt. Ltd.",
   "start_url": "/",
   "display": "standalone",
   "orientation": "any",

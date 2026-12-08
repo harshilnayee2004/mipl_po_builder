@@ -21,6 +21,7 @@ import { CreateProjectModal } from './components/modals/CreateProjectModal';
 import { ManageMembersModal } from './components/modals/ManageMembersModal';
 import { InventoryItemModal } from './components/modals/InventoryItemModal';
 import { POSyncModal } from './components/modals/POSyncModal';
+import { CommandPalette } from './components/layout/CommandPalette';
 import type { Project, InventoryItem } from './types/inventory';
 import { X, CheckCircle, AlertCircle, Info, AlertTriangle } from 'lucide-react';
 
@@ -128,6 +129,7 @@ const MainLayout: React.FC = () => {
   const [isPOSyncOpen, setIsPOSyncOpen] = useState(false);
   const [isLogoutModalOpen, setIsLogoutModalOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
 
   const handleConfirmLogout = async () => {
     setIsLoggingOut(true);
@@ -168,7 +170,7 @@ const MainLayout: React.FC = () => {
       <Sidebar
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
-        onRequestLogout={() => setIsLogoutModalOpen(true)}
+        onOpenSearch={() => setIsCommandPaletteOpen(true)}
       />
 
       {/* Main Viewport */}
@@ -283,6 +285,17 @@ const MainLayout: React.FC = () => {
         onClose={() => setIsLogoutModalOpen(false)}
         onConfirm={handleConfirmLogout}
         isLoading={isLoggingOut}
+      />
+
+      <CommandPalette
+        isOpen={isCommandPaletteOpen}
+        onClose={() => setIsCommandPaletteOpen(false)}
+        onOpen={() => setIsCommandPaletteOpen(true)}
+        onOpenCreateProject={handleOpenCreateProject}
+        onOpenAddItem={handleOpenAddItem}
+        onOpenPOSync={() => setIsPOSyncOpen(true)}
+        onOpenEditItem={handleOpenEditItem}
+        onOpenEditProject={handleOpenEditProject}
       />
     </div>
   );

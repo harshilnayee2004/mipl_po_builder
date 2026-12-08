@@ -20,7 +20,7 @@ export const AuthLoadingScreen: React.FC<AuthLoadingScreenProps> = ({
             Maharshi Industries
           </h1>
           <p className="text-xs text-slate-500 font-medium mt-0.5">
-            PO Builder Portal
+            Inventory Management System
           </p>
         </div>
 
