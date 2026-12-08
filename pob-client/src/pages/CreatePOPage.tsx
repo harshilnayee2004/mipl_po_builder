@@ -17,10 +17,12 @@ import {
   Loader2,
   RotateCcw,
   UserCheck,
-  X
+  X,
+  Save,
+  CheckCircle2
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import type { PurchaseOrder, POItem } from '../types';
+import type { PurchaseOrder, POItem, POStatus } from '../types';
 import { Input, Select, DatePicker, Textarea } from '../components/ui';
 import { numberToWordsIndian } from '../utils/formatters';
 import { PurchaseOrderDocument } from '../components/po/PurchaseOrderDocument';
@@ -32,20 +34,23 @@ interface CreatePOPageProps {
   resetPOTrigger?: number;
   editingPoId?: string | null;
   onClearEditPO?: () => void;
+  onSavedPO?: (po: PurchaseOrder) => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export const CreatePOPage: React.FC<CreatePOPageProps> = ({
   onNavigate: _onNavigate,
   resetPOTrigger,
   editingPoId,
-  onClearEditPO
+  onClearEditPO,
+  onSavedPO,
+  onDirtyChange
 }) => {
   const {
     vendors,
     products,
     purchaseOrders,
     companySettings,
-    generateNextPONumber,
     createPurchaseOrder,
     updatePurchaseOrder,
     showToast
@@ -109,8 +114,14 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
   }, [viewMode, handleFitToWidth]);
 
   const [isExportingPDF, setIsExportingPDF] = useState<boolean>(false);
+  const [savingAction, setSavingAction] = useState<'draft' | 'finalise' | null>(null);
+  const [isDirty, setIsDirty] = useState<boolean>(false);
   const [showReminderSetup, setShowReminderSetup] = useState<boolean>(false);
   const [showCompanyDetails, setShowCompanyDetails] = useState<boolean>(false);
+
+  const cleanSnapshotRef = useRef<string | null>(null);
+  const markCleanPendingRef = useRef<boolean>(false);
+  const loadedEditIdRef = useRef<string | null>(null);
 
 
   // Collapsible Sections State
@@ -192,43 +203,53 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
   // When editingPoId changes, populate form fields with existing PO data
   useEffect(() => {
-    if (editingPoId) {
-      const target = purchaseOrders.find(p => p.id === editingPoId);
-      if (target) {
-        setPoNumber(target.poNumber);
-        setPoDate(target.poDate);
-        setDateOfSupply(target.dateOfSupply);
-        setReverseCharge(target.reverseCharge);
-        setCompanyState(target.state || 'Gujarat');
-        setCompanyStateCode(target.stateCode || '24');
-        setPanNo(target.panNo || 'AAJCM0488L');
-        setCompanyFax(target.fax || '079-27470714');
-        setCompanyPhone(target.phone || '079-27470712/13');
-        setCompanyEmail(target.email || 'info@miplsolns.com');
+    if (!editingPoId) {
+      loadedEditIdRef.current = null;
+      return;
+    }
 
-        setVendorId(target.vendorId || '');
-        setPartyName(target.vendorName || '');
-        setContactPerson(target.contactPerson || '');
-        setPartyMobile(target.vendorPhone || '');
-        setPartyEmail(target.vendorEmail || '');
-        setPartyAddress(target.vendorAddress || '');
-        setPartyGstNo(target.vendorGstNo || '');
-        setPartyState(target.vendorState || '');
+    if (loadedEditIdRef.current === editingPoId) {
+      return;
+    }
 
-        if (target.items && target.items.length > 0) {
-          setItems(target.items);
-        }
+    const target = purchaseOrders.find(p => p.id === editingPoId);
+    if (target) {
+      loadedEditIdRef.current = editingPoId;
+      markCleanPendingRef.current = true;
 
-        if (target.paymentTermsMilestones && target.paymentTermsMilestones.length > 0) {
-          setPaymentTermsText(target.paymentTermsMilestones.map(m => m.condition).join('\n'));
-        }
+      setPoNumber(target.poNumber);
+      setPoDate(target.poDate);
+      setDateOfSupply(target.dateOfSupply);
+      setReverseCharge(target.reverseCharge);
+      setCompanyState(target.state || 'Gujarat');
+      setCompanyStateCode(target.stateCode || '24');
+      setPanNo(target.panNo || 'AAJCM0488L');
+      setCompanyFax(target.fax || '079-27470714');
+      setCompanyPhone(target.phone || '079-27470712/13');
+      setCompanyEmail(target.email || 'info@miplsolns.com');
 
-        if (target.termsAndConditions && target.termsAndConditions.length > 0) {
-          setDeliveryTermsText(target.termsAndConditions.join('\n'));
-        }
+      setVendorId(target.vendorId || '');
+      setPartyName(target.vendorName || '');
+      setContactPerson(target.contactPerson || '');
+      setPartyMobile(target.vendorPhone || '');
+      setPartyEmail(target.vendorEmail || '');
+      setPartyAddress(target.vendorAddress || '');
+      setPartyGstNo(target.vendorGstNo || '');
+      setPartyState(target.vendorState || '');
 
-        showToast(`Editing Purchase Order ${target.poNumber}`, 'info');
+      if (target.items && target.items.length > 0) {
+        setItems(target.items);
       }
+
+      if (target.paymentTermsMilestones && target.paymentTermsMilestones.length > 0) {
+        setPaymentTermsText(target.paymentTermsMilestones.map(m => m.condition).join('\n'));
+      }
+
+      if (target.termsAndConditions && target.termsAndConditions.length > 0) {
+        setDeliveryTermsText(target.termsAndConditions.join('\n'));
+      }
+
+      showToast(`Editing Purchase Order ${target.poNumber}`, 'info');
     }
   }, [editingPoId, purchaseOrders, showToast]);
 
@@ -268,44 +289,80 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
   // Parse deliveryTermsText into terms array
   const termsFormatted = deliveryTermsText.split('\n').filter(Boolean);
 
-  // Auto-Save PO to History on Export
-  const autoSavePOToHistory = () => {
-    const existing = purchaseOrders.find(p => (editingPoId && p.id === editingPoId) || p.poNumber === poNumber);
-    if (existing) {
-      updatePurchaseOrder(existing.id, {
-        poNumber,
-        poDate,
-        dateOfSupply,
-        reverseCharge,
-        state: companyState,
-        stateCode: companyStateCode,
-        panNo,
-        fax: companyFax,
-        phone: companyPhone,
-        email: companyEmail,
-        vendorId,
-        vendorName: partyName,
-        contactPerson,
-        vendorPhone: partyMobile,
-        vendorEmail: partyEmail,
-        vendorAddress: partyAddress,
-        vendorGstNo: partyGstNo,
-        vendorState: partyState,
-        items,
-        subtotal,
-        taxRate,
-        taxAmount,
-        roundOff,
-        grandTotal,
-        amountInWords,
-        paymentTermsMilestones: paymentMilestonesFormatted,
-        termsAndConditions: termsFormatted,
-        deliveryAddress: deliveryTermsText
-      });
-      showToast(`Updated Purchase Order ${poNumber} in history`, 'info');
-    } else {
-      createPurchaseOrder({
-        poNumber,
+  // Track dirty state against clean baseline (initial load, reset, edit load, or last save)
+  const formSnapshot = JSON.stringify({
+    poNumber,
+    poDate,
+    dateOfSupply,
+    reverseCharge,
+    companyState,
+    companyStateCode,
+    panNo,
+    companyFax,
+    companyPhone,
+    companyEmail,
+    vendorId,
+    partyName,
+    contactPerson,
+    partyMobile,
+    partyEmail,
+    partyAddress,
+    partyGstNo,
+    partyState,
+    items,
+    paymentTermsText,
+    deliveryTermsText,
+    jurisdictionCity,
+  });
+
+  useEffect(() => {
+    if (cleanSnapshotRef.current === null || markCleanPendingRef.current) {
+      cleanSnapshotRef.current = formSnapshot;
+      markCleanPendingRef.current = false;
+    }
+    const dirty = formSnapshot !== cleanSnapshotRef.current;
+    setIsDirty(dirty);
+    onDirtyChange?.(dirty);
+  }, [formSnapshot, onDirtyChange]);
+
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!isDirty) return;
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
+
+  // Explicit Save PO to Database (Draft or Approved/Finalised)
+  const handleSavePO = async (targetStatus: Extract<POStatus, 'Draft' | 'Approved'>): Promise<PurchaseOrder | null> => {
+    if (!partyName.trim()) {
+      showToast('Please enter a Vendor / Party Name before saving.', 'warning');
+      return null;
+    }
+
+    const sanitizedItems = items
+      .map((item, idx) => ({
+        ...item,
+        srNo: idx + 1,
+        description: item.description.trim(),
+      }))
+      .filter((item) => item.description.length > 0);
+
+    if (sanitizedItems.length === 0) {
+      showToast('Please enter a description for at least one line item before saving.', 'warning');
+      return null;
+    }
+
+    const actionKind = targetStatus === 'Draft' ? 'draft' : 'finalise';
+    setSavingAction(actionKind);
+
+    try {
+      const existing = editingPoId ? purchaseOrders.find((p) => p.id === editingPoId) : undefined;
+      const resolvedVendorId = vendors.some((v) => v.id === vendorId) ? vendorId : '';
+
+      const basePayload = {
         poDate,
         dateOfSupply,
         reverseCharge,
@@ -316,17 +373,17 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
         phone: companyPhone,
         email: companyEmail,
         currency: 'INR',
-        vendorId: vendors.some(v => v.id === vendorId) ? vendorId : '',
-        vendorName: partyName || 'Vendor',
-        contactPerson: contactPerson || '',
-        vendorPhone: partyMobile || '',
-        vendorEmail: partyEmail || '',
-        vendorAddress: partyAddress || '',
-        vendorGstNo: partyGstNo || '',
-        vendorState: partyState || '',
+        vendorId: resolvedVendorId,
+        vendorName: partyName.trim(),
+        contactPerson: contactPerson.trim(),
+        vendorPhone: partyMobile.trim(),
+        vendorEmail: partyEmail.trim(),
+        vendorAddress: partyAddress.trim(),
+        vendorGstNo: partyGstNo.trim(),
+        vendorState: partyState.trim(),
         deliveryAddress: deliveryTermsText,
         billingAddress: '',
-        items,
+        items: sanitizedItems,
         subtotal,
         taxRate,
         taxAmount,
@@ -335,11 +392,36 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
         amountInWords,
         paymentTermsMilestones: paymentMilestonesFormatted,
         termsAndConditions: termsFormatted,
-        status: 'Approved',
-        createdBy: 'Dhvanil Patel',
-        attachments: []
-      });
-      showToast(`Saved Purchase Order ${poNumber} to history`, 'success');
+        status: targetStatus,
+      };
+
+      let saved: PurchaseOrder;
+      if (existing) {
+        saved = await updatePurchaseOrder(existing.id, {
+          ...basePayload,
+          ...(poNumber.trim() ? { poNumber: poNumber.trim() } : {}),
+        });
+      } else {
+        saved = await createPurchaseOrder({
+          ...basePayload,
+          // Omit poNumber when blank so server assigns a temporary TMP/PO/... number on first save
+          poNumber: poNumber.trim(),
+          createdBy: '',
+          attachments: [],
+        });
+        setPoNumber(saved.poNumber);
+        loadedEditIdRef.current = saved.id;
+        onSavedPO?.(saved);
+      }
+
+      markCleanPendingRef.current = true;
+      setIsDirty(false);
+      onDirtyChange?.(false);
+      return saved;
+    } catch {
+      return null;
+    } finally {
+      setSavingAction(null);
     }
   };
 
@@ -444,11 +526,10 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     printPODocument('po-print-root');
   };
 
-  // Export PDF Action
+  // Export PDF Action (uses current live preview; explicit Save buttons handle persistence)
   const handleExportPDF = async () => {
     try {
       setIsExportingPDF(true);
-      autoSavePOToHistory();
       showToast('Generating Purchase Order PDF...', 'info');
       await exportPOToPDF(livePO, { ...companySettings, jurisdictionCity });
       showToast('PDF exported and downloaded successfully!', 'success');
@@ -463,6 +544,8 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
   };
 
   const handleCreateNewPO = useCallback(() => {
+    loadedEditIdRef.current = null;
+    markCleanPendingRef.current = true;
     const today = new Date().toISOString().split('T')[0];
     setPoNumber('');
     setPoDate(today);
@@ -516,12 +599,17 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
       <header className="sticky top-0 z-30 -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 py-2.5 bg-white/90 backdrop-blur-md border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
 
         {/* Left Side: Title & Document Status */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <h1 className="text-sm font-semibold text-slate-900 tracking-tight">Purchase Order</h1>
           <span className="font-mono text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200/60">
-            {poNumber || 'MIPL/PO/...'}
+            {poNumber || 'Auto temp PO # on save'}
           </span>
-
+          {isDirty && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+              Unsaved changes
+            </span>
+          )}
         </div>
 
         {/* Right Side: Minimal Action Controls */}
@@ -530,6 +618,9 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
           {/* New Draft Reset */}
           <button
             onClick={() => {
+              if (isDirty && !window.confirm('You have unsaved changes in this Purchase Order. Discard them and reset?')) {
+                return;
+              }
               if (editingPoId) {
                 onClearEditPO?.();
               }
@@ -576,7 +667,36 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
             </button>
           </div>
 
-          {/* Primary Action: Export PDF */}
+          {/* Explicit Save Actions */}
+          <button
+            type="button"
+            onClick={() => handleSavePO('Draft')}
+            disabled={savingAction !== null}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 active:bg-slate-100 transition-all disabled:opacity-50"
+          >
+            {savingAction === 'draft' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Save className="w-3.5 h-3.5 text-slate-600" />
+            )}
+            <span>{savingAction === 'draft' ? 'Saving...' : 'Save Draft'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSavePO('Approved')}
+            disabled={savingAction !== null}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 transition-all disabled:opacity-50 shadow-2xs"
+          >
+            {savingAction === 'finalise' ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <CheckCircle2 className="w-3.5 h-3.5" />
+            )}
+            <span>{savingAction === 'finalise' ? 'Saving...' : 'Save & Finalise'}</span>
+          </button>
+
+          {/* Export PDF */}
           <button
             onClick={handleExportPDF}
             disabled={isExportingPDF}
@@ -601,6 +721,9 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
           </div>
           <button
             onClick={() => {
+              if (isDirty && !window.confirm('You have unsaved changes in this Purchase Order. Discard them and cancel editing?')) {
+                return;
+              }
               onClearEditPO?.();
               handleCreateNewPO();
             }}

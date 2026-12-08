@@ -58,11 +58,24 @@ const MainLayout: React.FC = () => {
 
   // Editing PO state (in-memory; pf_* localStorage keys are not overwritten)
   const [editingPoId, setEditingPoId] = useState<string | null>(null);
+  const [hasUnsavedPOChanges, setHasUnsavedPOChanges] = useState<boolean>(false);
 
   const handleNavigate = (tab: string, extraId?: string) => {
     if (extraId === 'NEW') {
       handleNewPO();
-    } else if (extraId) {
+      return;
+    }
+    if (activeTab === 'create-po' && tab !== 'create-po' && hasUnsavedPOChanges) {
+      if (!window.confirm('You have unsaved changes in the Purchase Order form. Leave without saving?')) {
+        return;
+      }
+    }
+    if (extraId) {
+      if (hasUnsavedPOChanges && editingPoId !== extraId) {
+        if (!window.confirm('You have unsaved changes in the current Purchase Order. Switch without saving?')) {
+          return;
+        }
+      }
       setEditingPoId(extraId);
       setActiveTab(tab);
     } else {
@@ -71,6 +84,11 @@ const MainLayout: React.FC = () => {
   };
 
   const handleNewPO = () => {
+    if (hasUnsavedPOChanges) {
+      if (!window.confirm('You have unsaved changes in the Purchase Order form. Discard them and start a new PO?')) {
+        return;
+      }
+    }
     setEditingPoId(null);
     setActiveTab('create-po');
     setResetPOTrigger(prev => prev + 1);
@@ -189,6 +207,8 @@ const MainLayout: React.FC = () => {
               resetPOTrigger={resetPOTrigger}
               editingPoId={editingPoId}
               onClearEditPO={() => setEditingPoId(null)}
+              onSavedPO={(saved) => setEditingPoId(saved.id)}
+              onDirtyChange={setHasUnsavedPOChanges}
             />
           </div>
 
@@ -196,10 +216,7 @@ const MainLayout: React.FC = () => {
             <POListPage
               onNavigate={handleNavigate}
               onPreviewPO={handlePreviewPO}
-              onEditPO={(poId) => {
-                setEditingPoId(poId);
-                setActiveTab('create-po');
-              }}
+              onEditPO={(poId) => handleNavigate('create-po', poId)}
               onAddReminderForPO={(po) => setReminderTargetPO(po)}
             />
           )}
