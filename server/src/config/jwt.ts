@@ -11,3 +11,13 @@ export function getJwtSecret(): string {
   }
   return secret;
 }
+
+/**
+ * Phase 6A step 1: fail-fast startup check. There is deliberately NO
+ * hardcoded fallback secret anywhere in the server — if JWT_SECRET is
+ * missing or shorter than 32 characters the process must not start,
+ * connect to the database, or issue tokens.
+ */
+export function assertJwtSecretConfigured(): void {
+  getJwtSecret();
+}

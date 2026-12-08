@@ -20,14 +20,15 @@ import { initReminderScheduler } from './services/reminderScheduler';
 import { seedInitialUser } from './scripts/seedUser';
 import { protect } from './middleware/authMiddleware';
 import { requireModuleAccess, requirePasswordChanged } from './middleware/permissionsMiddleware';
-import { getJwtSecret } from './config/jwt';
+import { assertJwtSecretConfigured } from './config/jwt';
 
 if (process.env.NODE_ENV !== 'test') {
   dotenv.config();
 }
 
+// Phase 6A step 1: refuse to start without a valid JWT_SECRET (no fallback).
 try {
-  getJwtSecret();
+  assertJwtSecretConfigured();
 } catch (err: any) {
   console.error(err.message || err);
   if (process.env.NODE_ENV !== 'test') {
