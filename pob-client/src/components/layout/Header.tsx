@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Search, FileText, Download, LogOut } from 'lucide-react';
+import { Search, FileText, Download, LogOut, Database } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
+import { ImportLocalModal } from '../ImportLocalModal';
 import {
   Button,
   DropdownMenu,
@@ -31,6 +32,9 @@ export const Header: React.FC<HeaderProps> = ({
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [isStandalone, setIsStandalone] = useState(false);
   const [isInstalled, setIsInstalled] = useState(false);
+  const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+
+  const canImportLocal = Boolean(user?.isAdmin || user?.hasPoAccess);
 
   useEffect(() => {
     // Check if running as standalone app
@@ -149,6 +153,18 @@ export const Header: React.FC<HeaderProps> = ({
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator className="my-1 border-t border-border" />
+            {canImportLocal && (
+              <>
+                <DropdownMenuItem
+                  className="cursor-pointer font-medium px-3 py-2 text-xs text-slate-700 hover:bg-slate-100 transition-colors flex items-center rounded-sm"
+                  onClick={() => setIsImportModalOpen(true)}
+                >
+                  <Database className="w-3.5 h-3.5 mr-2 text-blue-600" />
+                  <span>Import old browser data</span>
+                </DropdownMenuItem>
+                <DropdownMenuSeparator className="my-1 border-t border-border" />
+              </>
+            )}
             <DropdownMenuItem
               variant="destructive"
               className="cursor-pointer font-medium px-3 py-2 text-xs text-rose-600 hover:bg-rose-50 hover:text-rose-700 transition-colors flex items-center rounded-sm"
@@ -166,6 +182,11 @@ export const Header: React.FC<HeaderProps> = ({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
+
+      <ImportLocalModal
+        isOpen={isImportModalOpen}
+        onClose={() => setIsImportModalOpen(false)}
+      />
     </header>
   );
 };

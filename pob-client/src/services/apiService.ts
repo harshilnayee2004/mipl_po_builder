@@ -139,6 +139,27 @@ export const productApi = {
   },
 };
 
+export interface ImportLocalPayload {
+  vendors?: unknown[];
+  products?: unknown[];
+  purchaseOrders?: unknown[];
+  reminders?: unknown[];
+  settings?: unknown | null;
+}
+
+export interface ImportLocalCounts {
+  vendors: number;
+  products: number;
+  purchaseOrders: number;
+  reminders: number;
+  settings: number;
+}
+
+export interface ImportLocalResult {
+  imported: ImportLocalCounts;
+  skipped: ImportLocalCounts;
+}
+
 export const settingsApi = {
   async get(): Promise<CompanySettings> {
     return fetchApi<CompanySettings>('/settings');
@@ -148,6 +169,15 @@ export const settingsApi = {
     return fetchApi<CompanySettings>('/settings', {
       method: 'PUT',
       body: JSON.stringify(settings),
+    });
+  },
+};
+
+export const importApi = {
+  async importLocal(payload: ImportLocalPayload): Promise<ImportLocalResult> {
+    return fetchApi<ImportLocalResult>('/import/local', {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   },
 };

@@ -14,6 +14,7 @@ import vendorRoutes from './routes/vendorRoutes';
 import productRoutes from './routes/productRoutes';
 import purchaseOrderRoutes from './routes/purchaseOrderRoutes';
 import settingsRoutes from './routes/settingsRoutes';
+import importRoutes from './routes/importRoutes';
 import { isEmailConfigured } from './services/emailService';
 import { initReminderScheduler } from './services/reminderScheduler';
 import { seedInitialUser } from './scripts/seedUser';
@@ -84,6 +85,7 @@ app.use('/api/vendors', protect, requirePasswordChanged, requireModuleAccess('po
 app.use('/api/products', protect, requirePasswordChanged, requireModuleAccess('po'), productRoutes);
 app.use('/api/purchase-orders', protect, requirePasswordChanged, requireModuleAccess('po'), purchaseOrderRoutes);
 app.use('/api/settings', protect, requirePasswordChanged, requireModuleAccess('po'), settingsRoutes);
+app.use('/api/import', protect, requirePasswordChanged, requireModuleAccess('po'), importRoutes);
 
 // 404 Handler
 app.use((_req: Request, res: Response) => {
