@@ -177,6 +177,13 @@ export const vendorApi = {
     return fetchApi<Vendor>(`/vendors/${id}`);
   },
 
+  async dataIssues(): Promise<{
+    missingOrInvalid: Array<Vendor & { issues: string[] }>;
+    duplicates: Array<{ type: 'gstin' | 'name'; key: string; vendors: Array<Pick<Vendor, 'id' | 'name' | 'code' | 'gstin' | 'state'>> }>;
+  }> {
+    return fetchApi(`/vendors/data-issues`);
+  },
+
   async deactivate(id: string): Promise<Vendor> {
     return fetchApi<Vendor>(`/vendors/${id}`, { method: 'DELETE' });
   },

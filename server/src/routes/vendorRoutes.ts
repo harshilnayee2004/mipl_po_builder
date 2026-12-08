@@ -3,8 +3,15 @@ import { z } from 'zod';
 import { prisma } from '../config/db';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { serializeVendor } from '../utils/poHelpers';
-import { isValidGstin, normalizeGstin, validateAndDeriveStateCode } from '../utils/gst';
-import { requireAdminOrTL } from '../middleware/permissionsMiddleware';
+import {
+  isValidGstin,
+  normalizeGstin,
+  validateAndDeriveStateCode,
+  stateCodeForStateName,
+  stateCodeFromGstin,
+  GST_STATE_CODES,
+} from '../utils/gst';
+import { requireAdmin, requireAdminOrTL } from '../middleware/permissionsMiddleware';
 import { recordAudit, getClientIp } from '../services/auditService';
 
 const router = Router();
@@ -83,6 +90,78 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
       data: vendors.map(serializeVendor),
       pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
     });
+  } catch (error) {
+    next(error);
+  }
+});
+
+// GET /api/vendors/data-issues (Admin only — Phase 6B step 2)
+// Read-only report of vendors with missing/invalid state or GSTIN and
+// duplicate vendors (same GSTIN or same name), so they can be fixed by hand.
+// Nothing is auto-changed. NOTE: registered before /:id on purpose.
+router.get('/data-issues', requireAdmin, async (_req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const vendors = await prisma.vendor.findMany({
+      select: { id: true, name: true, code: true, gstin: true, state: true, stateCode: true, status: true },
+      orderBy: { name: 'asc' },
+    });
+
+    const missingOrInvalid = vendors
+      .map((v) => {
+        const issues: string[] = [];
+        const state = (v.state || '').trim();
+        const gstin = normalizeGstin(v.gstin);
+        const codeForName = state ? stateCodeForStateName(state) : '';
+
+        if (state && !codeForName) issues.push(`Unknown state "${state}"`);
+        if (!state && !gstin) issues.push('Missing state and GSTIN');
+        if (!gstin) {
+          issues.push('Missing GSTIN');
+        } else if (!isValidGstin(gstin)) {
+          issues.push('Invalid GSTIN format');
+        } else {
+          const prefix = stateCodeFromGstin(gstin);
+          if (!GST_STATE_CODES.has(prefix)) {
+            issues.push('Invalid GSTIN state prefix');
+          } else if (codeForName && prefix !== codeForName) {
+            issues.push('GSTIN prefix does not match state');
+          }
+        }
+        const derived = gstin ? stateCodeFromGstin(gstin) : codeForName;
+        if (derived && v.stateCode && derived !== v.stateCode) {
+          issues.push('State code does not match GSTIN/state');
+        }
+
+        return { ...v, issues };
+      })
+      .filter((v) => v.issues.length > 0);
+
+    const groupBy = (keyFn: (v: (typeof vendors)[number]) => string) => {
+      const groups = new Map<string, typeof vendors>();
+      for (const v of vendors) {
+        const key = keyFn(v);
+        if (!key) continue;
+        const list = groups.get(key) || [];
+        list.push(v);
+        groups.set(key, list);
+      }
+      return [...groups.entries()].filter(([, list]) => list.length > 1);
+    };
+
+    const duplicates = [
+      ...groupBy((v) => normalizeGstin(v.gstin)).map(([key, list]) => ({
+        type: 'gstin' as const,
+        key,
+        vendors: list.map((v) => ({ id: v.id, name: v.name, code: v.code, gstin: v.gstin, state: v.state })),
+      })),
+      ...groupBy((v) => (v.name || '').trim().toLowerCase()).map(([key, list]) => ({
+        type: 'name' as const,
+        key,
+        vendors: list.map((v) => ({ id: v.id, name: v.name, code: v.code, gstin: v.gstin, state: v.state })),
+      })),
+    ];
+
+    res.json({ success: true, data: { missingOrInvalid, duplicates } });
   } catch (error) {
     next(error);
   }

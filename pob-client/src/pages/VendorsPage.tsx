@@ -43,6 +43,27 @@ export const VendorsPage: React.FC = () => {
   const [detail, setDetail] = useState<Vendor | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
+  // Phase 6B step 2: admin-only data issues report (read-only)
+  const [issuesOpen, setIssuesOpen] = useState(false);
+  const [issues, setIssues] = useState<{
+    missingOrInvalid: Array<Vendor & { issues: string[] }>;
+    duplicates: Array<{ type: string; key: string; vendors: Array<Pick<Vendor, 'id' | 'name' | 'code' | 'gstin' | 'state'>> }>;
+  } | null>(null);
+  const [issuesLoading, setIssuesLoading] = useState(false);
+
+  const loadIssues = async () => {
+    setIssuesOpen((open) => !open);
+    if (issues) return;
+    setIssuesLoading(true);
+    try {
+      setIssues(await vendorApi.dataIssues());
+    } catch (err: any) {
+      showToast(err.message || 'Failed to load data issues', 'error');
+    } finally {
+      setIssuesLoading(false);
+    }
+  };
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -149,16 +170,68 @@ export const VendorsPage: React.FC = () => {
             <p className="text-xs text-slate-500">Vendor master — {total} vendor{total === 1 ? '' : 's'} {canEdit ? '' : '(view only)'}</p>
           </div>
         </div>
-        {canEdit && (
-          <button
-            type="button"
-            onClick={openCreate}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700"
-          >
-            <Plus className="w-3.5 h-3.5" /> Add Vendor
-          </button>
-        )}
+        <div className="flex items-center gap-2">
+          {user?.isAdmin && (
+            <button
+              type="button"
+              onClick={loadIssues}
+              className="px-3 py-1.5 rounded-md text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50"
+            >
+              Data issues
+            </button>
+          )}
+          {canEdit && (
+            <button
+              type="button"
+              onClick={openCreate}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700"
+            >
+              <Plus className="w-3.5 h-3.5" /> Add Vendor
+            </button>
+          )}
+        </div>
       </header>
+
+      {issuesOpen && user?.isAdmin && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 shadow-2xs space-y-3">
+          <h2 className="text-xs font-semibold text-amber-900">Data issues (read-only — fix vendors by hand)</h2>
+          {issuesLoading && <p className="text-xs text-amber-700">Loading…</p>}
+          {!issuesLoading && issues && (
+            <>
+              <div>
+                <p className="text-[11px] font-semibold text-amber-900 mb-1">Missing / invalid state or GSTIN ({issues.missingOrInvalid.length})</p>
+                {issues.missingOrInvalid.length === 0 ? (
+                  <p className="text-xs text-amber-700">None found.</p>
+                ) : (
+                  <ul className="space-y-1 text-xs text-amber-800">
+                    {issues.missingOrInvalid.map((v) => (
+                      <li key={v.id}>
+                        <span className="font-medium">{v.name}</span>{' '}
+                        <span className="font-mono text-[10px]">{v.code}</span> — {v.issues.join('; ')}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold text-amber-900 mb-1">Possible duplicates ({issues.duplicates.length})</p>
+                {issues.duplicates.length === 0 ? (
+                  <p className="text-xs text-amber-700">None found.</p>
+                ) : (
+                  <ul className="space-y-1 text-xs text-amber-800">
+                    {issues.duplicates.map((d, idx) => (
+                      <li key={idx}>
+                        Duplicate {d.type}: <span className="font-mono">{d.key}</span> —{' '}
+                        {d.vendors.map((v) => `${v.name} (${v.code})`).join(', ')}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
 
       <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
