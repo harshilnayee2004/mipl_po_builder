@@ -20,6 +20,23 @@ function hasGeneralStockAccess(req: AuthRequest): boolean {
   return !!req.user && (req.user.isAdmin || req.user.hasImsAccess);
 }
 
+// Phase 6A step 3: request-body validation schemas for item create/update.
+// Numeric fields accept numbers or numeric strings (existing client behaviour);
+// range checks below in the handlers remain authoritative.
+const inventoryItemCreateSchema = z.object({
+  name: z.string().trim().min(1, 'Item name is required').max(500),
+  description: z.string().max(2000).optional(),
+  partNumber: z.string().max(200).optional(),
+  quantity: z.union([z.number(), z.string()]).optional(),
+  minQty: z.union([z.number(), z.string(), z.null()]).optional(),
+  unit: z.string().trim().max(60).optional(),
+  projectId: z.string().trim().max(100).nullable().optional(),
+  sourceType: z.string().trim().max(60).optional(),
+  sourceId: z.string().trim().max(200).nullable().optional(),
+});
+
+const inventoryItemUpdateSchema = inventoryItemCreateSchema.partial();
+
 // @route   GET /api/inventory/items
 // @desc    List inventory items (filtered by projectId, general items, or search)
 // @access  Private (IMS users)
@@ -214,12 +231,15 @@ router.get('/items/:id', async (req: AuthRequest, res: Response): Promise<void> 
 // @access  Private (IMS Users with Editor role on project if assigned)
 router.post('/items', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { name, description, partNumber, quantity, minQty, unit, projectId, sourceType, sourceId } = req.body;
-
-    if (!name) {
-      res.status(400).json({ success: false, error: 'Item name is required' });
+    const parsed = inventoryItemCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: parsed.error.issues[0]?.message || 'Item name is required',
+      });
       return;
     }
+    const { name, description, partNumber, quantity, minQty, unit, projectId, sourceType, sourceId } = parsed.data;
 
     // Phase 4 fix C: creating general stock (no project) requires admin or IMS access
     if (!projectId && !hasGeneralStockAccess(req)) {
@@ -335,7 +355,15 @@ router.put('/items/:id', async (req: AuthRequest, res: Response): Promise<void> 
       }
     }
 
-    const { name, description, partNumber, quantity, minQty, unit, projectId, sourceType, sourceId } = req.body;
+    const parsedUpdate = inventoryItemUpdateSchema.safeParse(req.body);
+    if (!parsedUpdate.success) {
+      res.status(400).json({
+        success: false,
+        error: parsedUpdate.error.issues[0]?.message || 'Invalid inventory item payload',
+      });
+      return;
+    }
+    const { name, description, partNumber, quantity, minQty, unit, projectId, sourceType, sourceId } = parsedUpdate.data;
 
     // Enforce ledger rule: Item quantity can ONLY change through StockMovement
     if (quantity !== undefined && Number(quantity) !== Number(existing.quantity)) {

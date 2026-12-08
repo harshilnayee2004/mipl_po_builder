@@ -4,8 +4,48 @@ import { protect, AuthRequest } from '../middleware/authMiddleware';
 import { requireAdminOrTL, requireAdmin, requirePasswordChanged } from '../middleware/permissionsMiddleware';
 import { hashPassword, matchPassword } from '../models/User';
 import { passwordRateLimiter } from '../middleware/rateLimitMiddleware';
+import { z } from 'zod';
 
 const router = Router();
+
+// Phase 6A step 3: request-body validation schemas
+const userEmailSchema = z
+  .string()
+  .trim()
+  .max(254)
+  .refine((v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Invalid email address');
+
+const projectAssignmentSchema = z.object({
+  projectId: z.string().trim().min(1),
+  role: z.enum(['TL', 'EDITOR', 'VIEWER']),
+});
+
+const userCreateSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(200),
+  email: userEmailSchema,
+  password: z.string().min(6, 'Password must be at least 6 characters').max(200),
+  isAdmin: z.boolean().optional(),
+  hasPoAccess: z.boolean().optional(),
+  hasImsAccess: z.boolean().optional(),
+  adminPassword: z.string().max(200).optional(),
+  projectAssignments: z.array(projectAssignmentSchema).optional(),
+});
+
+const userUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+  email: userEmailSchema.optional(),
+  password: z.string().min(6, 'Password must be at least 6 characters').max(200).optional(),
+  isAdmin: z.boolean().optional(),
+  hasPoAccess: z.boolean().optional(),
+  hasImsAccess: z.boolean().optional(),
+  adminPassword: z.string().max(200).optional(),
+  currentPassword: z.string().max(200).optional(),
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Current password is required').max(200),
+  newPassword: z.string().min(6, 'New password must be at least 6 characters').max(200),
+});
 
 // Apply authentication to all user management routes
 router.use(protect);
@@ -90,12 +130,15 @@ router.get('/', requirePasswordChanged, requireAdminOrTL, async (req: AuthReques
 // @access  Private (Admin only)
 router.post('/', requirePasswordChanged, requireAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { name, email, password, isAdmin, hasPoAccess, hasImsAccess, projectAssignments } = req.body;
-
-    if (!name || !email || !password) {
-      res.status(400).json({ success: false, error: 'Name, email, and password are required' });
+    const parsed = userCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: parsed.error.issues[0]?.message || 'Name, email, and password are required',
+      });
       return;
     }
+    const { name, email, password, isAdmin, hasPoAccess, hasImsAccess, projectAssignments } = parsed.data;
 
     const existingUser = await prisma.user.findUnique({
       where: { email: email.toLowerCase().trim() },
@@ -111,7 +154,7 @@ router.post('/', requirePasswordChanged, requireAdmin, async (req: AuthRequest, 
 
     // If making user a system administrator, require currently logged in admin's password confirmation
     if (isAdminFlag) {
-      const { adminPassword } = req.body;
+      const adminPassword = parsed.data.adminPassword;
       if (!adminPassword) {
         res.status(400).json({ success: false, error: 'Admin password confirmation is required to create a system administrator' });
         return;
@@ -205,15 +248,17 @@ router.post('/', requirePasswordChanged, requireAdmin, async (req: AuthRequest, 
 // @access  Private (Authenticated user)
 router.post('/me/password', passwordRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { currentPassword, newPassword } = req.body;
-
-    if (!currentPassword || !newPassword || typeof newPassword !== 'string' || newPassword.length < 6) {
+    const parsed = changePasswordSchema.safeParse(req.body);
+    if (!parsed.success) {
       res.status(400).json({
         success: false,
-        error: 'Current password and a new password (minimum 6 characters) are required',
+        error:
+          parsed.error.issues[0]?.message ||
+          'Current password and a new password (minimum 6 characters) are required',
       });
       return;
     }
+    const { currentPassword, newPassword } = parsed.data;
 
     const user = await prisma.user.findUnique({
       where: { id: req.user!.id },
@@ -262,7 +307,15 @@ router.put('/:id', requirePasswordChanged, async (req: AuthRequest, res: Respons
       return;
     }
 
-    const { name, email, password, hasPoAccess, hasImsAccess, isAdmin: setAdmin } = req.body;
+    const parsedUpdate = userUpdateSchema.safeParse(req.body);
+    if (!parsedUpdate.success) {
+      res.status(400).json({
+        success: false,
+        error: parsedUpdate.error.issues[0]?.message || 'Invalid user update payload',
+      });
+      return;
+    }
+    const { name, email, password, hasPoAccess, hasImsAccess, isAdmin: setAdmin } = parsedUpdate.data;
 
     // Non-admins cannot modify module or admin flags (even for themselves)
     if (!isAdmin && (hasPoAccess !== undefined || hasImsAccess !== undefined || setAdmin !== undefined)) {
@@ -290,7 +343,7 @@ router.put('/:id', requirePasswordChanged, async (req: AuthRequest, res: Respons
 
     // If an admin changes their own password via PUT, require currentPassword or direct to /me/password
     if (isSelf && password !== undefined) {
-      const { currentPassword } = req.body;
+      const currentPassword = parsedUpdate.data.currentPassword;
       if (!currentPassword) {
         res.status(400).json({
           success: false,
@@ -321,7 +374,7 @@ router.put('/:id', requirePasswordChanged, async (req: AuthRequest, res: Respons
         
         // If promoting user to system admin, verify currently logged in admin's password
         if (wantsAdmin && !targetUser.isAdmin) {
-          const { adminPassword } = req.body;
+          const adminPassword = parsedUpdate.data.adminPassword;
           if (!adminPassword) {
             res.status(400).json({ success: false, error: 'Admin password confirmation is required to grant admin access' });
             return;

@@ -2,8 +2,30 @@ import { Router, Response } from 'express';
 import { prisma } from '../config/db';
 import { protect, AuthRequest } from '../middleware/authMiddleware';
 import { requireModuleAccess, requireProjectPermission, requireProjectTLOrAdmin } from '../middleware/permissionsMiddleware';
+import { z } from 'zod';
 
 const router = Router();
+
+// Phase 6A step 3: request-body validation schemas
+const projectCreateSchema = z.object({
+  name: z.string().trim().min(1, 'Project name is required').max(200),
+  code: z.string().trim().min(1, 'Project code is required').max(60),
+  description: z.string().max(1000).optional(),
+});
+
+const projectUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(200).optional(),
+  code: z.string().trim().min(1).max(60).optional(),
+  description: z.string().max(1000).optional(),
+});
+
+const projectMemberSchema = z.object({
+  userId: z.string().trim().min(1, 'userId is required'),
+  role: z
+    .string()
+    .transform((v) => v.toUpperCase().trim())
+    .refine((v) => ['TL', 'EDITOR', 'VIEWER', 'TEAM_LEADER'].includes(v), 'Invalid role'),
+});
 
 
 router.use(protect);
@@ -70,12 +92,15 @@ router.get('/', async (req: AuthRequest, res: Response): Promise<void> => {
 // @access  Private (IMS Users)
 router.post('/', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { name, code, description } = req.body;
-
-    if (!name || !code) {
-      res.status(400).json({ success: false, error: 'Project name and project code are required' });
+    const parsed = projectCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: parsed.error.issues[0]?.message || 'Project name and project code are required',
+      });
       return;
     }
+    const { name, code, description } = parsed.data;
 
     const cleanCode = code.toUpperCase().trim();
     const existing = await prisma.project.findUnique({
@@ -152,7 +177,15 @@ router.get('/:id', requireProjectPermission('VIEWER'), async (req: AuthRequest, 
 router.put('/:id', requireProjectPermission('EDITOR'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const { name, code, description } = req.body;
+    const parsed = projectUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: parsed.error.issues[0]?.message || 'Invalid project update payload',
+      });
+      return;
+    }
+    const { name, code, description } = parsed.data;
 
     const updateData: any = {};
     if (name) updateData.name = name.trim();
@@ -197,12 +230,15 @@ router.delete('/:id', requireProjectPermission('EDITOR'), async (req: AuthReques
 router.post('/:id/members', requireProjectTLOrAdmin, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id: projectId } = req.params;
-    const { userId, role } = req.body;
-
-    if (!userId || !role) {
-      res.status(400).json({ success: false, error: 'userId and role are required' });
+    const parsed = projectMemberSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: parsed.error.issues[0]?.message || 'userId and role are required',
+      });
       return;
     }
+    const { userId, role } = parsed.data;
 
     const rawRole = String(role).toUpperCase().trim();
     let memberRole: 'TL' | 'EDITOR' | 'VIEWER' = 'VIEWER';

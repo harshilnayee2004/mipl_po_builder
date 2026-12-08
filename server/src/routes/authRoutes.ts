@@ -5,8 +5,27 @@ import { matchPassword, hashPassword } from '../models/User';
 import { protect, AuthRequest } from '../middleware/authMiddleware';
 import { getJwtSecret, getJwtExpiresIn, getJwtExpiryMs } from '../config/jwt';
 import { loginRateLimiter, passwordRateLimiter } from '../middleware/rateLimitMiddleware';
+import { z } from 'zod';
 
 const router = Router();
+
+// Phase 6A step 3: request-body validation schemas
+const emailSchema = z
+  .string()
+  .trim()
+  .max(254)
+  .refine((v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Invalid email address');
+
+const setupSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(200),
+  email: emailSchema,
+  password: z.string().min(6, 'Password must be at least 6 characters').max(200),
+});
+
+const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1, 'Password is required').max(200),
+});
 
 const generateToken = (id: string): string => {
   const secret = getJwtSecret();
@@ -43,11 +62,15 @@ router.post('/setup', passwordRateLimiter, async (req: Request, res: Response): 
       return;
     }
 
-    const { name, email, password } = req.body;
-    if (!name || !email || !password) {
-      res.status(400).json({ success: false, error: 'Name, email, and password are required' });
+    const parsed = setupSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: parsed.error.issues[0]?.message || 'Name, email, and password are required',
+      });
       return;
     }
+    const { name, email, password } = parsed.data;
 
     const hashedPassword = await hashPassword(password);
     const adminUser = await prisma.user.create({
@@ -94,12 +117,15 @@ router.post('/setup', passwordRateLimiter, async (req: Request, res: Response): 
 // @access  Public
 router.post('/login', loginRateLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
-    const { email, password } = req.body;
-
-    if (!email || !password) {
-      res.status(400).json({ success: false, error: 'Please provide email and password' });
+    const parsed = loginSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: parsed.error.issues[0]?.message || 'Please provide email and password',
+      });
       return;
     }
+    const { email, password } = parsed.data;
 
     let user = await prisma.user.findUnique({
       where: { email: email.toLowerCase().trim() },
