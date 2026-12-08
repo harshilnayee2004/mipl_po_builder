@@ -9,6 +9,14 @@ import { getJwtSecret } from '../src/config/jwt';
 import { seedInitialUser } from '../src/scripts/seedUser';
 
 async function resetTestDatabase() {
+  await prisma.pOActivityLog.deleteMany();
+  await prisma.pOAttachment.deleteMany();
+  await prisma.pOItem.deleteMany();
+  await prisma.purchaseOrder.deleteMany();
+  await prisma.vendor.deleteMany();
+  await prisma.product.deleteMany();
+  await prisma.companySettings.deleteMany();
+  await prisma.poSequence.deleteMany();
   await prisma.inventoryItem.deleteMany();
   await prisma.reminder.deleteMany();
   await prisma.projectMember.deleteMany();
