@@ -15,20 +15,34 @@ import { initReminderScheduler } from './services/reminderScheduler';
 import { seedInitialUser } from './scripts/seedUser';
 import { protect } from './middleware/authMiddleware';
 import { requireModuleAccess } from './middleware/permissionsMiddleware';
+import { getJwtSecret } from './config/jwt';
 
-dotenv.config({ override: true });
+if (process.env.NODE_ENV !== 'test') {
+  dotenv.config({ override: true });
+}
+
+try {
+  getJwtSecret();
+} catch (err: any) {
+  console.error(err.message || err);
+  if (process.env.NODE_ENV !== 'test') {
+    process.exit(1);
+  }
+}
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
 
-// Connect Database & Seed System User
-connectDB().then(() => {
-  seedInitialUser();
-});
+if (process.env.NODE_ENV !== 'test') {
+  // Connect Database & Seed System User
+  connectDB().then(() => {
+    seedInitialUser();
+  });
 
-// Initialize Daily 10:00 AM Cron Scheduler
-initReminderScheduler();
+  // Initialize Daily Reminder Cron Scheduler
+  initReminderScheduler();
+}
 
 // Middleware
 app.use(
@@ -72,8 +86,10 @@ app.use((_req: Request, res: Response) => {
 app.use(errorHandler);
 
 // Start Server
-app.listen(PORT, () => {
-  console.log(`[Server] Service running on http://localhost:${PORT}`);
-});
+if (process.env.NODE_ENV !== 'test') {
+  app.listen(PORT, () => {
+    console.log(`[Server] Service running on http://localhost:${PORT}`);
+  });
+}
 
 export default app;

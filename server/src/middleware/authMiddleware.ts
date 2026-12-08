@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { prisma } from '../config/db';
+import { getJwtSecret } from '../config/jwt';
 import { User as PrismaUser } from '../../prisma/client';
 
 export interface AuthRequest extends Request {
@@ -38,7 +39,7 @@ export const protect = async (
   }
 
   try {
-    const secret = process.env.JWT_SECRET || 'mipl_po_builder_jwt_secret_key_2026_super_secure';
+    const secret = getJwtSecret();
     const decoded = jwt.verify(token, secret) as DecodedToken;
 
     const user = await prisma.user.findUnique({

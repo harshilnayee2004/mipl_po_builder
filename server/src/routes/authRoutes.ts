@@ -3,11 +3,12 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../config/db';
 import { matchPassword, hashPassword } from '../models/User';
 import { protect, AuthRequest } from '../middleware/authMiddleware';
+import { getJwtSecret } from '../config/jwt';
 
 const router = Router();
 
 const generateToken = (id: string): string => {
-  const secret = process.env.JWT_SECRET || 'mipl_po_builder_jwt_secret_key_2026_super_secure';
+  const secret = getJwtSecret();
   return jwt.sign({ id }, secret, {
     expiresIn: '30d',
   });
