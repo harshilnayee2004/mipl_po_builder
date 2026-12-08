@@ -12,6 +12,11 @@ import {
   serializeActivityLog,
   serializePurchaseOrder,
 } from '../utils/poHelpers';
+import {
+  allocateNextPoNumber,
+  PO_NUMBER_CONFIG,
+  resolvePoProjectCode,
+} from '../services/poNumberService';
 
 const router = Router();
 
@@ -70,6 +75,8 @@ const poCreateSchema = z.object({
   phone: z.string().trim().max(100).nullable().optional(),
   email: z.string().trim().max(200).nullable().optional(),
   currency: z.string().trim().max(10).optional().default('INR'),
+  projectId: z.string().nullable().optional(),
+  projectCode: z.string().trim().max(40).nullable().optional(),
   vendorId: z.string().nullable().optional(),
   vendorName: z.string().trim().min(1, 'Vendor name is required').max(200),
   contactPerson: z.string().trim().max(150).optional().default(''),
@@ -93,6 +100,19 @@ const poUpdateSchema = poCreateSchema.partial();
 
 const poStatusUpdateSchema = z.object({
   status: poStatusEnum,
+});
+
+// GET /api/purchase-orders/project-options
+router.get('/project-options', async (_req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const projects = await prisma.project.findMany({
+      select: { id: true, name: true, code: true },
+      orderBy: { name: 'asc' },
+    });
+    res.json({ success: true, data: projects });
+  } catch (error) {
+    next(error);
+  }
 });
 
 // GET /api/purchase-orders/activity-logs
@@ -203,11 +223,30 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
 
     const financials = calculatePOFinancials(data.items, data.taxRate);
 
+    if (data.projectId) {
+      const existingProject = await prisma.project.findUnique({ where: { id: data.projectId } });
+      if (!existingProject) {
+        res.status(400).json({ success: false, error: 'Referenced projectId does not exist' });
+        return;
+      }
+    }
+
+    const isFinalising = data.status !== 'Draft' && data.status !== 'Cancelled';
+
     const created = await prisma.$transaction(async (tx) => {
-      const poNumber =
-        data.poNumber && data.poNumber.length > 0
-          ? data.poNumber
-          : await generateTempPoNumber(tx);
+      const resolvedProject = await resolvePoProjectCode(tx, {
+        projectId: data.projectId,
+        projectCode: data.projectCode,
+      });
+
+      const poNumber = isFinalising
+        ? (
+            await allocateNextPoNumber(tx, {
+              projectId: resolvedProject.projectId,
+              projectCode: resolvedProject.projectCode,
+            })
+          ).poNumber
+        : await generateTempPoNumber(tx);
 
       const po = await tx.purchaseOrder.create({
         data: {
@@ -222,6 +261,8 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
           phone: data.phone ?? null,
           email: data.email ?? null,
           currency: data.currency,
+          projectId: resolvedProject.projectId,
+          projectCode: resolvedProject.projectCode,
           vendorId: resolvedVendorId,
           vendorName: data.vendorName,
           contactPerson: data.contactPerson,
@@ -338,15 +379,55 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
       data.taxRate ?? Number(existing.taxRate)
     );
 
+    const wasDraftOrTemp =
+      existing.status === 'Draft' ||
+      existing.poNumber.startsWith(`${PO_NUMBER_CONFIG.tempPrefix}${PO_NUMBER_CONFIG.separator}`);
+    const nextStatus = data.status ?? existing.status;
+    const isFinalising = wasDraftOrTemp && nextStatus !== 'Draft' && nextStatus !== 'Cancelled';
+
+    if (wasDraftOrTemp && data.projectId) {
+      const existingProject = await prisma.project.findUnique({ where: { id: data.projectId } });
+      if (!existingProject) {
+        res.status(400).json({ success: false, error: 'Referenced projectId does not exist' });
+        return;
+      }
+    }
+
     const updated = await prisma.$transaction(async (tx) => {
       if (data.items) {
         await tx.pOItem.deleteMany({ where: { poId: existing.id } });
       }
 
+      const resolvedProject = wasDraftOrTemp
+        ? await resolvePoProjectCode(tx, {
+            projectId: data.projectId !== undefined ? data.projectId : existing.projectId,
+            projectCode:
+              data.projectId !== undefined
+                ? data.projectCode
+                : data.projectCode !== undefined
+                  ? data.projectCode
+                  : existing.projectCode,
+          })
+        : {
+            projectId: existing.projectId,
+            projectCode: existing.projectCode || PO_NUMBER_CONFIG.defaultProjectCode,
+          };
+
+      const assignedPoNumber = isFinalising
+        ? (
+            await allocateNextPoNumber(tx, {
+              projectId: resolvedProject.projectId,
+              projectCode: resolvedProject.projectCode,
+            })
+          ).poNumber
+        : existing.poNumber;
+
       const po = await tx.purchaseOrder.update({
         where: { id: existing.id },
         data: {
-          ...(data.poNumber !== undefined && data.poNumber.length > 0 ? { poNumber: data.poNumber } : {}),
+          poNumber: assignedPoNumber,
+          projectId: resolvedProject.projectId,
+          projectCode: resolvedProject.projectCode,
           ...(data.poDate !== undefined ? { poDate: data.poDate } : {}),
           ...(data.dateOfSupply !== undefined ? { dateOfSupply: data.dateOfSupply } : {}),
           ...(data.reverseCharge !== undefined ? { reverseCharge: data.reverseCharge } : {}),
@@ -396,8 +477,10 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
           poNumber: po.poNumber,
           actorId: req.user!.id,
           actorName,
-          action: 'Edited',
-          details: 'Updated Purchase Order details.',
+          action: isFinalising ? 'Finalised' : 'Edited',
+          details: isFinalising
+            ? `Finalised Purchase Order and assigned number ${po.poNumber}.`
+            : 'Updated Purchase Order details.',
         },
       });
 
@@ -438,13 +521,34 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
 
     const nextStatus = parsed.data.status;
     const actorName = req.user!.name || req.user!.email;
-    const actionType =
-      nextStatus === 'Approved' ? 'Approved' : nextStatus === 'Sent' ? 'Sent' : 'Status Changed';
+    const wasDraftOrTemp =
+      existing.status === 'Draft' ||
+      existing.poNumber.startsWith(`${PO_NUMBER_CONFIG.tempPrefix}${PO_NUMBER_CONFIG.separator}`);
+    const isFinalising = wasDraftOrTemp && nextStatus !== 'Draft' && nextStatus !== 'Cancelled';
+    const actionType = isFinalising
+      ? 'Finalised'
+      : nextStatus === 'Approved'
+        ? 'Approved'
+        : nextStatus === 'Sent'
+          ? 'Sent'
+          : 'Status Changed';
 
     const updated = await prisma.$transaction(async (tx) => {
+      const assignedPoNumber = isFinalising
+        ? (
+            await allocateNextPoNumber(tx, {
+              projectId: existing.projectId,
+              projectCode: existing.projectCode,
+            })
+          ).poNumber
+        : existing.poNumber;
+
       const po = await tx.purchaseOrder.update({
         where: { id: existing.id },
-        data: { status: nextStatus },
+        data: {
+          status: nextStatus,
+          poNumber: assignedPoNumber,
+        },
         include: {
           items: { orderBy: { srNo: 'asc' } },
           attachments: { orderBy: { uploadedAt: 'desc' } },

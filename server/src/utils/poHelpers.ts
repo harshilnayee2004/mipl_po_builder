@@ -1,4 +1,5 @@
 import { Prisma } from '../../prisma/client';
+import { getIndianFiscalYear, PO_NUMBER_CONFIG } from '../services/poNumberService';
 
 export interface POItemInput {
   productId?: string | null;
@@ -79,16 +80,14 @@ export async function recalculateVendorTotals(
 }
 
 export async function generateTempPoNumber(tx: Prisma.TransactionClient): Promise<string> {
-  const now = new Date();
-  const year = now.getFullYear();
-  const nextYearShort = String(year + 1).slice(-2);
+  const fy = getIndianFiscalYear();
   for (let i = 0; i < 10; i++) {
     const suffix = `${Date.now().toString().slice(-5)}${Math.floor(Math.random() * 90 + 10)}`;
-    const candidate = `TMP/PO/${year}-${nextYearShort}/${suffix}`;
+    const candidate = `${PO_NUMBER_CONFIG.tempPrefix}/${fy}/${suffix}`;
     const exists = await tx.purchaseOrder.findUnique({ where: { poNumber: candidate } });
     if (!exists) return candidate;
   }
-  return `TMP/PO/${year}-${nextYearShort}/${Date.now()}`;
+  return `${PO_NUMBER_CONFIG.tempPrefix}/${fy}/${Date.now()}`;
 }
 
 export function serializeVendor(v: any) {
@@ -110,6 +109,8 @@ export function serializeProduct(p: any) {
 export function serializePurchaseOrder(po: any) {
   return {
     ...po,
+    projectId: po.projectId || '',
+    projectCode: po.projectCode || PO_NUMBER_CONFIG.defaultProjectCode,
     vendorId: po.vendorId || '',
     subtotal: Number(po.subtotal ?? 0),
     taxRate: Number(po.taxRate ?? 18),

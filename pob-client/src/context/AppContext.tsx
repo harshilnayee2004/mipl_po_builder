@@ -7,6 +7,7 @@ import {
   vendorApi,
   productApi,
   settingsApi,
+  type ProjectOption,
 } from '../services/apiService';
 import { useAuth } from './AuthContext';
 import { toast as shadcnToast } from '../components/ui/toast';
@@ -24,6 +25,7 @@ interface AppContextType {
   reminders: Reminder[];
   activityLogs: ActivityLog[];
   companySettings: CompanySettings;
+  projectOptions: ProjectOption[];
   toasts: Toast[];
   isLoading: boolean;
   error: string | null;
@@ -54,9 +56,6 @@ interface AppContextType {
 
   // Settings
   updateSettings: (settings: Partial<CompanySettings>) => Promise<void>;
-
-  // Helpers
-  generateNextPONumber: () => string;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -70,6 +69,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
   const [companySettings, setCompanySettings] = useState<CompanySettings>(defaultCompanySettings);
+  const [projectOptions, setProjectOptions] = useState<ProjectOption[]>([]);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -99,13 +99,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsLoading(true);
     setError(null);
     try {
-      const [poList, vendorList, productList, reminderList, logList, settingsData] = await Promise.all([
+      const [poList, vendorList, productList, reminderList, logList, settingsData, projectOpts] = await Promise.all([
         purchaseOrderApi.list(),
         vendorApi.list(),
         productApi.list(),
         reminderApi.getReminders(),
         purchaseOrderApi.getActivityLogs(),
         settingsApi.get(),
+        purchaseOrderApi.getProjectOptions(),
       ]);
 
       setPurchaseOrders(poList);
@@ -113,6 +114,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setProducts(productList);
       setReminders(reminderList);
       setActivityLogs(logList);
+      setProjectOptions(projectOpts);
       if (settingsData) {
         setCompanySettings(settingsData);
       }
@@ -134,17 +136,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setProducts([]);
       setReminders([]);
       setActivityLogs([]);
+      setProjectOptions([]);
       setError(null);
     }
   }, [isAuthenticated, user, refreshData]);
-
-  const generateNextPONumber = (): string => {
-    const year = new Date().getFullYear();
-    const nextYearShort = String(year + 1).slice(-2);
-    const count = purchaseOrders.length + 1;
-    const numPadded = String(count).padStart(3, '0');
-    return `TMP/PO/${year}-${nextYearShort}/${numPadded}`;
-  };
 
   const createPurchaseOrder = async (
     poData: Omit<PurchaseOrder, 'id' | 'createdAt' | 'updatedAt'>
@@ -332,6 +327,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         reminders,
         activityLogs,
         companySettings,
+        projectOptions,
         toasts,
         isLoading,
         error,
@@ -350,7 +346,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         toggleReminderStatus,
         deleteReminder,
         updateSettings,
-        generateNextPONumber,
       }}
     >
       {children}

@@ -51,6 +51,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     products,
     purchaseOrders,
     companySettings,
+    projectOptions,
     createPurchaseOrder,
     updatePurchaseOrder,
     showToast
@@ -156,6 +157,9 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
   // Form State matching the 1:1 PO document (in-memory, no localStorage autosave)
   const [poNumber, setPoNumber] = useState<string>('');
+  const [poStatus, setPoStatus] = useState<POStatus>('Draft');
+  const [projectId, setProjectId] = useState<string>('');
+  const [projectCode, setProjectCode] = useState<string>('GEN');
   const [poDate, setPoDate] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [dateOfSupply, setDateOfSupply] = useState<string>(() => new Date().toISOString().split('T')[0]);
   const [reverseCharge, setReverseCharge] = useState<'Y' | 'N'>('N');
@@ -218,6 +222,9 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
       markCleanPendingRef.current = true;
 
       setPoNumber(target.poNumber);
+      setPoStatus(target.status);
+      setProjectId(target.projectId || '');
+      setProjectCode(target.projectCode || 'GEN');
       setPoDate(target.poDate);
       setDateOfSupply(target.dateOfSupply);
       setReverseCharge(target.reverseCharge);
@@ -292,6 +299,8 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
   // Track dirty state against clean baseline (initial load, reset, edit load, or last save)
   const formSnapshot = JSON.stringify({
     poNumber,
+    projectId,
+    projectCode,
     poDate,
     dateOfSupply,
     reverseCharge,
@@ -373,6 +382,8 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
         phone: companyPhone,
         email: companyEmail,
         currency: 'INR',
+        projectId: projectId || undefined,
+        projectCode: projectCode || 'GEN',
         vendorId: resolvedVendorId,
         vendorName: partyName.trim(),
         contactPerson: contactPerson.trim(),
@@ -397,19 +408,23 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
       let saved: PurchaseOrder;
       if (existing) {
-        saved = await updatePurchaseOrder(existing.id, {
-          ...basePayload,
-          ...(poNumber.trim() ? { poNumber: poNumber.trim() } : {}),
-        });
+        saved = await updatePurchaseOrder(existing.id, basePayload);
+        setPoNumber(saved.poNumber);
+        setPoStatus(saved.status);
+        setProjectId(saved.projectId || '');
+        setProjectCode(saved.projectCode || 'GEN');
       } else {
         saved = await createPurchaseOrder({
           ...basePayload,
-          // Omit poNumber when blank so server assigns a temporary TMP/PO/... number on first save
-          poNumber: poNumber.trim(),
+          // PO number is strictly assigned on the server (TMP/PO/... for Draft, MIPL/PO/... on finalise)
+          poNumber: '',
           createdBy: '',
           attachments: [],
         });
         setPoNumber(saved.poNumber);
+        setPoStatus(saved.status);
+        setProjectId(saved.projectId || '');
+        setProjectCode(saved.projectCode || 'GEN');
         loadedEditIdRef.current = saved.id;
         onSavedPO?.(saved);
       }
@@ -425,10 +440,16 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     }
   };
 
+  const isDraftOrTemp =
+    !editingPoId ||
+    poStatus === 'Draft' ||
+    !poNumber ||
+    poNumber.startsWith('TMP/PO/');
+
   // Construct Live PO for real-time document preview
   const livePO: PurchaseOrder = {
     id: 'preview_live',
-    poNumber: poNumber || 'MIPL/PO/2025-26/MINIROV/002',
+    poNumber: isDraftOrTemp ? 'Assigned on finalise' : poNumber,
     poDate: poDate || '2026-01-30',
     dateOfSupply: dateOfSupply || '2026-02-24',
     reverseCharge: reverseCharge || 'N',
@@ -548,6 +569,9 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     markCleanPendingRef.current = true;
     const today = new Date().toISOString().split('T')[0];
     setPoNumber('');
+    setPoStatus('Draft');
+    setProjectId('');
+    setProjectCode('GEN');
     setPoDate(today);
     setDateOfSupply(today);
     setReverseCharge('N');
@@ -602,7 +626,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
         <div className="flex items-center gap-2.5 flex-wrap">
           <h1 className="text-sm font-semibold text-slate-900 tracking-tight">Purchase Order</h1>
           <span className="font-mono text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200/60">
-            {poNumber || 'Auto temp PO # on save'}
+            {isDraftOrTemp ? (poNumber || 'Assigned on finalise') : poNumber}
           </span>
           {isDirty && (
             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
@@ -787,10 +811,43 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                           </label>
                           <input
                             type="text"
-                            value={poNumber}
-                            onChange={(e) => setPoNumber(e.target.value)}
-                            placeholder="PO Number"
-                            className="w-full text-xs font-mono font-semibold bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
+                            readOnly
+                            value={isDraftOrTemp ? 'Assigned on finalise' : poNumber}
+                            title="PO numbers are assigned on the server upon Save & Finalise"
+                            className={`w-full text-xs font-mono font-semibold border border-slate-200 rounded-md px-2.5 py-1.5 focus:outline-none shadow-2xs ${
+                              isDraftOrTemp
+                                ? 'bg-slate-50 text-slate-500 cursor-not-allowed'
+                                : 'bg-slate-50 text-slate-900'
+                            }`}
+                          />
+                          {isDraftOrTemp && poNumber && (
+                            <p className="mt-1 text-[10px] font-mono text-slate-400">
+                              Draft ID: {poNumber}
+                            </p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                            Project Series (PO # Code)
+                          </label>
+                          <Select
+                            value={projectId || ''}
+                            disabled={!isDraftOrTemp}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setProjectId(val);
+                              const matched = projectOptions.find((p) => p.id === val);
+                              setProjectCode(matched ? matched.code : 'GEN');
+                            }}
+                            options={[
+                              { label: 'GEN — General (No Project)', value: '' },
+                              ...projectOptions.map((p) => ({
+                                label: `${p.code} — ${p.name}`,
+                                value: p.id,
+                              })),
+                            ]}
+                            className="h-8 text-xs bg-white border-slate-200"
                           />
                         </div>
 

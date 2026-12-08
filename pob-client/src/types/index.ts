@@ -43,6 +43,8 @@ export interface PurchaseOrder {
   phone?: string;
   email?: string;
   currency: string;
+  projectId?: string;
+  projectCode?: string;
   
   // Vendor Info
   vendorId: string;

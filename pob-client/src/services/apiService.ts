@@ -58,9 +58,19 @@ export const reminderApi = {
   },
 };
 
+export interface ProjectOption {
+  id: string;
+  name: string;
+  code: string;
+}
+
 export const purchaseOrderApi = {
   async list(): Promise<PurchaseOrder[]> {
     return fetchApi<PurchaseOrder[]>('/purchase-orders');
+  },
+
+  async getProjectOptions(): Promise<ProjectOption[]> {
+    return fetchApi<ProjectOption[]>('/purchase-orders/project-options');
   },
 
   async get(id: string): Promise<PurchaseOrder> {
