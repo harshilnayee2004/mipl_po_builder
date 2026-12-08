@@ -22,6 +22,16 @@ import { StockLedgerError } from '../services/stockLedgerService';
 
 const router = Router();
 
+/**
+ * Phase 4 fix C: single PO read-access check shared by GET /:id and
+ * GET /:id/receipts (admin, or a user with PO Builder module access).
+ * The mount-level requireModuleAccess('po') enforces the same rule; keeping
+ * it explicit here guarantees receipts can never diverge from the PO itself.
+ */
+function hasPoReadAccess(req: AuthRequest): boolean {
+  return !!req.user && (req.user.isAdmin || req.user.hasPoAccess);
+}
+
 const UPLOADS_DIR = path.resolve(__dirname, '../../uploads');
 if (!fs.existsSync(UPLOADS_DIR)) {
   fs.mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -187,6 +197,11 @@ router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
 // GET /api/purchase-orders/:id
 router.get('/:id', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
+    if (!hasPoReadAccess(req)) {
+      res.status(403).json({ success: false, error: 'Access denied: No access to PO Builder module' });
+      return;
+    }
+
     const po = await prisma.purchaseOrder.findFirst({
       where: { id: req.params.id, isDeleted: false },
       include: {
@@ -702,6 +717,12 @@ const receiveGoodsSchema = z.object({
 // GET /api/purchase-orders/:id/receipts
 router.get('/:id/receipts', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
+    // Phase 4 fix C: same access check as GET /:id
+    if (!hasPoReadAccess(req)) {
+      res.status(403).json({ success: false, error: 'Access denied: No access to PO Builder module' });
+      return;
+    }
+
     const po = await prisma.purchaseOrder.findFirst({
       where: { id: req.params.id, isDeleted: false },
       select: { id: true },

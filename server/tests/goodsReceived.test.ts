@@ -595,4 +595,79 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
     expect(grn2.status).toBe(201);
     expect(grn2.body.data.purchaseOrder.status).toBe('Received');
   });
+
+  it('Phase 4 fix C: a user without IMS access gets 403 on general stock, and receipts share the PO read check', async () => {
+    const admin = await createAndLoginUser({
+      name: 'General Admin',
+      email: 'general-admin@test.local',
+      isAdmin: true,
+    });
+    const noIms = await createAndLoginUser({
+      name: 'No IMS User',
+      email: 'no-ims@test.local',
+      hasPoAccess: true,
+      hasImsAccess: false,
+    });
+    const imsOnly = await createAndLoginUser({
+      name: 'IMS Only User',
+      email: 'ims-only-receipts@test.local',
+      hasPoAccess: false,
+      hasImsAccess: true,
+    });
+
+    // General-stock item (projectId null), created by admin
+    const createRes = await request(app)
+      .post('/api/inventory/items')
+      .set('Cookie', admin.cookie)
+      .send({ name: 'General Bolt', quantity: 5, unit: 'pcs' });
+    expect(createRes.status).toBe(201);
+    const generalItemId = createRes.body.data.id;
+    expect(createRes.body.data.projectId).toBeFalsy();
+
+    // Without IMS access: adjust, movement, create, update and delete on general stock are all 403
+    expect((await request(app)
+      .post(`/api/inventory/items/${generalItemId}/adjust`)
+      .set('Cookie', noIms.cookie)
+      .send({ qty: -1, reason: 'No IMS attempt' })).status).toBe(403);
+    expect((await request(app)
+      .post(`/api/inventory/items/${generalItemId}/movements`)
+      .set('Cookie', noIms.cookie)
+      .send({ type: 'IN', qty: 1, reason: 'No IMS attempt' })).status).toBe(403);
+    expect((await request(app)
+      .post('/api/inventory/items')
+      .set('Cookie', noIms.cookie)
+      .send({ name: 'Sneaky General Item', quantity: 1, unit: 'pcs' })).status).toBe(403);
+    expect((await request(app)
+      .put(`/api/inventory/items/${generalItemId}`)
+      .set('Cookie', noIms.cookie)
+      .send({ name: 'Renamed Without IMS' })).status).toBe(403);
+    expect((await request(app)
+      .delete(`/api/inventory/items/${generalItemId}`)
+      .set('Cookie', noIms.cookie)).status).toBe(403);
+
+    // Stock is unchanged
+    const itemAfter = await prisma.inventoryItem.findUnique({ where: { id: generalItemId } });
+    expect(itemAfter?.quantity).toBe(5);
+    expect(itemAfter?.name).toBe('General Bolt');
+
+    // GET /:id/receipts uses the same access check as GET /:id:
+    // an IMS-only user (no PO access) is denied both, a PO user can read both.
+    const poRes = await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', admin.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-20',
+        vendorName: 'Receipts Vendor',
+        status: 'Approved',
+        items: [{ description: 'Receipts Item', qty: 2, unit: 'Pcs', rate: 100, taxPercent: 18 }],
+      });
+    expect(poRes.status).toBe(201);
+    const poId = poRes.body.data.id;
+
+    expect((await request(app).get(`/api/purchase-orders/${poId}`).set('Cookie', imsOnly.cookie)).status).toBe(403);
+    expect((await request(app).get(`/api/purchase-orders/${poId}/receipts`).set('Cookie', imsOnly.cookie)).status).toBe(403);
+    expect((await request(app).get(`/api/purchase-orders/${poId}`).set('Cookie', noIms.cookie)).status).toBe(200);
+    expect((await request(app).get(`/api/purchase-orders/${poId}/receipts`).set('Cookie', noIms.cookie)).status).toBe(200);
+  });
 });

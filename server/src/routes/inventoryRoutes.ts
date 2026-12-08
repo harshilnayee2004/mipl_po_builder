@@ -12,6 +12,14 @@ const router = Router();
 router.use(protect);
 router.use(requireModuleAccess('ims'));
 
+// Phase 4 fix C: general stock (projectId null) writes require admin or IMS
+// access. The router-level requireModuleAccess('ims') already enforces this;
+// the explicit per-handler checks below keep the rule local to each endpoint
+// that touches general stock (defence in depth).
+function hasGeneralStockAccess(req: AuthRequest): boolean {
+  return !!req.user && (req.user.isAdmin || req.user.hasImsAccess);
+}
+
 // @route   GET /api/inventory/items
 // @desc    List inventory items (filtered by projectId, general items, or search)
 // @access  Private (IMS users)
@@ -200,6 +208,12 @@ router.post('/items', async (req: AuthRequest, res: Response): Promise<void> => 
       return;
     }
 
+    // Phase 4 fix C: creating general stock (no project) requires admin or IMS access
+    if (!projectId && !hasGeneralStockAccess(req)) {
+      res.status(403).json({ success: false, error: 'Access denied: IMS access is required for general stock' });
+      return;
+    }
+
     // Validate project editor permission if assigned to a project
     if (projectId && !req.user!.isAdmin) {
       const membership = await prisma.projectMember.findUnique({
@@ -288,6 +302,12 @@ router.put('/items/:id', async (req: AuthRequest, res: Response): Promise<void> 
       return;
     }
 
+    // Phase 4 fix C: updating general stock requires admin or IMS access
+    if (!existing.projectId && !hasGeneralStockAccess(req)) {
+      res.status(403).json({ success: false, error: 'Access denied: IMS access is required for general stock' });
+      return;
+    }
+
     // Check project permission if existing item belongs to a project
     if (existing.projectId && !req.user!.isAdmin) {
       const membership = await prisma.projectMember.findUnique({
@@ -315,6 +335,11 @@ router.put('/items/:id', async (req: AuthRequest, res: Response): Promise<void> 
 
     // If changing item's project to a specific project, verify EDITOR/TL permission on target project
     const nextProjectId = projectId !== undefined ? (projectId || null) : existing.projectId;
+    // Phase 4 fix C: moving an item into general stock likewise requires admin or IMS access
+    if (!nextProjectId && !hasGeneralStockAccess(req)) {
+      res.status(403).json({ success: false, error: 'Access denied: IMS access is required for general stock' });
+      return;
+    }
     if (nextProjectId && nextProjectId !== existing.projectId && !req.user!.isAdmin) {
       const targetMembership = await prisma.projectMember.findUnique({
         where: {
@@ -379,6 +404,13 @@ router.get('/items/:id/movements', async (req: AuthRequest, res: Response): Prom
       return;
     }
 
+    // Phase 4 fix C: movement history for general stock requires admin or IMS access.
+    // (For project items the membership check below still applies.)
+    if (!item.projectId && !hasGeneralStockAccess(req)) {
+      res.status(403).json({ success: false, error: 'Access denied: IMS access is required for general stock' });
+      return;
+    }
+
     if (item.projectId && !req.user!.isAdmin) {
       const membership = await prisma.projectMember.findUnique({
         where: {
@@ -432,6 +464,15 @@ async function handleRecordItemMovement(req: AuthRequest, res: Response, forcedT
     }
 
     // Check EDITOR/TL permission on item's project (or IMS access for general stock)
+    // Phase 4 fix C: general-stock movements/adjusts require admin or IMS access.
+    if (!existing.projectId && !hasGeneralStockAccess(req)) {
+      res.status(403).json({
+        success: false,
+        error: 'Access denied: IMS access is required to adjust general stock',
+      });
+      return;
+    }
+
     if (existing.projectId && !req.user!.isAdmin) {
       const membership = await prisma.projectMember.findUnique({
         where: {
@@ -496,6 +537,12 @@ router.delete('/items/:id', async (req: AuthRequest, res: Response): Promise<voi
 
     if (!existing) {
       res.status(404).json({ success: false, error: 'Inventory item not found' });
+      return;
+    }
+
+    // Phase 4 fix C: deleting general stock requires admin or IMS access
+    if (!existing.projectId && !hasGeneralStockAccess(req)) {
+      res.status(403).json({ success: false, error: 'Access denied: IMS access is required for general stock' });
       return;
     }
 
