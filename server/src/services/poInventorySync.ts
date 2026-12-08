@@ -33,8 +33,10 @@ export class POInventorySyncService {
     return prisma.$transaction(async (tx) => {
       const createdItems: InventoryItem[] = [];
 
-      for (const item of items) {
-        const sourceId = item.poLineItemId || item.poId;
+      for (let idx = 0; idx < items.length; idx++) {
+        const item = items[idx];
+        // Avoid multi-line collapse when poLineItemId is omitted by using a deterministic per-line fallback key
+        const sourceId = item.poLineItemId || `${item.poId}-line-${idx + 1}`;
         const itemName = item.description.trim() || 'PO Synced Item';
         const targetQty = Number(item.qty) || 0;
 

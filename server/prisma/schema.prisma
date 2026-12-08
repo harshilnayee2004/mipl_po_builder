@@ -31,6 +31,7 @@ model User {
   poActivityLogs     POActivityLog[] @relation("POActorLogs")
   poAttachments      POAttachment[]  @relation("POAttachmentUploader")
   stockMovements     StockMovement[] @relation("StockMovementActor")
+  goodsReceipts      GoodsReceipt[]  @relation("GRNActor")
 
   @@map("users")
 }
@@ -109,8 +110,9 @@ model InventoryItem {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  project        Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  stockMovements StockMovement[]
+  project           Project?           @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  stockMovements    StockMovement[]
+  goodsReceiptLines GoodsReceiptLine[]
 
   @@map("inventory_items")
 }
@@ -227,9 +229,10 @@ model PurchaseOrder {
   project      Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
   vendor       Vendor?         @relation(fields: [vendorId], references: [id], onDelete: SetNull)
   createdBy    User            @relation("CreatedPOs", fields: [createdById], references: [id], onDelete: Restrict)
-  items        POItem[]
-  activityLogs POActivityLog[]
-  attachments  POAttachment[]
+  items         POItem[]
+  activityLogs  POActivityLog[]
+  attachments   POAttachment[]
+  goodsReceipts GoodsReceipt[]
 
   @@map("purchase_orders")
 }
@@ -249,10 +252,45 @@ model POItem {
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
-  purchaseOrder PurchaseOrder @relation(fields: [poId], references: [id], onDelete: Cascade)
-  product       Product?      @relation(fields: [productId], references: [id], onDelete: SetNull)
+  purchaseOrder PurchaseOrder      @relation(fields: [poId], references: [id], onDelete: Cascade)
+  product       Product?           @relation(fields: [productId], references: [id], onDelete: SetNull)
+  receiptLines  GoodsReceiptLine[]
 
   @@map("po_items")
+}
+
+model GoodsReceipt {
+  id           String   @id @default(uuid())
+  grnNumber    String   @unique
+  poId         String
+  receivedDate String
+  notes        String?
+  receivedById String
+  receivedBy   String   @default("")
+  createdAt    DateTime @default(now())
+
+  purchaseOrder PurchaseOrder      @relation(fields: [poId], references: [id], onDelete: Cascade)
+  actor         User               @relation("GRNActor", fields: [receivedById], references: [id], onDelete: Restrict)
+  lines         GoodsReceiptLine[]
+
+  @@index([poId, createdAt])
+  @@map("goods_receipts")
+}
+
+model GoodsReceiptLine {
+  id              String   @id @default(uuid())
+  grnId           String
+  poItemId        String
+  inventoryItemId String
+  qtyReceived     Decimal  @db.Decimal(14, 3)
+  createdAt       DateTime @default(now())
+
+  goodsReceipt  GoodsReceipt  @relation(fields: [grnId], references: [id], onDelete: Cascade)
+  poItem        POItem        @relation(fields: [poItemId], references: [id], onDelete: Cascade)
+  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Restrict)
+
+  @@index([poItemId])
+  @@map("goods_receipt_lines")
 }
 
 model POActivityLog {
