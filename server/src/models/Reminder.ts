@@ -1,3 +1,3 @@
-import { Reminder as PrismaReminder } from '@prisma/client';
+import { Reminder as PrismaReminder } from '../../prisma/client';
 
 export type IReminder = PrismaReminder;

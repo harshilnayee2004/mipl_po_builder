@@ -4,10 +4,10 @@
   "description": "Maharshi Industries PO Builder - Workspace Launcher for Client & Server",
   "private": true,
   "scripts": {
-    "dev": "concurrently -n \"SERVER,CLIENT\" -c \"magenta.bold,cyan.bold\" \"npm run dev --prefix server\" \"npm run dev --prefix pob-client\"",
-    "start": "concurrently -n \"SERVER,CLIENT\" -c \"magenta.bold,cyan.bold\" \"npm run dev --prefix server\" \"npm run dev --prefix pob-client\"",
-    "build": "npm run build --prefix server && npm run build --prefix pob-client",
-    "start:prod": "concurrently -n \"SERVER,CLIENT\" -c \"magenta.bold,cyan.bold\" \"npm run start --prefix server\" \"npm run preview --prefix pob-client\""
+    "dev": "concurrently -n \"SERVER,POB,IMS\" -c \"magenta.bold,cyan.bold,green.bold\" \"npm run dev --prefix server\" \"npm run dev --prefix pob-client\" \"npm run dev --prefix ims-client\"",
+    "start": "concurrently -n \"SERVER,POB,IMS\" -c \"magenta.bold,cyan.bold,green.bold\" \"npm run dev --prefix server\" \"npm run dev --prefix pob-client\" \"npm run dev --prefix ims-client\"",
+    "build": "concurrently -m 1 --kill-others-on-fail -n \"SERVER,POB,IMS\" -c \"magenta.bold,cyan.bold,green.bold\" \"npm run build --prefix server\" \"npm run build --prefix pob-client\" \"npm run build --prefix ims-client\"",
+    "start:prod": "concurrently -n \"SERVER,POB,IMS\" -c \"magenta.bold,cyan.bold,green.bold\" \"npm run start --prefix server\" \"npm run preview --prefix pob-client\" \"npm run preview --prefix ims-client\""
   },
   "devDependencies": {
     "concurrently": "^9.1.2"
