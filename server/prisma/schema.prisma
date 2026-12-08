@@ -30,6 +30,7 @@ model User {
   purchaseOrders     PurchaseOrder[] @relation("CreatedPOs")
   poActivityLogs     POActivityLog[] @relation("POActorLogs")
   poAttachments      POAttachment[]  @relation("POAttachmentUploader")
+  stockMovements     StockMovement[] @relation("StockMovementActor")
 
   @@map("users")
 }
@@ -108,9 +109,29 @@ model InventoryItem {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  project Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  project        Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  stockMovements StockMovement[]
 
   @@map("inventory_items")
+}
+
+model StockMovement {
+  id              String   @id @default(uuid())
+  type            String   // "IN" | "OUT" | "ADJUST"
+  qty             Float
+  reason          String
+  userId          String
+  inventoryItemId String
+  poId            String?
+  poItemId        String?
+  grnId           String?
+  createdAt       DateTime @default(now())
+
+  inventoryItem InventoryItem @relation(fields: [inventoryItemId], references: [id], onDelete: Cascade)
+  user          User          @relation("StockMovementActor", fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([inventoryItemId, createdAt])
+  @@map("stock_movements")
 }
 
 // ==========================================

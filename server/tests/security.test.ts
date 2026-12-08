@@ -9,6 +9,7 @@ import { getJwtSecret } from '../src/config/jwt';
 import { seedInitialUser } from '../src/scripts/seedUser';
 
 async function resetTestDatabase() {
+  await prisma.stockMovement.deleteMany();
   await prisma.pOActivityLog.deleteMany();
   await prisma.pOAttachment.deleteMany();
   await prisma.pOItem.deleteMany();

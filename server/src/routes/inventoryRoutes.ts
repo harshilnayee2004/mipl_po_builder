@@ -1,8 +1,10 @@
 import { Router, Response } from 'express';
+import { z } from 'zod';
 import { prisma } from '../config/db';
 import { protect, AuthRequest } from '../middleware/authMiddleware';
 import { requireModuleAccess, requireProjectPermission } from '../middleware/permissionsMiddleware';
 import { POInventorySyncService } from '../services/poInventorySync';
+import { recordStockMovement, StockLedgerError } from '../services/stockLedgerService';
 
 const router = Router();
 
@@ -149,25 +151,53 @@ router.post('/items', async (req: AuthRequest, res: Response): Promise<void> => 
       }
     }
 
-    const newItem = await prisma.inventoryItem.create({
-      data: {
-        name: name.trim(),
-        description: description || '',
-        partNumber: partNumber || '',
-        quantity: quantity !== undefined ? Number(quantity) : 0,
-        unit: unit || 'pcs',
-        projectId: projectId || null,
-        sourceType: sourceType ? String(sourceType).toUpperCase() : 'MANUAL',
-        sourceId: sourceId || null,
-        createdBy: req.user!.name || req.user!.email,
-      },
-      include: {
-        project: { select: { id: true, name: true, code: true } },
-      },
+    const initialQty = quantity !== undefined ? Number(quantity) : 0;
+    if (!Number.isFinite(initialQty) || initialQty < 0) {
+      res.status(400).json({ success: false, error: 'Quantity cannot be negative' });
+      return;
+    }
+
+    const actorName = req.user!.name || req.user!.email;
+
+    const newItem = await prisma.$transaction(async (tx) => {
+      const created = await tx.inventoryItem.create({
+        data: {
+          name: name.trim(),
+          description: description || '',
+          partNumber: partNumber || '',
+          quantity: 0,
+          unit: unit || 'pcs',
+          projectId: projectId || null,
+          sourceType: sourceType ? String(sourceType).toUpperCase() : 'MANUAL',
+          sourceId: sourceId || null,
+          createdBy: actorName,
+        },
+        include: {
+          project: { select: { id: true, name: true, code: true } },
+        },
+      });
+
+      if (initialQty > 0) {
+        const moved = await recordStockMovement(tx, {
+          inventoryItemId: created.id,
+          type: 'IN',
+          qty: initialQty,
+          reason: 'Initial stock on item creation',
+          userId: req.user!.id,
+          updatedByName: actorName,
+        });
+        return moved.item;
+      }
+
+      return created;
     });
 
     res.status(201).json({ success: true, data: newItem });
   } catch (error: any) {
+    if (error instanceof StockLedgerError) {
+      res.status(error.statusCode).json({ success: false, error: error.message });
+      return;
+    }
     res.status(500).json({ success: false, error: error.message || 'Error creating inventory item' });
   }
 });
@@ -201,6 +231,15 @@ router.put('/items/:id', async (req: AuthRequest, res: Response): Promise<void> 
 
     const { name, description, partNumber, quantity, unit, projectId, sourceType, sourceId } = req.body;
 
+    // Enforce ledger rule: Item quantity can ONLY change through StockMovement
+    if (quantity !== undefined && Number(quantity) !== Number(existing.quantity)) {
+      res.status(400).json({
+        success: false,
+        error: 'Quantity cannot be edited directly; use stock adjustment or movement with a reason',
+      });
+      return;
+    }
+
     // If changing item's project to a specific project, verify EDITOR/TL permission on target project
     const nextProjectId = projectId !== undefined ? (projectId || null) : existing.projectId;
     if (nextProjectId && nextProjectId !== existing.projectId && !req.user!.isAdmin) {
@@ -223,7 +262,6 @@ router.put('/items/:id', async (req: AuthRequest, res: Response): Promise<void> 
     if (name) updateData.name = name.trim();
     if (description !== undefined) updateData.description = description;
     if (partNumber !== undefined) updateData.partNumber = partNumber;
-    if (quantity !== undefined) updateData.quantity = Number(quantity);
     if (unit) updateData.unit = unit;
     if (projectId !== undefined) updateData.projectId = projectId || null;
     if (sourceType) updateData.sourceType = String(sourceType).toUpperCase();
@@ -241,6 +279,126 @@ router.put('/items/:id', async (req: AuthRequest, res: Response): Promise<void> 
   } catch (error: any) {
     res.status(500).json({ success: false, error: error.message || 'Error updating inventory item' });
   }
+});
+
+// @route   GET /api/inventory/items/:id/movements
+// @desc    List stock movement ledger entries for an inventory item
+// @access  Private (IMS users with project read access or general stock)
+router.get('/items/:id/movements', async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const item = await prisma.inventoryItem.findUnique({ where: { id } });
+
+    if (!item) {
+      res.status(404).json({ success: false, error: 'Inventory item not found' });
+      return;
+    }
+
+    if (item.projectId && !req.user!.isAdmin) {
+      const membership = await prisma.projectMember.findUnique({
+        where: {
+          projectId_userId: { projectId: item.projectId, userId: req.user!.id },
+        },
+      });
+      if (!membership) {
+        res.status(403).json({ success: false, error: 'Access denied: No permission for this item project' });
+        return;
+      }
+    }
+
+    const movements = await prisma.stockMovement.findMany({
+      where: { inventoryItemId: id },
+      include: {
+        user: { select: { id: true, name: true, email: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    res.json({ success: true, data: movements });
+  } catch (error: any) {
+    res.status(500).json({ success: false, error: error.message || 'Error fetching stock movements' });
+  }
+});
+
+const movementSchema = z.object({
+  type: z.enum(['IN', 'OUT', 'ADJUST']).optional().default('ADJUST'),
+  qty: z.coerce.number().refine((v) => Number.isFinite(v), 'Quantity must be a valid number'),
+  reason: z.string().trim().min(1, 'Reason is required for stock movement').max(500),
+});
+
+async function handleRecordItemMovement(req: AuthRequest, res: Response, forcedType?: 'ADJUST') {
+  try {
+    const { id } = req.params;
+    const body = forcedType ? { ...req.body, type: forcedType } : req.body;
+    const parsed = movementSchema.safeParse(body);
+
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: parsed.error.issues[0]?.message || 'Invalid stock movement payload',
+      });
+      return;
+    }
+
+    const existing = await prisma.inventoryItem.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(404).json({ success: false, error: 'Inventory item not found' });
+      return;
+    }
+
+    // Check EDITOR/TL permission on item's project (or IMS access for general stock)
+    if (existing.projectId && !req.user!.isAdmin) {
+      const membership = await prisma.projectMember.findUnique({
+        where: {
+          projectId_userId: { projectId: existing.projectId, userId: req.user!.id },
+        },
+      });
+
+      if (!membership || (membership.role !== 'EDITOR' && membership.role !== 'TL')) {
+        res.status(403).json({
+          success: false,
+          error: 'Access denied: Editor or Team Leader permission required to adjust stock',
+        });
+        return;
+      }
+    }
+
+    const { type, qty, reason } = parsed.data;
+    const actorName = req.user!.name || req.user!.email;
+
+    const result = await prisma.$transaction((tx) =>
+      recordStockMovement(tx, {
+        inventoryItemId: existing.id,
+        type,
+        qty,
+        reason,
+        userId: req.user!.id,
+        updatedByName: actorName,
+      })
+    );
+
+    res.status(201).json({ success: true, data: result });
+  } catch (error: any) {
+    if (error instanceof StockLedgerError) {
+      res.status(error.statusCode).json({ success: false, error: error.message });
+      return;
+    }
+    res.status(500).json({ success: false, error: error.message || 'Error recording stock movement' });
+  }
+}
+
+// @route   POST /api/inventory/items/:id/movements
+// @desc    Record a manual stock movement (IN / OUT / ADJUST)
+// @access  Private (Project Editor/TL or Admin, or IMS access for general stock)
+router.post('/items/:id/movements', (req: AuthRequest, res: Response) => {
+  handleRecordItemMovement(req, res);
+});
+
+// @route   POST /api/inventory/items/:id/adjust
+// @desc    Record a manual stock ADJUST movement with required reason
+// @access  Private (Project Editor/TL or Admin, or IMS access for general stock)
+router.post('/items/:id/adjust', (req: AuthRequest, res: Response) => {
+  handleRecordItemMovement(req, res, 'ADJUST');
 });
 
 // @route   DELETE /api/inventory/items/:id
@@ -294,6 +452,7 @@ router.post('/sync/po', requireProjectPermission('EDITOR'), async (req: AuthRequ
       projectId,
       items,
       createdBy: req.user!.name || req.user!.email,
+      createdById: req.user!.id,
     });
 
     res.status(200).json({

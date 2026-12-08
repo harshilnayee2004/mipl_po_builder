@@ -5,6 +5,7 @@ import { prisma } from '../src/config/db';
 import { hashPassword } from '../src/models/User';
 
 async function resetTestDatabase() {
+  await prisma.stockMovement.deleteMany();
   await prisma.pOActivityLog.deleteMany();
   await prisma.pOAttachment.deleteMany();
   await prisma.pOItem.deleteMany();

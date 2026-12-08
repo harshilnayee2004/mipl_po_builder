@@ -11,6 +11,7 @@ import {
 } from '../src/services/poNumberService';
 
 async function resetTestDatabase() {
+  await prisma.stockMovement.deleteMany();
   await prisma.pOActivityLog.deleteMany();
   await prisma.pOAttachment.deleteMany();
   await prisma.pOItem.deleteMany();
