@@ -93,6 +93,7 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
         dateOfSupply: '2026-12-20',
         projectId: project.id,
         vendorName: 'Marine Supply Co',
+        vendorState: 'Gujarat',
         status: 'Draft',
         items: [
           { description: 'Thruster T200', qty: 10, unit: 'Pcs', rate: 1000, taxPercent: 18 },
@@ -283,6 +284,7 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
         dateOfSupply: '2026-12-18',
         projectId: project.id,
         vendorName: 'Vendor P',
+        vendorState: 'Gujarat',
         status: 'Approved',
         items: [{ description: 'Sonar Unit', qty: 2, unit: 'Pcs', rate: 5000, taxPercent: 18 }],
       });
@@ -318,6 +320,7 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-18',
         vendorName: 'Vendor G',
+        vendorState: 'Gujarat',
         status: 'Approved',
         items: [{ description: 'Bolt Pack', qty: 10, unit: 'Box', rate: 100, taxPercent: 18 }],
       });
@@ -451,6 +454,7 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
         dateOfSupply: '2026-12-20',
         projectId: project.id,
         vendorName: 'Lock Vendor',
+        vendorState: 'Gujarat',
         status: 'Draft',
         items: [
           { description: 'Locked Item A', qty: 10, unit: 'Pcs', rate: 100, taxPercent: 18 },
@@ -548,6 +552,7 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
         dateOfSupply: '2026-12-20',
         projectId: project.id,
         vendorName: 'Status Vendor',
+        vendorState: 'Gujarat',
         status: 'Approved',
         items: [{ description: 'Status Item', qty: 3, unit: 'Pcs', rate: 100, taxPercent: 18 }],
       });
@@ -660,6 +665,7 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-20',
         vendorName: 'Receipts Vendor',
+        vendorState: 'Gujarat',
         status: 'Approved',
         items: [{ description: 'Receipts Item', qty: 2, unit: 'Pcs', rate: 100, taxPercent: 18 }],
       });

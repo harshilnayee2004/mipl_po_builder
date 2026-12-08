@@ -12,14 +12,49 @@ export interface POItemInput {
   taxPercent?: number;
 }
 
-export function calculatePOFinancials(items: POItemInput[], taxRate = 18) {
+function round2(value: number): number {
+  return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Phase 5 step 2: server-side PO financials with per-line GST split.
+ * Each line carries its own GST rate (taxPercent, defaulting to the legacy
+ * single taxRate). INTRA state: CGST = SGST = half the rate. INTER state:
+ * IGST = full rate. All amounts are rounded to 2 decimals per line; PO tax
+ * totals are the sums of the rounded per-line components, so the split always
+ * adds up to taxAmount. Client-supplied totals are never trusted — callers
+ * must use these server-calculated values.
+ */
+export function calculatePOFinancials(
+  items: POItemInput[],
+  taxRate = 18,
+  opts?: { taxType?: 'INTRA' | 'INTER' }
+) {
+  const taxType = opts?.taxType === 'INTER' ? 'INTER' : 'INTRA';
+  const fallbackRate = Number(taxRate) || 0;
+
   const normalizedItems = items.map((item, idx) => {
     const qty = Number(item.qty) || 0;
     const rate = Number(item.rate) || 0;
     const discountPercent = Number(item.discountPercent ?? 0) || 0;
-    const taxPercent = Number(item.taxPercent ?? taxRate) || taxRate;
+    const taxPercent =
+      item.taxPercent === undefined || item.taxPercent === null
+        ? fallbackRate
+        : Number(item.taxPercent) || 0;
     const gross = qty * rate;
-    const lineTotal = Number((gross * (1 - discountPercent / 100)).toFixed(2));
+    const lineTotal = round2(gross * (1 - discountPercent / 100));
+
+    let cgstAmount = 0;
+    let sgstAmount = 0;
+    let igstAmount = 0;
+    if (taxType === 'INTER') {
+      igstAmount = round2((lineTotal * taxPercent) / 100);
+    } else {
+      cgstAmount = round2((lineTotal * taxPercent) / 200);
+      sgstAmount = round2((lineTotal * taxPercent) / 200);
+    }
+    const lineTaxAmount = round2(cgstAmount + sgstAmount + igstAmount);
+
     return {
       productId: item.productId || null,
       srNo: item.srNo ?? idx + 1,
@@ -29,24 +64,43 @@ export function calculatePOFinancials(items: POItemInput[], taxRate = 18) {
       rate,
       discountPercent,
       taxPercent,
+      cgstAmount,
+      sgstAmount,
+      igstAmount,
+      taxAmount: lineTaxAmount,
       total: lineTotal,
     };
   });
 
-  const subtotal = Number(
-    normalizedItems.reduce((sum, item) => sum + item.total, 0).toFixed(2)
-  );
-  const effectiveTaxRate = Number(taxRate) || 0;
-  const taxAmount = Math.round(subtotal * (effectiveTaxRate / 100));
+  const subtotal = round2(normalizedItems.reduce((sum, item) => sum + item.total, 0));
+  const cgstAmount = round2(normalizedItems.reduce((sum, item) => sum + item.cgstAmount, 0));
+  const sgstAmount = round2(normalizedItems.reduce((sum, item) => sum + item.sgstAmount, 0));
+  const igstAmount = round2(normalizedItems.reduce((sum, item) => sum + item.igstAmount, 0));
+  const taxAmount = round2(cgstAmount + sgstAmount + igstAmount);
+
+  // Legacy single-rate field: the uniform line rate when all lines share one,
+  // otherwise the effective rate implied by the tax total.
+  const distinctRates = [...new Set(normalizedItems.map((item) => item.taxPercent))];
+  const effectiveTaxRate =
+    distinctRates.length === 1
+      ? distinctRates[0]
+      : subtotal > 0
+        ? round2((taxAmount / subtotal) * 100)
+        : fallbackRate;
+
   const rawGrandTotal = subtotal + taxAmount;
   const grandTotal = Math.round(rawGrandTotal);
-  const roundOff = Number((grandTotal - rawGrandTotal).toFixed(2));
+  const roundOff = round2(grandTotal - rawGrandTotal);
 
   return {
     items: normalizedItems,
     subtotal,
     taxRate: effectiveTaxRate,
     taxAmount,
+    cgstAmount,
+    sgstAmount,
+    igstAmount,
+    taxType,
     roundOff,
     grandTotal,
   };
@@ -150,6 +204,11 @@ export function serializePurchaseOrder(po: any) {
     subtotal: Number(po.subtotal ?? 0),
     taxRate: Number(po.taxRate ?? 18),
     taxAmount: Number(po.taxAmount ?? 0),
+    cgstAmount: Number(po.cgstAmount ?? 0),
+    sgstAmount: Number(po.sgstAmount ?? 0),
+    igstAmount: Number(po.igstAmount ?? 0),
+    taxType: po.taxType === 'INTER' ? 'INTER' : 'INTRA',
+    vendorStateCode: po.vendorStateCode || '',
     roundOff: Number(po.roundOff ?? 0),
     grandTotal: Number(po.grandTotal ?? 0),
     createdBy: po.createdByName || po.createdBy?.name || po.createdBy?.email || '',
@@ -169,6 +228,10 @@ export function serializePurchaseOrder(po: any) {
               rate: Number(item.rate ?? 0),
               discountPercent: Number(item.discountPercent ?? 0),
               taxPercent: Number(item.taxPercent ?? 18),
+              cgstAmount: Number(item.cgstAmount ?? 0),
+              sgstAmount: Number(item.sgstAmount ?? 0),
+              igstAmount: Number(item.igstAmount ?? 0),
+              taxAmount: Number(item.taxAmount ?? 0),
               total: Number(item.total ?? 0),
               receivedQty,
               remainingQty,

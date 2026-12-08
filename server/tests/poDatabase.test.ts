@@ -149,6 +149,7 @@ describe('Phase 2 PO Database Persistence Tests', () => {
         dateOfSupply: '2026-04-10',
         vendorId,
         vendorName: 'Precision Motors Pvt Ltd',
+        vendorState: 'Gujarat',
         status: 'Draft',
         items: [
           {
@@ -232,6 +233,7 @@ describe('Phase 2 PO Database Persistence Tests', () => {
         dateOfSupply: '2026-04-12',
         vendorId,
         vendorName: 'Acme Cables',
+        vendorState: 'Gujarat',
         status: 'Approved',
         items: [{ description: 'Cable A', qty: 1, unit: 'Mtr', rate: 1000, taxPercent: 18 }],
       });
@@ -243,6 +245,7 @@ describe('Phase 2 PO Database Persistence Tests', () => {
         dateOfSupply: '2026-04-13',
         vendorId,
         vendorName: 'Acme Cables',
+        vendorState: 'Gujarat',
         status: 'Approved',
         items: [{ description: 'Cable B', qty: 2, unit: 'Mtr', rate: 1000, taxPercent: 18 }],
       });

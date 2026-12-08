@@ -4,6 +4,7 @@ import { prisma } from '../config/db';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { calculatePOFinancials, generateTempPoNumber, recalculateVendorTotals } from '../utils/poHelpers';
 import { syncSequenceFromImportedPoNumber } from '../services/poNumberService';
+import { resolveStateCode } from '../utils/gst';
 
 const router = Router();
 
@@ -328,6 +329,11 @@ router.post('/local', async (req: AuthRequest, res: Response, next: NextFunction
             subtotal: financials.subtotal,
             taxRate: financials.taxRate,
             taxAmount: financials.taxAmount,
+            cgstAmount: financials.cgstAmount,
+            sgstAmount: financials.sgstAmount,
+            igstAmount: financials.igstAmount,
+            taxType: financials.taxType,
+            vendorStateCode: resolveStateCode({ state: po.vendorState, gstin: po.vendorGstNo }),
             roundOff: financials.roundOff,
             grandTotal: financials.grandTotal,
             amountInWords: po.amountInWords,

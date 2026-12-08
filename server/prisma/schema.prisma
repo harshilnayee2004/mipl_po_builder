@@ -213,6 +213,13 @@ model PurchaseOrder {
   subtotal               Decimal         @default(0) @db.Decimal(14, 2)
   taxRate                Decimal         @default(18) @db.Decimal(5, 2)
   taxAmount              Decimal         @default(0) @db.Decimal(14, 2)
+  // Phase 5 step 2: server-calculated GST split, stored at finalise.
+  // Old POs keep their stored values (defaults below); they are not recalculated.
+  cgstAmount             Decimal         @default(0) @db.Decimal(14, 2)
+  sgstAmount             Decimal         @default(0) @db.Decimal(14, 2)
+  igstAmount             Decimal         @default(0) @db.Decimal(14, 2)
+  taxType                String          @default("INTRA") // "INTRA" (CGST+SGST) | "INTER" (IGST)
+  vendorStateCode        String          @default("")
   roundOff               Decimal         @default(0) @db.Decimal(14, 2)
   grandTotal             Decimal         @default(0) @db.Decimal(14, 2)
   amountInWords          String          @default("")
@@ -249,6 +256,11 @@ model POItem {
   rate            Decimal  @db.Decimal(14, 2)
   discountPercent Decimal  @default(0) @db.Decimal(5, 2)
   taxPercent      Decimal  @default(18) @db.Decimal(5, 2)
+  // Phase 5 step 2: per-line GST split (server-calculated at finalise)
+  cgstAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  sgstAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  igstAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  taxAmount       Decimal  @default(0) @db.Decimal(14, 2)
   total           Decimal  @db.Decimal(14, 2)
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt

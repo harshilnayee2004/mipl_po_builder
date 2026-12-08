@@ -126,6 +126,7 @@ describe('Phase 3 PO Numbering Service Tests', () => {
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-18',
         vendorName: 'Test Vendor',
+        vendorState: 'Gujarat',
         status: 'Draft',
         items: [{ description: 'Hull Frame', qty: 1, rate: 1000, taxPercent: 18 }],
       });
@@ -141,6 +142,7 @@ describe('Phase 3 PO Numbering Service Tests', () => {
       .send({
         poNumber: 'MIPL/PO/2026-27/GEN/888',
         vendorName: 'Test Vendor Updated',
+        vendorState: 'Gujarat',
         status: 'Draft',
       });
     expect(editDraftRes.status).toBe(200);
@@ -178,6 +180,7 @@ describe('Phase 3 PO Numbering Service Tests', () => {
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-18',
         vendorName: 'Test Vendor 2',
+        vendorState: 'Gujarat',
         status: 'Approved',
         items: [{ description: 'Thruster', qty: 1, rate: 2000, taxPercent: 18 }],
       });
@@ -193,6 +196,7 @@ describe('Phase 3 PO Numbering Service Tests', () => {
         dateOfSupply: '2026-12-18',
         projectId: project.id,
         vendorName: 'Project Vendor',
+        vendorState: 'Gujarat',
         status: 'Approved',
         items: [{ description: 'Tether Cable', qty: 1, rate: 3000, taxPercent: 18 }],
       });
@@ -249,6 +253,7 @@ describe('Phase 3 PO Numbering Service Tests', () => {
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-18',
         vendorName: 'New Vendor',
+        vendorState: 'Gujarat',
         status: 'Approved',
         items: [{ description: 'Post-import Item', qty: 1, rate: 500, taxPercent: 18 }],
       });
@@ -270,6 +275,7 @@ describe('Phase 3 PO Numbering Service Tests', () => {
             dateOfSupply: '2026-12-18',
             projectCode: 'CONCUR',
             vendorName: `Concurrent Vendor ${i + 1}`,
+            vendorState: 'Gujarat',
             status: 'Approved',
             items: [{ description: `Batch Item ${i + 1}`, qty: 1, rate: 100 + i, taxPercent: 18 }],
           })

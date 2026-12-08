@@ -19,6 +19,7 @@ import {
 } from '../services/poNumberService';
 import { createGoodsReceiptForPO } from '../services/goodsReceiptService';
 import { StockLedgerError } from '../services/stockLedgerService';
+import { resolveStateCode, resolveTaxType } from '../utils/gst';
 
 const router = Router();
 
@@ -63,7 +64,12 @@ const poItemSchema = z.object({
   unit: z.string().trim().min(1).max(40).optional().default('Pcs'),
   rate: z.number().min(0),
   discountPercent: z.number().min(0).max(100).optional().default(0),
-  taxPercent: z.number().min(0).max(100).optional().default(18),
+  // Phase 5 step 2: per-line GST rate must be one of the Indian GST slabs
+  taxPercent: z
+    .number()
+    .refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST rate must be one of 0, 5, 12, 18 or 28')
+    .optional()
+    .default(18),
 });
 
 const milestoneSchema = z.object({
@@ -126,6 +132,42 @@ const poStatusUpdateSchema = z.object({
 // Phase 4 fix B: these statuses are derived from goods receipts and may only be
 // set by the GRN service (createGoodsReceiptForPO), never via PUT/PATCH.
 const GRN_ONLY_STATUSES = new Set(['Partially Received', 'Received']);
+
+/**
+ * Phase 5 step 2: resolve company state (from CompanySettings, falling back
+ * to the PO payload snapshot) and vendor state (payload fields first, then
+ * the linked Vendor record) into a tax treatment. taxType is null when the
+ * vendor state cannot be determined — finalise is blocked in that case.
+ */
+async function resolvePoTaxContext(input: {
+  companyState?: string | null;
+  companyStateCode?: string | null;
+  vendorState?: string | null;
+  vendorGstNo?: string | null;
+  vendorRecord?: { state?: string | null; stateCode?: string | null; gstin?: string | null } | null;
+}) {
+  const settings = await prisma.companySettings.findUnique({ where: { id: 'default' } });
+  const companyState = settings?.state || input.companyState || '';
+  const companyStateCode =
+    resolveStateCode({ state: companyState, stateCode: settings?.stateCode || '', gstin: settings?.gstin }) ||
+    (input.companyStateCode || '').trim() ||
+    '';
+
+  const vendorState = (input.vendorState || '').trim() || (input.vendorRecord?.state || '').trim();
+  const vendorGstin = (input.vendorGstNo || '').trim() || (input.vendorRecord?.gstin || '').trim();
+  const { taxType, vendorStateCode } = resolveTaxType({
+    companyState,
+    companyStateCode,
+    vendorState,
+    vendorStateCode: input.vendorRecord?.stateCode || '',
+    vendorGstin,
+  });
+
+  return { companyState, companyStateCode, vendorStateCode, taxType };
+}
+
+const VENDOR_STATE_REQUIRED_ERROR =
+  'Vendor state is required to finalise this Purchase Order: GST treatment (CGST/SGST or IGST) cannot be determined without the vendor state or GSTIN';
 
 // GET /api/purchase-orders/project-options
 router.get('/project-options', async (_req: AuthRequest, res: Response, next: NextFunction) => {
@@ -250,6 +292,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
 
     // Resolve vendorId if provided; verify it exists or set null if unknown mock id
     let resolvedVendorId: string | null = null;
+    let vendorRecord: { state?: string | null; stateCode?: string | null; gstin?: string | null } | null = null;
     if (data.vendorId) {
       const existingVendor = await prisma.vendor.findUnique({ where: { id: data.vendorId } });
       if (!existingVendor) {
@@ -257,9 +300,27 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
         return;
       }
       resolvedVendorId = existingVendor.id;
+      vendorRecord = existingVendor;
     }
 
-    const financials = calculatePOFinancials(data.items, data.taxRate);
+    const isFinalisingCreate = data.status !== 'Draft' && data.status !== 'Cancelled';
+    const taxContext = await resolvePoTaxContext({
+      companyState: data.state,
+      companyStateCode: data.stateCode,
+      vendorState: data.vendorState,
+      vendorGstNo: data.vendorGstNo,
+      vendorRecord,
+    });
+
+    // Phase 5 step 2: block finalise when the vendor state is unknown
+    if (isFinalisingCreate && !taxContext.taxType) {
+      res.status(400).json({ success: false, error: VENDOR_STATE_REQUIRED_ERROR });
+      return;
+    }
+
+    const financials = calculatePOFinancials(data.items, data.taxRate, {
+      taxType: taxContext.taxType ?? 'INTRA',
+    });
 
     if (data.projectId) {
       const existingProject = await prisma.project.findUnique({ where: { id: data.projectId } });
@@ -292,8 +353,11 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
           poDate: data.poDate,
           dateOfSupply: data.dateOfSupply,
           reverseCharge: data.reverseCharge,
-          state: data.state,
-          stateCode: data.stateCode,
+          state: isFinalisingCreate && taxContext.companyState ? taxContext.companyState : data.state,
+          stateCode:
+            isFinalisingCreate && taxContext.companyStateCode
+              ? taxContext.companyStateCode
+              : data.stateCode,
           panNo: data.panNo,
           fax: data.fax ?? null,
           phone: data.phone ?? null,
@@ -314,6 +378,11 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
           subtotal: financials.subtotal,
           taxRate: financials.taxRate,
           taxAmount: financials.taxAmount,
+          cgstAmount: financials.cgstAmount,
+          sgstAmount: financials.sgstAmount,
+          igstAmount: financials.igstAmount,
+          taxType: financials.taxType,
+          vendorStateCode: taxContext.vendorStateCode,
           roundOff: financials.roundOff,
           grandTotal: financials.grandTotal,
           amountInWords: data.amountInWords,
@@ -479,16 +548,39 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
           taxPercent: Number(item.taxPercent),
         })));
 
-    const financials = calculatePOFinancials(
-      itemsSource,
-      data.taxRate ?? Number(existing.taxRate)
-    );
-
     const wasDraftOrTemp =
       existing.status === 'Draft' ||
       existing.poNumber.startsWith(`${PO_NUMBER_CONFIG.tempPrefix}${PO_NUMBER_CONFIG.separator}`);
     const nextStatus = data.status ?? existing.status;
     const isFinalising = wasDraftOrTemp && nextStatus !== 'Draft' && nextStatus !== 'Cancelled';
+
+    // Phase 5 step 2: GST split is (re)calculated only when finalising or
+    // when lines are being written; otherwise stored values are preserved
+    // (old POs are never recalculated on unrelated edits).
+    const vendorRecordForTax = resolvedVendorId
+      ? await prisma.vendor.findUnique({ where: { id: resolvedVendorId } })
+      : null;
+    const taxContext = await resolvePoTaxContext({
+      // Note: the partial update schema injects '' defaults for omitted
+      // fields, so empty strings must fall back to the stored values.
+      companyState: data.state || existing.state,
+      companyStateCode: data.stateCode || existing.stateCode,
+      vendorState: data.vendorState || existing.vendorState,
+      vendorGstNo: data.vendorGstNo || existing.vendorGstNo,
+      vendorRecord: vendorRecordForTax,
+    });
+
+    if (isFinalising && !taxContext.taxType) {
+      res.status(400).json({ success: false, error: VENDOR_STATE_REQUIRED_ERROR });
+      return;
+    }
+
+    const shouldRecalculateTaxSplit =
+      isFinalising || (data.items !== undefined && !hasGoodsReceipts);
+
+    const financials = calculatePOFinancials(itemsSource, data.taxRate ?? Number(existing.taxRate), {
+      taxType: taxContext.taxType ?? (existing.taxType === 'INTER' ? 'INTER' : 'INTRA'),
+    });
 
     if (wasDraftOrTemp && data.projectId) {
       const existingProject = await prisma.project.findUnique({ where: { id: data.projectId } });
@@ -539,6 +631,12 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
           ...(data.reverseCharge !== undefined ? { reverseCharge: data.reverseCharge } : {}),
           ...(data.state !== undefined ? { state: data.state } : {}),
           ...(data.stateCode !== undefined ? { stateCode: data.stateCode } : {}),
+          // Phase 5 step 2: at finalise the company state snapshot comes from
+          // server-side CompanySettings, not the client payload.
+          ...(isFinalising && taxContext.companyState ? { state: taxContext.companyState } : {}),
+          ...(isFinalising && taxContext.companyStateCode
+            ? { stateCode: taxContext.companyStateCode }
+            : {}),
           ...(data.panNo !== undefined ? { panNo: data.panNo } : {}),
           ...(data.fax !== undefined ? { fax: data.fax } : {}),
           ...(data.phone !== undefined ? { phone: data.phone } : {}),
@@ -554,11 +652,24 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
           ...(data.vendorState !== undefined ? { vendorState: data.vendorState } : {}),
           ...(data.deliveryAddress !== undefined ? { deliveryAddress: data.deliveryAddress } : {}),
           ...(data.billingAddress !== undefined ? { billingAddress: data.billingAddress } : {}),
-          subtotal: financials.subtotal,
-          taxRate: financials.taxRate,
-          taxAmount: financials.taxAmount,
-          roundOff: financials.roundOff,
-          grandTotal: financials.grandTotal,
+          // Phase 5 step 2: only recalculated totals/splits are written when
+          // finalising or writing lines; otherwise stored values are kept.
+          subtotal: shouldRecalculateTaxSplit ? financials.subtotal : Number(existing.subtotal),
+          taxRate: shouldRecalculateTaxSplit ? financials.taxRate : Number(existing.taxRate),
+          taxAmount: shouldRecalculateTaxSplit ? financials.taxAmount : Number(existing.taxAmount),
+          cgstAmount: shouldRecalculateTaxSplit ? financials.cgstAmount : Number(existing.cgstAmount ?? 0),
+          sgstAmount: shouldRecalculateTaxSplit ? financials.sgstAmount : Number(existing.sgstAmount ?? 0),
+          igstAmount: shouldRecalculateTaxSplit ? financials.igstAmount : Number(existing.igstAmount ?? 0),
+          taxType: shouldRecalculateTaxSplit
+            ? financials.taxType
+            : existing.taxType === 'INTER'
+              ? 'INTER'
+              : 'INTRA',
+          vendorStateCode: shouldRecalculateTaxSplit
+            ? taxContext.vendorStateCode
+            : existing.vendorStateCode || '',
+          roundOff: shouldRecalculateTaxSplit ? financials.roundOff : Number(existing.roundOff),
+          grandTotal: shouldRecalculateTaxSplit ? financials.grandTotal : Number(existing.grandTotal),
           ...(data.amountInWords !== undefined ? { amountInWords: data.amountInWords } : {}),
           ...(data.paymentTermsMilestones !== undefined
             ? { paymentTermsMilestones: data.paymentTermsMilestones }
@@ -632,6 +743,7 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
 
     const existing = await prisma.purchaseOrder.findFirst({
       where: { id: req.params.id, isDeleted: false },
+      include: { items: { orderBy: { srNo: 'asc' } } },
     });
     if (!existing) {
       res.status(404).json({ success: false, error: 'Purchase Order not found' });
@@ -644,6 +756,26 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
       existing.status === 'Draft' ||
       existing.poNumber.startsWith(`${PO_NUMBER_CONFIG.tempPrefix}${PO_NUMBER_CONFIG.separator}`);
     const isFinalising = wasDraftOrTemp && nextStatus !== 'Draft' && nextStatus !== 'Cancelled';
+
+    // Phase 5 step 2: finalising via PATCH also requires a known vendor
+    // state, and stores the server-calculated GST split on the PO/lines.
+    let taxContext: Awaited<ReturnType<typeof resolvePoTaxContext>> | null = null;
+    if (isFinalising) {
+      const vendorRecordForTax = existing.vendorId
+        ? await prisma.vendor.findUnique({ where: { id: existing.vendorId } })
+        : null;
+      taxContext = await resolvePoTaxContext({
+        companyState: existing.state,
+        companyStateCode: existing.stateCode,
+        vendorState: existing.vendorState,
+        vendorGstNo: existing.vendorGstNo,
+        vendorRecord: vendorRecordForTax,
+      });
+      if (!taxContext.taxType) {
+        res.status(400).json({ success: false, error: VENDOR_STATE_REQUIRED_ERROR });
+        return;
+      }
+    }
     const actionType = isFinalising
       ? 'Finalised'
       : nextStatus === 'Approved'
@@ -662,11 +794,57 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
           ).poNumber
         : existing.poNumber;
 
+      // Phase 5 step 2: persist per-line + total GST split at finalise.
+      let splitData: Record<string, unknown> = {};
+      if (isFinalising && taxContext) {
+        const financials = calculatePOFinancials(
+          existing.items.map((item) => ({
+            productId: item.productId,
+            srNo: item.srNo,
+            description: item.description,
+            qty: Number(item.qty),
+            unit: item.unit,
+            rate: Number(item.rate),
+            discountPercent: Number(item.discountPercent),
+            taxPercent: Number(item.taxPercent),
+          })),
+          Number(existing.taxRate),
+          { taxType: taxContext.taxType ?? 'INTRA' }
+        );
+        for (let i = 0; i < existing.items.length; i++) {
+          const line = financials.items[i];
+          await tx.pOItem.update({
+            where: { id: existing.items[i].id },
+            data: {
+              cgstAmount: line.cgstAmount,
+              sgstAmount: line.sgstAmount,
+              igstAmount: line.igstAmount,
+              taxAmount: line.taxAmount,
+            },
+          });
+        }
+        splitData = {
+          subtotal: financials.subtotal,
+          taxRate: financials.taxRate,
+          taxAmount: financials.taxAmount,
+          cgstAmount: financials.cgstAmount,
+          sgstAmount: financials.sgstAmount,
+          igstAmount: financials.igstAmount,
+          taxType: financials.taxType,
+          vendorStateCode: taxContext.vendorStateCode,
+          roundOff: financials.roundOff,
+          grandTotal: financials.grandTotal,
+          ...(taxContext.companyState ? { state: taxContext.companyState } : {}),
+          ...(taxContext.companyStateCode ? { stateCode: taxContext.companyStateCode } : {}),
+        };
+      }
+
       const po = await tx.purchaseOrder.update({
         where: { id: existing.id },
         data: {
           status: nextStatus,
           poNumber: assignedPoNumber,
+          ...splitData,
         },
         include: {
           items: { orderBy: { srNo: 'asc' } },
