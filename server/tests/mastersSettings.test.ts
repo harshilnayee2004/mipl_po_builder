@@ -1,0 +1,444 @@
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
+import request from 'supertest';
+import app from '../src/index';
+import { prisma } from '../src/config/db';
+import { hashPassword } from '../src/models/User';
+
+async function resetTestDatabase() {
+  await prisma.auditLog.deleteMany();
+  await prisma.lowStockEmailState.deleteMany();
+  await prisma.stockMovement.deleteMany();
+  await prisma.goodsReceiptLine.deleteMany();
+  await prisma.goodsReceipt.deleteMany();
+  await prisma.pOActivityLog.deleteMany();
+  await prisma.pOAttachment.deleteMany();
+  await prisma.pOItem.deleteMany();
+  await prisma.purchaseOrder.deleteMany();
+  await prisma.vendor.deleteMany();
+  await prisma.product.deleteMany();
+  await prisma.companySettings.deleteMany();
+  await prisma.poSequence.deleteMany();
+  await prisma.inventoryItem.deleteMany();
+  await prisma.reminder.deleteMany();
+  await prisma.projectMember.deleteMany();
+  await prisma.project.deleteMany();
+  await prisma.user.deleteMany();
+}
+
+async function createAndLoginUser(opts: {
+  name: string;
+  email: string;
+  isAdmin?: boolean;
+  hasPoAccess?: boolean;
+  hasImsAccess?: boolean;
+}) {
+  const password = 'SecretPass123!';
+  const hashedPassword = await hashPassword(password);
+  const user = await prisma.user.create({
+    data: {
+      name: opts.name,
+      email: opts.email.toLowerCase(),
+      password: hashedPassword,
+      isAdmin: opts.isAdmin ?? false,
+      hasPoAccess: opts.hasPoAccess ?? true,
+      hasImsAccess: opts.hasImsAccess ?? true,
+      mustChangePassword: false,
+    },
+  });
+  const loginRes = await request(app)
+    .post('/api/auth/login')
+    .send({ email: user.email, password });
+  expect(loginRes.status).toBe(200);
+  return { user, cookie: loginRes.headers['set-cookie'] };
+}
+
+describe('Phase 6B Vendor/Product Masters and Settings Tests', () => {
+  beforeAll(async () => {
+    const dbUrl = new URL(process.env.DATABASE_URL!);
+    expect(dbUrl.pathname).toBe('/po_builder_test');
+    await prisma.$connect();
+  });
+
+  beforeEach(async () => {
+    await resetTestDatabase();
+  });
+
+  afterAll(async () => {
+    await resetTestDatabase();
+    await prisma.$disconnect();
+  });
+
+  it('vendor CRUD, deactivate hides from new-PO list, detail shows PO history and totals', async () => {
+    const admin = await createAndLoginUser({
+      name: 'Vendor Admin',
+      email: 'vendor-admin@test.local',
+      isAdmin: true,
+    });
+
+    const createRes = await request(app)
+      .post('/api/vendors')
+      .set('Cookie', admin.cookie)
+      .send({
+        name: 'Master Vendor',
+        contactPerson: 'Patel',
+        phone: '9999999999',
+        email: 'vendor@example.com',
+        address: 'Ahmedabad, Gujarat',
+        state: 'Gujarat',
+        gstin: '24AAACR8890P1Z1',
+        pan: 'AAACR8890P',
+        paymentTerms: '50% advance, balance on delivery',
+      });
+    expect(createRes.status).toBe(201);
+    const vendor = createRes.body.data;
+    expect(vendor.paymentTerms).toBe('50% advance, balance on delivery');
+    expect(vendor.stateCode).toBe('24');
+
+    // Search finds it
+    const searchRes = await request(app)
+      .get('/api/vendors?search=Master')
+      .set('Cookie', admin.cookie);
+    expect(searchRes.status).toBe(200);
+    expect(searchRes.body.data.map((v: any) => v.id)).toContain(vendor.id);
+
+    // Pagination meta when requested
+    const paged = await request(app)
+      .get('/api/vendors?page=1&limit=1')
+      .set('Cookie', admin.cookie);
+    expect(paged.body.pagination.total).toBeGreaterThanOrEqual(1);
+    expect(paged.body.data).toHaveLength(1);
+
+    // Create a PO against the vendor, then check detail history/totals
+    const poRes = await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', admin.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-20',
+        vendorId: vendor.id,
+        vendorName: vendor.name,
+        vendorState: 'Gujarat',
+        status: 'Approved',
+        items: [{ description: 'Master Item', qty: 1, unit: 'Pcs', rate: 1000, taxPercent: 18 }],
+      });
+    expect(poRes.status).toBe(201);
+
+    const detailRes = await request(app)
+      .get(`/api/vendors/${vendor.id}`)
+      .set('Cookie', admin.cookie);
+    expect(detailRes.status).toBe(200);
+    expect(detailRes.body.data.totalOrders).toBe(1);
+    expect(detailRes.body.data.totalSpent).toBe(1180);
+    expect(detailRes.body.data.purchaseOrders).toHaveLength(1);
+    expect(detailRes.body.data.purchaseOrders[0].poNumber).toBe(poRes.body.data.poNumber);
+
+    // Update works and is audited
+    const updateRes = await request(app)
+      .put(`/api/vendors/${vendor.id}`)
+      .set('Cookie', admin.cookie)
+      .send({ phone: '8888888888' });
+    expect(updateRes.status).toBe(200);
+    expect(updateRes.body.data.phone).toBe('8888888888');
+    expect(await prisma.auditLog.findFirst({ where: { action: 'VENDOR_UPDATED', entityId: vendor.id } })).toBeTruthy();
+
+    // Deactivate: hidden from default list, visible via status=Inactive, old PO intact
+    const deactivate = await request(app)
+      .delete(`/api/vendors/${vendor.id}`)
+      .set('Cookie', admin.cookie);
+    expect(deactivate.status).toBe(200);
+    expect(deactivate.body.data.status).toBe('Inactive');
+    expect(await prisma.auditLog.findFirst({ where: { action: 'VENDOR_DEACTIVATED', entityId: vendor.id } })).toBeTruthy();
+
+    const defaultList = await request(app).get('/api/vendors').set('Cookie', admin.cookie);
+    expect(defaultList.body.data.map((v: any) => v.id)).not.toContain(vendor.id);
+
+    const inactiveList = await request(app)
+      .get('/api/vendors?status=Inactive')
+      .set('Cookie', admin.cookie);
+    expect(inactiveList.body.data.map((v: any) => v.id)).toContain(vendor.id);
+
+    const oldPo = await request(app)
+      .get(`/api/purchase-orders/${poRes.body.data.id}`)
+      .set('Cookie', admin.cookie);
+    expect(oldPo.status).toBe(200);
+    expect(oldPo.body.data.vendorName).toBe('Master Vendor');
+
+    // Inactive vendor blocked on a new PO
+    const blocked = await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', admin.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-20',
+        vendorId: vendor.id,
+        vendorName: vendor.name,
+        vendorState: 'Gujarat',
+        status: 'Approved',
+        items: [{ description: 'Blocked Item', qty: 1, unit: 'Pcs', rate: 100, taxPercent: 18 }],
+      });
+    expect(blocked.status).toBe(400);
+    expect(blocked.body.error).toMatch(/inactive/i);
+  });
+
+  it('viewer cannot edit vendors/products; TL can; duplicate GSTIN rejected', async () => {
+    const admin = await createAndLoginUser({
+      name: 'Perm Admin',
+      email: 'perm-admin@test.local',
+      isAdmin: true,
+    });
+    const viewer = await createAndLoginUser({
+      name: 'Plain Viewer',
+      email: 'plain-viewer@test.local',
+    });
+    const tl = await createAndLoginUser({
+      name: 'Team Lead',
+      email: 'team-lead@test.local',
+    });
+
+    const project = await prisma.project.create({
+      data: { name: 'Perm Project', code: 'PERMP', createdBy: admin.user.id },
+    });
+    await prisma.projectMember.create({
+      data: { projectId: project.id, userId: tl.user.id, role: 'TL' },
+    });
+
+    // Viewer reads fine but cannot create/edit/deactivate vendors or products
+    expect((await request(app).get('/api/vendors').set('Cookie', viewer.cookie)).status).toBe(200);
+    expect((await request(app)
+      .post('/api/vendors')
+      .set('Cookie', viewer.cookie)
+      .send({ name: 'Viewer Vendor' })).status).toBe(403);
+    expect((await request(app)
+      .post('/api/products')
+      .set('Cookie', viewer.cookie)
+      .send({ name: 'Viewer Product' })).status).toBe(403);
+
+    // TL can create
+    const tlCreate = await request(app)
+      .post('/api/vendors')
+      .set('Cookie', tl.cookie)
+      .send({ name: 'TL Vendor', gstin: '24AAACR8890P1Z1', state: 'Gujarat' });
+    expect(tlCreate.status).toBe(201);
+
+    expect((await request(app)
+      .put(`/api/vendors/${tlCreate.body.data.id}`)
+      .set('Cookie', viewer.cookie)
+      .send({ phone: '123' })).status).toBe(403);
+
+    // Duplicate GSTIN rejected on create and on update
+    const dupCreate = await request(app)
+      .post('/api/vendors')
+      .set('Cookie', admin.cookie)
+      .send({ name: 'Duplicate GSTIN Vendor', gstin: '24AAACR8890P1Z1', state: 'Gujarat' });
+    expect(dupCreate.status).toBe(409);
+
+    const other = await prisma.vendor.create({
+      data: { name: 'Other Vendor', code: 'OTHER-1', gstin: '27FSQPK8765M1ZI', state: 'Maharashtra', stateCode: '27', status: 'Active' },
+    });
+    const dupUpdate = await request(app)
+      .put(`/api/vendors/${other.id}`)
+      .set('Cookie', admin.cookie)
+      .send({ gstin: '24AAACR8890P1Z1', state: 'Gujarat' });
+    expect(dupUpdate.status).toBe(409);
+  });
+
+  it('data issues report lists missing/invalid state/GSTIN and duplicates (admin only, read-only)', async () => {
+    const admin = await createAndLoginUser({
+      name: 'Issues Admin',
+      email: 'issues-admin@test.local',
+      isAdmin: true,
+    });
+    const viewer = await createAndLoginUser({
+      name: 'Issues Viewer',
+      email: 'issues-viewer@test.local',
+    });
+
+    await prisma.vendor.createMany({
+      data: [
+        { name: 'No State Vendor', code: 'ISS-1', status: 'Active' },
+        { name: 'Bad Gstin Vendor', code: 'ISS-2', gstin: 'BAD123', state: 'Gujarat', stateCode: '24', status: 'Active' },
+        { name: 'Typo State Vendor', code: 'ISS-3', gstin: '24AAACR8890P1Z1', state: 'Gujrat', stateCode: '24', status: 'Active' },
+        { name: 'Dup Gstin A', code: 'ISS-4', gstin: '27FSQPK8765M1ZI', state: 'Maharashtra', stateCode: '27', status: 'Active' },
+        { name: 'Dup Gstin B', code: 'ISS-5', gstin: '27FSQPK8765M1ZI', state: 'Maharashtra', stateCode: '27', status: 'Active' },
+        { name: 'Same Name Vendor', code: 'ISS-6', gstin: '29ABCDE1234F1Z5', state: 'Karnataka', stateCode: '29', status: 'Active' },
+        { name: 'Same Name Vendor', code: 'ISS-7', gstin: '09AAAFN5544K1Z9', state: 'Uttar Pradesh', stateCode: '09', status: 'Active' },
+      ],
+    });
+
+    const before = await prisma.vendor.count();
+
+    const denied = await request(app)
+      .get('/api/vendors/data-issues')
+      .set('Cookie', viewer.cookie);
+    expect(denied.status).toBe(403);
+
+    const res = await request(app)
+      .get('/api/vendors/data-issues')
+      .set('Cookie', admin.cookie);
+    expect(res.status).toBe(200);
+
+    const issueNames = res.body.data.missingOrInvalid.map((v: any) => v.name);
+    expect(issueNames).toContain('No State Vendor');
+    expect(issueNames).toContain('Bad Gstin Vendor');
+    expect(issueNames).toContain('Typo State Vendor');
+
+    const dupTypes = res.body.data.duplicates.map((d: any) => d.type);
+    expect(dupTypes).toContain('gstin');
+    expect(dupTypes).toContain('name');
+    const gstinDup = res.body.data.duplicates.find((d: any) => d.type === 'gstin');
+    expect(gstinDup.key).toBe('27FSQPK8765M1ZI');
+    expect(gstinDup.vendors).toHaveLength(2);
+
+    // Read-only: nothing was auto-changed
+    expect(await prisma.vendor.count()).toBe(before);
+  });
+
+  it('product auto-fill values are stored on PO lines (incl. HSN)', async () => {
+    const admin = await createAndLoginUser({
+      name: 'Product Admin',
+      email: 'product-admin@test.local',
+      isAdmin: true,
+    });
+
+    // Invalid GST slab and HSN rejected
+    expect((await request(app)
+      .post('/api/products')
+      .set('Cookie', admin.cookie)
+      .send({ name: 'Bad Slab', taxPercent: 7 })).status).toBe(400);
+    expect((await request(app)
+      .post('/api/products')
+      .set('Cookie', admin.cookie)
+      .send({ name: 'Bad HSN', hsnCode: '12' })).status).toBe(400);
+
+    const productRes = await request(app)
+      .post('/api/products')
+      .set('Cookie', admin.cookie)
+      .send({
+        name: 'Thruster Unit',
+        description: 'Brushless thruster T200',
+        hsnCode: '8471',
+        unit: 'Box',
+        standardRate: 2500,
+        taxPercent: 12,
+      });
+    expect(productRes.status).toBe(201);
+    const product = productRes.body.data;
+    expect(product.hsnCode).toBe('8471');
+    expect(await prisma.auditLog.findFirst({ where: { action: 'PRODUCT_CREATED', entityId: product.id } })).toBeTruthy();
+
+    // Simulate the PO builder auto-fill from the picked product
+    const poRes = await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', admin.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-20',
+        vendorName: 'Product Vendor',
+        vendorState: 'Gujarat',
+        status: 'Approved',
+        items: [
+          {
+            productId: product.id,
+            description: 'Thruster Unit: Brushless thruster T200',
+            hsnCode: product.hsnCode,
+            qty: 2,
+            unit: product.unit,
+            rate: product.standardRate,
+            taxPercent: product.taxPercent,
+          },
+        ],
+      });
+    expect(poRes.status).toBe(201);
+    const line = poRes.body.data.items[0];
+    expect(line.productId).toBe(product.id);
+    expect(line.hsnCode).toBe('8471');
+    expect(line.unit).toBe('Box');
+    expect(line.taxPercent).toBe(12);
+    expect(line.rate).toBe(2500);
+    expect(line.description).toContain('Brushless thruster T200');
+  });
+
+  it('settings are admin-only, logo type/size validated, audit written, no secrets in settings API', async () => {
+    const admin = await createAndLoginUser({
+      name: 'Settings Admin2',
+      email: 'settings-admin2@test.local',
+      isAdmin: true,
+    });
+    const viewer = await createAndLoginUser({
+      name: 'Settings Viewer',
+      email: 'settings-viewer@test.local',
+    });
+
+    // Non-admin PUT rejected; GET still works for PO users (PDF rendering)
+    expect((await request(app)
+      .put('/api/settings')
+      .set('Cookie', viewer.cookie)
+      .send({ companyName: 'Hijacked Inc' })).status).toBe(403);
+
+    const getRes = await request(app)
+      .get('/api/settings')
+      .set('Cookie', viewer.cookie);
+    expect(getRes.status).toBe(200);
+    expect(typeof getRes.body.data.emailConfigured).toBe('boolean');
+    const serialized = JSON.stringify(getRes.body);
+    expect(serialized).not.toContain('EMAIL_PASS');
+    expect(serialized).not.toContain('emailPass');
+    expect(serialized).not.toContain('SMTP_PASS');
+    if (process.env.EMAIL_PASS) expect(serialized).not.toContain(process.env.EMAIL_PASS);
+    if (process.env.SMTP_HOST) expect(serialized).not.toContain(process.env.SMTP_HOST);
+
+    // Admin update bank details + terms, audited without account number in audit payload
+    const putRes = await request(app)
+      .put('/api/settings')
+      .set('Cookie', admin.cookie)
+      .send({
+        bankName: 'HDFC Bank',
+        bankAccountNumber: '50200012345678',
+        bankIfscCode: 'HDFC0001234',
+        defaultTerms: ['Payment within 30 days.'],
+      });
+    expect(putRes.status).toBe(200);
+    expect(putRes.body.data.bankName).toBe('HDFC Bank');
+    const settingsAudit = await prisma.auditLog.findFirst({
+      where: { action: 'SETTINGS_UPDATED', entityType: 'CompanySettings' },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect(settingsAudit).toBeTruthy();
+    expect(JSON.stringify(settingsAudit)).not.toContain('50200012345678');
+
+    // Logo: wrong type rejected
+    const txtRes = await request(app)
+      .post('/api/settings/logo')
+      .set('Cookie', admin.cookie)
+      .attach('logo', Buffer.from('not an image'), { filename: 'logo.txt', contentType: 'text/plain' });
+    expect(txtRes.status).toBe(400);
+
+    // Logo: over 1 MB rejected
+    const bigPng = Buffer.alloc(1024 * 1024 + 16);
+    bigPng[0] = 0x89; bigPng[1] = 0x50; bigPng[2] = 0x4e; bigPng[3] = 0x47;
+    const bigRes = await request(app)
+      .post('/api/settings/logo')
+      .set('Cookie', admin.cookie)
+      .attach('logo', bigPng, { filename: 'logo.png', contentType: 'image/png' });
+    expect(bigRes.status).toBe(400);
+    expect(bigRes.body.error).toMatch(/1 MB/i);
+
+    // Logo: non-admin rejected
+    const tinyPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+      'base64'
+    );
+    expect((await request(app)
+      .post('/api/settings/logo')
+      .set('Cookie', viewer.cookie)
+      .attach('logo', tinyPng, { filename: 'logo.png', contentType: 'image/png' })).status).toBe(403);
+
+    // Logo: valid PNG accepted and stored as data URL
+    const okRes = await request(app)
+      .post('/api/settings/logo')
+      .set('Cookie', admin.cookie)
+      .attach('logo', tinyPng, { filename: 'logo.png', contentType: 'image/png' });
+    expect(okRes.status).toBe(200);
+    expect(okRes.body.data.logoUrl).toMatch(/^data:image\/png;base64,/);
+  });
+});
