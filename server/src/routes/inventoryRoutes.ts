@@ -11,12 +11,12 @@ import { recordAudit, getClientIp } from '../services/auditService';
 const router = Router();
 
 router.use(protect);
-router.use(requireModuleAccess('ims'));
-
-// Phase 4 fix C: general stock (projectId null) writes require admin or IMS
-// access. The router-level requireModuleAccess('ims') already enforces this;
-// the explicit per-handler checks below keep the rule local to each endpoint
-// that touches general stock (defence in depth).
+// Phase 5 fix 5: there is deliberately NO router-level IMS module gate here.
+// Reads are scoped per endpoint below (project members can read their own
+// projects' items; general stock reads require admin or IMS access), while
+// write endpoints carry requireModuleAccess('ims') explicitly. (The earlier
+// comment claiming a router-level check enforced general-stock rules was
+// inaccurate for reads.)
 function hasGeneralStockAccess(req: AuthRequest): boolean {
   return !!req.user && (req.user.isAdmin || req.user.hasImsAccess);
 }
@@ -76,6 +76,11 @@ router.get('/items', async (req: AuthRequest, res: Response): Promise<void> => {
 
     // Access filter (project scope) — always ANDed with the filters above
     if (isGeneral === 'true') {
+      // Phase 5 fix 5: general-stock reads require admin or IMS access
+      if (!hasGeneralStockAccess(req)) {
+        res.status(403).json({ success: false, error: 'Access denied: IMS access is required for general stock' });
+        return;
+      }
       accessConditions.push({ projectId: null });
     } else if (projectId && typeof projectId === 'string') {
       // Validate project access for non-admin user
@@ -99,12 +104,18 @@ router.get('/items', async (req: AuthRequest, res: Response): Promise<void> => {
       });
       const allowedProjectIds = userMemberships.map((m) => m.projectId);
 
-      accessConditions.push({
-        OR: [
-          { projectId: { in: allowedProjectIds } },
-          { projectId: null },
-        ],
-      });
+      // Phase 5 fix 5: without admin/IMS access the general-stock portion is
+      // excluded entirely — project members only see their own projects here.
+      if (hasGeneralStockAccess(req)) {
+        accessConditions.push({
+          OR: [
+            { projectId: { in: allowedProjectIds } },
+            { projectId: null },
+          ],
+        });
+      } else {
+        accessConditions.push({ projectId: { in: allowedProjectIds } });
+      }
     }
 
     const andConditions = [...filterConditions, ...accessConditions];
@@ -143,6 +154,12 @@ router.get('/low-stock', async (req: AuthRequest, res: Response): Promise<void> 
     const userId = req.user!.id;
     const isAdmin = req.user!.isAdmin;
 
+    // Phase 5 fix 5: general-stock low-stock reads require admin or IMS access
+    if (isGeneral === 'true' && !hasGeneralStockAccess(req)) {
+      res.status(403).json({ success: false, error: 'Access denied: IMS access is required for general stock' });
+      return;
+    }
+
     let allowedProjectIds: string[] | null = null;
     if (projectId && typeof projectId === 'string') {
       if (!isAdmin) {
@@ -168,6 +185,8 @@ router.get('/low-stock', async (req: AuthRequest, res: Response): Promise<void> 
       projectId: typeof projectId === 'string' ? projectId : null,
       isGeneral: isGeneral === 'true',
       allowedProjectIds,
+      // Phase 5 fix 5: general stock is included only for admin/IMS users
+      includeGeneral: hasGeneralStockAccess(req),
       // Phase 5 step 4: search is ANDed with the access scope inside the query
       search: typeof search === 'string' && search.trim() ? search.trim() : undefined,
     });
@@ -208,6 +227,12 @@ router.get('/items/:id', async (req: AuthRequest, res: Response): Promise<void> 
       return;
     }
 
+    // Phase 5 fix 5: reading a general-stock item requires admin or IMS access
+    if (!item.projectId && !hasGeneralStockAccess(req)) {
+      res.status(403).json({ success: false, error: 'Access denied: IMS access is required for general stock' });
+      return;
+    }
+
     // Check project permission if item belongs to a project
     if (item.projectId && !req.user!.isAdmin) {
       const membership = await prisma.projectMember.findUnique({
@@ -230,7 +255,7 @@ router.get('/items/:id', async (req: AuthRequest, res: Response): Promise<void> 
 // @route   POST /api/inventory/items
 // @desc    Create a new inventory item
 // @access  Private (IMS Users with Editor role on project if assigned)
-router.post('/items', async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/items', requireModuleAccess('ims'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const parsed = inventoryItemCreateSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -326,7 +351,7 @@ router.post('/items', async (req: AuthRequest, res: Response): Promise<void> => 
 // @route   PUT /api/inventory/items/:id
 // @desc    Update an inventory item
 // @access  Private (IMS Users with Editor or TL role on project)
-router.put('/items/:id', async (req: AuthRequest, res: Response): Promise<void> => {
+router.put('/items/:id', requireModuleAccess('ims'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const existing = await prisma.inventoryItem.findUnique({ where: { id } });
@@ -580,21 +605,21 @@ async function handleRecordItemMovement(req: AuthRequest, res: Response, forcedT
 // @route   POST /api/inventory/items/:id/movements
 // @desc    Record a manual stock movement (IN / OUT / ADJUST)
 // @access  Private (Project Editor/TL or Admin, or IMS access for general stock)
-router.post('/items/:id/movements', (req: AuthRequest, res: Response) => {
+router.post('/items/:id/movements', requireModuleAccess('ims'), (req: AuthRequest, res: Response) => {
   handleRecordItemMovement(req, res);
 });
 
 // @route   POST /api/inventory/items/:id/adjust
 // @desc    Record a manual stock ADJUST movement with required reason
 // @access  Private (Project Editor/TL or Admin, or IMS access for general stock)
-router.post('/items/:id/adjust', (req: AuthRequest, res: Response) => {
+router.post('/items/:id/adjust', requireModuleAccess('ims'), (req: AuthRequest, res: Response) => {
   handleRecordItemMovement(req, res, 'ADJUST');
 });
 
 // @route   DELETE /api/inventory/items/:id
 // @desc    Delete an inventory item
 // @access  Private (IMS Users with Editor or TL role)
-router.delete('/items/:id', async (req: AuthRequest, res: Response): Promise<void> => {
+router.delete('/items/:id', requireModuleAccess('ims'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
     const existing = await prisma.inventoryItem.findUnique({ where: { id } });
@@ -635,7 +660,7 @@ router.delete('/items/:id', async (req: AuthRequest, res: Response): Promise<voi
 // @route   POST /api/inventory/sync/po
 // @desc    Synchronize PO items into Inventory Management items
 // @access  Private (Project Editor/TL or Admin)
-router.post('/sync/po', requireProjectPermission('EDITOR'), async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/sync/po', requireModuleAccess('ims'), requireProjectPermission('EDITOR'), async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { projectId, items } = req.body;
 

@@ -11,6 +11,7 @@ export async function queryLowStockItems(opts?: {
   projectId?: string | null;
   isGeneral?: boolean;
   allowedProjectIds?: string[] | null; // null = admin (all projects + general)
+  includeGeneral?: boolean; // Phase 5 fix 5: false excludes general stock (default true)
   search?: string;
 }) {
   // Phase 5 step 4: threshold, access scope and search are combined with a
@@ -23,12 +24,16 @@ export async function queryLowStockItems(opts?: {
   } else if (opts?.projectId) {
     andConditions.push({ projectId: opts.projectId });
   } else if (opts?.allowedProjectIds !== undefined && opts.allowedProjectIds !== null) {
-    andConditions.push({
-      OR: [
-        { projectId: { in: opts.allowedProjectIds } },
-        { projectId: null },
-      ],
-    });
+    if (opts.includeGeneral === false) {
+      andConditions.push({ projectId: { in: opts.allowedProjectIds } });
+    } else {
+      andConditions.push({
+        OR: [
+          { projectId: { in: opts.allowedProjectIds } },
+          { projectId: null },
+        ],
+      });
+    }
   }
 
   if (opts?.search && opts.search.trim()) {

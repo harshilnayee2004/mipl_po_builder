@@ -499,4 +499,97 @@ describe('Phase 5 Fix-up Tests', () => {
     expect(Number(po?.igstAmount)).toBe(360);
     expect(po?.vendorStateCode).toBe('27');
   });
+
+  it('fix 5: general-stock reads require IMS/admin; project members still read their own projects without IMS', async () => {
+    const admin = await createAndLoginUser({
+      name: 'Read Admin',
+      email: 'fix5-admin@test.local',
+      isAdmin: true,
+    });
+    const memberNoIms = await createAndLoginUser({
+      name: 'Member No IMS',
+      email: 'fix5-member@test.local',
+      hasImsAccess: false,
+    });
+    const imsUser = await createAndLoginUser({
+      name: 'IMS Reader',
+      email: 'fix5-ims@test.local',
+      hasImsAccess: true,
+    });
+
+    const projectA = await prisma.project.create({
+      data: { name: 'Read A', code: 'RDA', createdBy: admin.user.id },
+    });
+    const projectB = await prisma.project.create({
+      data: { name: 'Read B', code: 'RDB', createdBy: admin.user.id },
+    });
+    await prisma.projectMember.create({
+      data: { projectId: projectA.id, userId: memberNoIms.user.id, role: 'EDITOR' },
+    });
+
+    const aItem = await prisma.inventoryItem.create({
+      data: { name: 'Alpha Read Item', quantity: 1, minQty: 5, unit: 'pcs', projectId: projectA.id, createdBy: 'Admin' },
+    });
+    await prisma.inventoryItem.create({
+      data: { name: 'Beta Read Item', quantity: 1, minQty: 5, unit: 'pcs', projectId: projectB.id, createdBy: 'Admin' },
+    });
+    const generalItem = await prisma.inventoryItem.create({
+      data: { name: 'General Read Item', quantity: 1, minQty: 5, unit: 'pcs', projectId: null, createdBy: 'Admin' },
+    });
+
+    const names = (res: any) => res.body.data.map((i: any) => i.name).sort();
+
+    // Member without IMS: project-scoped reads work
+    const scoped = await request(app)
+      .get(`/api/inventory/items?projectId=${projectA.id}`)
+      .set('Cookie', memberNoIms.cookie);
+    expect(scoped.status).toBe(200);
+    expect(names(scoped)).toEqual(['Alpha Read Item']);
+
+    // Unfiltered list excludes general stock and other projects for them
+    const unfiltered = await request(app)
+      .get('/api/inventory/items')
+      .set('Cookie', memberNoIms.cookie);
+    expect(unfiltered.status).toBe(200);
+    expect(names(unfiltered)).toEqual(['Alpha Read Item']);
+
+    // General-stock reads are denied without IMS access
+    expect((await request(app)
+      .get('/api/inventory/items?isGeneral=true')
+      .set('Cookie', memberNoIms.cookie)).status).toBe(403);
+    expect((await request(app)
+      .get(`/api/inventory/items/${generalItem.id}`)
+      .set('Cookie', memberNoIms.cookie)).status).toBe(403);
+    expect((await request(app)
+      .get('/api/inventory/low-stock?isGeneral=true')
+      .set('Cookie', memberNoIms.cookie)).status).toBe(403);
+
+    // Single project item read still works for the member
+    expect((await request(app)
+      .get(`/api/inventory/items/${aItem.id}`)
+      .set('Cookie', memberNoIms.cookie)).status).toBe(200);
+
+    // Low-stock unfiltered excludes general stock for the member
+    const low = await request(app)
+      .get('/api/inventory/low-stock')
+      .set('Cookie', memberNoIms.cookie);
+    expect(low.status).toBe(200);
+    expect(names(low)).toEqual(['Alpha Read Item']);
+
+    // Writes remain IMS-gated for this user (even on their own project)
+    expect((await request(app)
+      .post(`/api/inventory/items/${aItem.id}/adjust`)
+      .set('Cookie', memberNoIms.cookie)
+      .send({ qty: -1, reason: 'No IMS write attempt' })).status).toBe(403);
+
+    // IMS user can read general stock; admin can read everything
+    const imsGeneral = await request(app)
+      .get('/api/inventory/items?isGeneral=true')
+      .set('Cookie', imsUser.cookie);
+    expect(imsGeneral.status).toBe(200);
+    expect(names(imsGeneral)).toEqual(['General Read Item']);
+    expect((await request(app)
+      .get(`/api/inventory/items/${generalItem.id}`)
+      .set('Cookie', imsUser.cookie)).status).toBe(200);
+  });
 });
