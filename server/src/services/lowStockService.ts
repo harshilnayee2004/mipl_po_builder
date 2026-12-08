@@ -11,21 +11,38 @@ export async function queryLowStockItems(opts?: {
   projectId?: string | null;
   isGeneral?: boolean;
   allowedProjectIds?: string[] | null; // null = admin (all projects + general)
+  search?: string;
 }) {
-  const where: any = {
-    minQty: { not: null },
-  };
+  // Phase 5 step 4: threshold, access scope and search are combined with a
+  // single Prisma AND so none of them can widen the others (in particular a
+  // second OR must never overwrite the access OR).
+  const andConditions: any[] = [{ minQty: { not: null } }];
 
   if (opts?.isGeneral) {
-    where.projectId = null;
+    andConditions.push({ projectId: null });
   } else if (opts?.projectId) {
-    where.projectId = opts.projectId;
+    andConditions.push({ projectId: opts.projectId });
   } else if (opts?.allowedProjectIds !== undefined && opts.allowedProjectIds !== null) {
-    where.OR = [
-      { projectId: { in: opts.allowedProjectIds } },
-      { projectId: null },
-    ];
+    andConditions.push({
+      OR: [
+        { projectId: { in: opts.allowedProjectIds } },
+        { projectId: null },
+      ],
+    });
   }
+
+  if (opts?.search && opts.search.trim()) {
+    const q = opts.search.trim();
+    andConditions.push({
+      OR: [
+        { name: { contains: q, mode: 'insensitive' } },
+        { description: { contains: q, mode: 'insensitive' } },
+        { partNumber: { contains: q, mode: 'insensitive' } },
+      ],
+    });
+  }
+
+  const where: any = { AND: andConditions };
 
   const candidates = await prisma.inventoryItem.findMany({
     where,

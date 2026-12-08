@@ -25,21 +25,29 @@ function hasGeneralStockAccess(req: AuthRequest): boolean {
 // @access  Private (IMS users)
 router.get('/items', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { projectId, isGeneral, search, sourceType, lowStock } = req.query;
+    const { projectId, isGeneral, search, sourceType, category, lowStock } = req.query;
     const userId = req.user!.id;
     const isAdmin = req.user!.isAdmin;
 
-    const andConditions: any[] = [];
+    // Phase 5 step 4: every filter (search, sourceType/category) and the
+    // access restriction are combined in a single Prisma AND, so a non-admin
+    // search can only ever return items they may access (their projects +
+    // general stock) — never items from other projects.
+    const filterConditions: any[] = [];
+    const accessConditions: any[] = [];
 
-    // Source Type Filter
-    if (sourceType && typeof sourceType === 'string') {
-      andConditions.push({ sourceType: sourceType.toUpperCase() });
+    // Source Type / Category Filter (inventory items are categorised by sourceType)
+    if (sourceType && typeof sourceType === 'string' && sourceType !== 'ALL') {
+      filterConditions.push({ sourceType: sourceType.toUpperCase() });
+    }
+    if (category && typeof category === 'string' && category !== 'ALL') {
+      filterConditions.push({ sourceType: category.toUpperCase() });
     }
 
     // Search Query Filter
     if (search && typeof search === 'string' && search.trim()) {
       const q = search.trim();
-      andConditions.push({
+      filterConditions.push({
         OR: [
           { name: { contains: q, mode: 'insensitive' } },
           { description: { contains: q, mode: 'insensitive' } },
@@ -48,9 +56,9 @@ router.get('/items', async (req: AuthRequest, res: Response): Promise<void> => {
       });
     }
 
-    // Project & General Items Filtering
+    // Access filter (project scope) — always ANDed with the filters above
     if (isGeneral === 'true') {
-      andConditions.push({ projectId: null });
+      accessConditions.push({ projectId: null });
     } else if (projectId && typeof projectId === 'string') {
       // Validate project access for non-admin user
       if (!isAdmin) {
@@ -64,7 +72,7 @@ router.get('/items', async (req: AuthRequest, res: Response): Promise<void> => {
           return;
         }
       }
-      andConditions.push({ projectId });
+      accessConditions.push({ projectId });
     } else if (!isAdmin) {
       // Filter items to projects the user belongs to PLUS general items (null)
       const userMemberships = await prisma.projectMember.findMany({
@@ -73,7 +81,7 @@ router.get('/items', async (req: AuthRequest, res: Response): Promise<void> => {
       });
       const allowedProjectIds = userMemberships.map((m) => m.projectId);
 
-      andConditions.push({
+      accessConditions.push({
         OR: [
           { projectId: { in: allowedProjectIds } },
           { projectId: null },
@@ -81,6 +89,7 @@ router.get('/items', async (req: AuthRequest, res: Response): Promise<void> => {
       });
     }
 
+    const andConditions = [...filterConditions, ...accessConditions];
     const where = andConditions.length > 0 ? { AND: andConditions } : {};
 
     const items = await prisma.inventoryItem.findMany({
@@ -97,6 +106,8 @@ router.get('/items', async (req: AuthRequest, res: Response): Promise<void> => {
       orderBy: { updatedAt: 'desc' },
     });
 
+    // Low-stock is applied to the already access+search-filtered list, so it
+    // intersects with (never widens) the Prisma AND above.
     const filtered = lowStock === 'true' ? items.filter((item) => isItemLowStock(item)) : items;
 
     res.json({ success: true, data: filtered });
@@ -110,7 +121,7 @@ router.get('/items', async (req: AuthRequest, res: Response): Promise<void> => {
 // @access  Private (IMS users)
 router.get('/low-stock', async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { projectId, isGeneral } = req.query;
+    const { projectId, isGeneral, search } = req.query;
     const userId = req.user!.id;
     const isAdmin = req.user!.isAdmin;
 
@@ -139,6 +150,8 @@ router.get('/low-stock', async (req: AuthRequest, res: Response): Promise<void> 
       projectId: typeof projectId === 'string' ? projectId : null,
       isGeneral: isGeneral === 'true',
       allowedProjectIds,
+      // Phase 5 step 4: search is ANDed with the access scope inside the query
+      search: typeof search === 'string' && search.trim() ? search.trim() : undefined,
     });
 
     res.json({ success: true, data: lowStockItems });
