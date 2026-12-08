@@ -1,5 +1,6 @@
 import express, { Request, Response } from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import cookieParser from 'cookie-parser';
 import dotenv from 'dotenv';
 import { connectDB } from './config/db';
@@ -38,7 +39,20 @@ try {
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+
+// Phase 6A step 2: CORS allowlist from CORS_ORIGINS (comma-separated),
+// falling back to the legacy CLIENT_ORIGIN and then to the two local
+// clients. Requests without an Origin header (non-browser) are allowed.
+const DEFAULT_CORS_ORIGINS = ['http://localhost:5173', 'http://localhost:5174'];
+const corsOrigins = (() => {
+  const fromEnv = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  const legacy = process.env.CLIENT_ORIGIN ? [process.env.CLIENT_ORIGIN] : [];
+  const origins = [...new Set([...(fromEnv.length > 0 ? fromEnv : DEFAULT_CORS_ORIGINS), ...legacy])];
+  return origins.length > 0 ? origins : DEFAULT_CORS_ORIGINS;
+})();
 
 if (process.env.NODE_ENV !== 'test') {
   // Connect Database & Seed System User
@@ -51,15 +65,26 @@ if (process.env.NODE_ENV !== 'test') {
 }
 
 // Middleware
+// Phase 6A step 2: security headers, CORS allowlist, bounded body sizes.
+app.use(helmet());
 app.use(
   cors({
-    origin: [CLIENT_ORIGIN, 'http://localhost:3000', 'http://127.0.0.1:5173', 'http://localhost:5174'],
+    origin: (origin, callback) => {
+      if (!origin || corsOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      const err = new Error('Origin not allowed by CORS') as Error & { statusCode?: number };
+      err.statusCode = 403;
+      callback(err);
+    },
     credentials: true,
   })
 );
 app.use(cookieParser());
-app.use(express.json({ limit: '5mb' }));
-app.use(express.urlencoded({ extended: true, limit: '5mb' }));
+const bodyLimit = process.env.JSON_BODY_LIMIT || '1mb';
+app.use(express.json({ limit: bodyLimit }));
+app.use(express.urlencoded({ extended: true, limit: bodyLimit }));
 
 // Health Check Endpoint
 app.get('/health', (_req: Request, res: Response) => {

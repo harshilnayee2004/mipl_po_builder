@@ -21,3 +21,19 @@ export function getJwtSecret(): string {
 export function assertJwtSecretConfigured(): void {
   getJwtSecret();
 }
+
+/** Phase 6A step 2: token expiry from JWT_EXPIRES_IN (default 8h). */
+export function getJwtExpiresIn(): string {
+  const value = (process.env.JWT_EXPIRES_IN || '8h').trim();
+  return value || '8h';
+}
+
+/** Approximate millisecond lifetime for the matching cookie maxAge. */
+export function getJwtExpiryMs(): number {
+  const match = /^(\d+)\s*([smhd])$/i.exec(getJwtExpiresIn());
+  if (!match) return 8 * 60 * 60 * 1000;
+  const amount = parseInt(match[1], 10);
+  const unit = match[2].toLowerCase();
+  const mult = unit === 's' ? 1000 : unit === 'm' ? 60 * 1000 : unit === 'h' ? 60 * 60 * 1000 : 24 * 60 * 60 * 1000;
+  return amount * mult;
+}

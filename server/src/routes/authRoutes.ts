@@ -3,14 +3,16 @@ import jwt from 'jsonwebtoken';
 import { prisma } from '../config/db';
 import { matchPassword, hashPassword } from '../models/User';
 import { protect, AuthRequest } from '../middleware/authMiddleware';
-import { getJwtSecret } from '../config/jwt';
+import { getJwtSecret, getJwtExpiresIn, getJwtExpiryMs } from '../config/jwt';
+import { loginRateLimiter, passwordRateLimiter } from '../middleware/rateLimitMiddleware';
 
 const router = Router();
 
 const generateToken = (id: string): string => {
   const secret = getJwtSecret();
   return jwt.sign({ id }, secret, {
-    expiresIn: '30d',
+    // Phase 6A step 2: short-lived tokens (JWT_EXPIRES_IN, default 8h)
+    expiresIn: getJwtExpiresIn() as jwt.SignOptions['expiresIn'],
   });
 };
 
@@ -33,7 +35,7 @@ router.get('/setup-status', async (_req: Request, res: Response): Promise<void> 
 // @route   POST /api/auth/setup
 // @desc    First-time administrator setup (only allowed when zero users exist)
 // @access  Public
-router.post('/setup', async (req: Request, res: Response): Promise<void> => {
+router.post('/setup', passwordRateLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
     const userCount = await prisma.user.count();
     if (userCount > 0) {
@@ -65,7 +67,7 @@ router.post('/setup', async (req: Request, res: Response): Promise<void> => {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: 30 * 24 * 60 * 60 * 1000,
+      maxAge: getJwtExpiryMs(),
     });
 
     res.status(201).json({
@@ -90,7 +92,7 @@ router.post('/setup', async (req: Request, res: Response): Promise<void> => {
 // @route   POST /api/auth/login
 // @desc    Authenticate user & set token cookie
 // @access  Public
-router.post('/login', async (req: Request, res: Response): Promise<void> => {
+router.post('/login', loginRateLimiter, async (req: Request, res: Response): Promise<void> => {
   try {
     const { email, password } = req.body;
 
@@ -126,7 +128,7 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
-      maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
+      maxAge: getJwtExpiryMs(), // matches JWT expiry (default 8h)
     });
 
     res.status(200).json({

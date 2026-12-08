@@ -10,6 +10,23 @@ import type {
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
+let sessionExpiredHandled = false;
+
+/**
+ * Phase 6A step 2: on a 401 from an authenticated endpoint (expired/invalid
+ * token), log out cleanly and reload to the login screen — once, even when
+ * several requests fail together.
+ */
+function handleSessionExpired() {
+  if (sessionExpiredHandled) return;
+  sessionExpiredHandled = true;
+  fetch(`${API_BASE_URL}/auth/logout`, { method: 'POST', credentials: 'include' })
+    .catch(() => undefined)
+    .finally(() => {
+      window.location.href = '/';
+    });
+}
+
 async function fetchJson<T>(url: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(url, {
     ...options,
@@ -19,6 +36,10 @@ async function fetchJson<T>(url: string, options: RequestInit = {}): Promise<T> 
       ...(options.headers || {}),
     },
   });
+
+  if (res.status === 401 && !url.includes('/auth/')) {
+    handleSessionExpired();
+  }
 
   const json = await res.json();
   if (!res.ok || json.success === false) {

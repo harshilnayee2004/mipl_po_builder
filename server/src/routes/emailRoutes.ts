@@ -1,6 +1,7 @@
 import { Router, Response, NextFunction } from 'express';
 import { AuthRequest } from '../middleware/authMiddleware';
 import { requireAdmin } from '../middleware/permissionsMiddleware';
+import { emailRateLimiter } from '../middleware/rateLimitMiddleware';
 import {
   verifyEmailConnection,
   sendTestEmail,
@@ -9,6 +10,9 @@ import {
 } from '../services/emailService';
 
 const router = Router();
+
+// Phase 6A step 2: rate-limit all email endpoints per IP
+router.use(emailRateLimiter);
 
 // GET /api/email/verify - Admin only: Verify SMTP configuration & connection
 router.get('/verify', requireAdmin, async (_req: AuthRequest, res: Response, next: NextFunction) => {

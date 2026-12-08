@@ -3,6 +3,7 @@ import { prisma } from '../config/db';
 import { protect, AuthRequest } from '../middleware/authMiddleware';
 import { requireAdminOrTL, requireAdmin, requirePasswordChanged } from '../middleware/permissionsMiddleware';
 import { hashPassword, matchPassword } from '../models/User';
+import { passwordRateLimiter } from '../middleware/rateLimitMiddleware';
 
 const router = Router();
 
@@ -202,7 +203,7 @@ router.post('/', requirePasswordChanged, requireAdmin, async (req: AuthRequest, 
 // @route   POST /api/users/me/password
 // @desc    Change own password (requires current password)
 // @access  Private (Authenticated user)
-router.post('/me/password', async (req: AuthRequest, res: Response): Promise<void> => {
+router.post('/me/password', passwordRateLimiter, async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { currentPassword, newPassword } = req.body;
 
