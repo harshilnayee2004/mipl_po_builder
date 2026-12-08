@@ -43,7 +43,10 @@ export default async function globalSetup() {
 
   // Apply all Prisma migrations to the separate test database
   const serverDir = path.resolve(__dirname, '..');
-  const prismaBin = path.resolve(serverDir, 'node_modules/.bin/prisma.cmd');
+  const prismaBin = path.resolve(
+    serverDir,
+    `node_modules/.bin/prisma${process.platform === 'win32' ? '.cmd' : ''}`
+  );
   execFileSync(prismaBin, ['migrate', 'deploy'], {
     cwd: serverDir,
     env: { ...process.env, DATABASE_URL: testDbUrl },

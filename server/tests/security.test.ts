@@ -297,7 +297,10 @@ describe('Phase 1 Security Regression Tests', () => {
     }
 
     // Also prove server process refuses to start with short JWT_SECRET
-    const tsxBin = path.resolve(__dirname, '../node_modules/.bin/tsx.cmd');
+    const tsxBin = path.resolve(
+      __dirname,
+      `../node_modules/.bin/tsx${process.platform === 'win32' ? '.cmd' : ''}`
+    );
     let failed = false;
     try {
       execFileSync(tsxBin, ['src/index.ts'], {
