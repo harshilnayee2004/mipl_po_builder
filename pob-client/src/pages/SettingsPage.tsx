@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Settings as SettingsIcon, Loader2, ShieldAlert, Upload, AlertCircle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
-import { settingsApi } from '../services/apiService';
+import { settingsApi, resolveSettingsLogoSrc } from '../services/apiService';
 import type { CompanySettings } from '../types';
 import { GST_STATE_OPTIONS } from '../utils/gst';
 
@@ -95,6 +95,20 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
+  const handleDeleteLogo = async () => {
+    setUploading(true);
+    try {
+      const updated = await settingsApi.deleteLogo();
+      setForm((prev) => ({ ...prev, ...updated }));
+      showToast('Company logo removed.', 'info');
+      await refreshData();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to remove logo', 'error');
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const inputCls =
     'w-full text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs';
   const labelCls = 'block text-[11px] font-medium text-slate-500 mb-1';
@@ -146,8 +160,8 @@ export const SettingsPage: React.FC = () => {
       <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs space-y-3 text-xs">
         <h2 className="text-xs font-semibold text-slate-800">Logo &amp; PDF</h2>
         <div className="flex items-center gap-4 flex-wrap">
-          {form.logoUrl ? (
-            <img src={form.logoUrl} alt="Company logo" className="h-14 w-auto object-contain border border-slate-200 rounded-md bg-white p-1" />
+          {resolveSettingsLogoSrc(form) ? (
+            <img src={resolveSettingsLogoSrc(form)!} alt="Company logo" className="h-14 w-auto object-contain border border-slate-200 rounded-md bg-white p-1" />
           ) : (
             <div className="h-14 px-4 flex items-center border border-dashed border-slate-300 rounded-md text-slate-400">No logo uploaded</div>
           )}
@@ -156,6 +170,16 @@ export const SettingsPage: React.FC = () => {
             {uploading ? 'Uploading…' : 'Upload logo (PNG/JPG, max 1 MB)'}
             <input type="file" accept=".png,.jpg,.jpeg" className="hidden" onChange={(e) => handleLogo(e.target.files?.[0])} />
           </label>
+          {form.hasLogo && (
+            <button
+              type="button"
+              disabled={uploading}
+              onClick={handleDeleteLogo}
+              className="px-3 py-1.5 rounded-md text-xs font-medium border border-rose-200 text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+            >
+              Remove logo
+            </button>
+          )}
         </div>
         <div>
           <label className={labelCls}>Default PO Terms &amp; Conditions (one per line)</label>

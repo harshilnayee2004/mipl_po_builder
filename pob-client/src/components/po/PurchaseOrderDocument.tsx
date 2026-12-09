@@ -1,6 +1,7 @@
 import React from 'react';
 import type { PurchaseOrder, CompanySettings } from '../../types';
 import { formatCurrency, formatDate, formatIndianNumber, numberToWordsIndian } from '../../utils/formatters';
+import { resolveSettingsLogoSrc } from '../../services/apiService';
 import '../../styles/purchase-order-print.css';
 
 interface PurchaseOrderDocumentProps {
@@ -65,8 +66,8 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({ po
   return (
     <article id={id} className="po-document">
       <div className="po-header-image-container">
-        {settings.logoUrl ? (
-          <img className="po-header-image" src={settings.logoUrl} alt="Company logo" style={{ display: 'block', maxWidth: '100%', maxHeight: '24mm', objectFit: 'contain', borderTop: '0.25mm solid #000', borderLeft: '0.25mm solid #000', borderRight: '0.25mm solid #000', borderBottom: 'none', marginBottom: 0 }} />
+        {resolveSettingsLogoSrc(settings) ? (
+          <img className="po-header-image" src={resolveSettingsLogoSrc(settings)!} alt="Company logo" style={{ display: 'block', maxWidth: '100%', maxHeight: '24mm', objectFit: 'contain', borderTop: '0.25mm solid #000', borderLeft: '0.25mm solid #000', borderRight: '0.25mm solid #000', borderBottom: 'none', marginBottom: 0 }} />
         ) : (
           <img className="po-header-image" src="/po/mipl-header.png" alt="Maharshi Industries Private Limited" style={{ width: '100%', display: 'block', borderTop: '0.25mm solid #000', borderLeft: '0.25mm solid #000', borderRight: '0.25mm solid #000', borderBottom: 'none', marginBottom: 0 }} />
         )}

@@ -5,6 +5,7 @@ import { AuthRequest } from '../middleware/authMiddleware';
 import { calculatePOFinancials, generateTempPoNumber, recalculateVendorTotals } from '../utils/poHelpers';
 import { syncSequenceFromImportedPoNumber } from '../services/poNumberService';
 import { resolveStateCode, resolveTaxType } from '../utils/gst';
+import { isAllowedStoredLogo } from './settingsRoutes';
 
 const router = Router();
 
@@ -454,7 +455,7 @@ router.post('/local', async (req: AuthRequest, res: Response, next: NextFunction
               managingDirectorName: settings.managingDirectorName,
               jurisdictionCity: settings.jurisdictionCity,
               defaultTerms: settings.defaultTerms,
-              logoUrl: settings.logoUrl ?? null,
+              logoUrl: isAllowedStoredLogo(settings.logoUrl) ? settings.logoUrl : null,
             },
           });
           settingsImported = true;

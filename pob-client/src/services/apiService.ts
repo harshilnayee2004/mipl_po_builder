@@ -252,6 +252,19 @@ export interface ImportLocalResult {
   skipped: ImportLocalCounts;
 }
 
+export const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, '');
+
+export function resolveSettingsLogoSrc(settings?: Pick<CompanySettings, 'hasLogo' | 'logoUrl' | 'updatedAt'> | null): string | null {
+  if (!settings || settings.hasLogo === false || !settings.logoUrl) return null;
+  const raw = settings.logoUrl;
+  const resolved = raw.startsWith('/api/') ? `${API_ORIGIN}${raw}` : raw;
+  if (settings.updatedAt) {
+    const sep = resolved.includes('?') ? '&' : '?';
+    return `${resolved}${sep}v=${encodeURIComponent(settings.updatedAt)}`;
+  }
+  return resolved;
+}
+
 export const settingsApi = {
   async get(): Promise<CompanySettings> {
     return fetchApi<CompanySettings>('/settings');
@@ -278,6 +291,12 @@ export const settingsApi = {
       throw new Error(json.error || `Request failed (${response.status})`);
     }
     return json.data as CompanySettings;
+  },
+
+  async deleteLogo(): Promise<CompanySettings> {
+    return fetchApi<CompanySettings>('/settings/logo', {
+      method: 'DELETE',
+    });
   },
 };
 

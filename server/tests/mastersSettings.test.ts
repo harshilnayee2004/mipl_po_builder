@@ -433,12 +433,62 @@ describe('Phase 6B Vendor/Product Masters and Settings Tests', () => {
       .set('Cookie', viewer.cookie)
       .attach('logo', tinyPng, { filename: 'logo.png', contentType: 'image/png' })).status).toBe(403);
 
-    // Logo: valid PNG accepted and stored as data URL
+    // Logo: PUT with http URL or SVG is rejected; only null is allowed via PUT
+    const badHttpLogo = await request(app)
+      .put('/api/settings')
+      .set('Cookie', admin.cookie)
+      .send({ logoUrl: 'http://evil.example/logo.png' });
+    expect(badHttpLogo.status).toBe(400);
+
+    const badSvgDataPut = await request(app)
+      .put('/api/settings')
+      .set('Cookie', admin.cookie)
+      .send({ logoUrl: 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=' });
+    expect(badSvgDataPut.status).toBe(400);
+
+    const svgUpload = await request(app)
+      .post('/api/settings/logo')
+      .set('Cookie', admin.cookie)
+      .attach('logo', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'), {
+        filename: 'logo.svg',
+        contentType: 'image/svg+xml',
+      });
+    expect(svgUpload.status).toBe(400);
+
+    // Logo: valid PNG accepted; GET /api/settings returns hasLogo + /api/settings/logo
     const okRes = await request(app)
       .post('/api/settings/logo')
       .set('Cookie', admin.cookie)
       .attach('logo', tinyPng, { filename: 'logo.png', contentType: 'image/png' });
     expect(okRes.status).toBe(200);
-    expect(okRes.body.data.logoUrl).toMatch(/^data:image\/png;base64,/);
+    expect(okRes.body.data.hasLogo).toBe(true);
+    expect(okRes.body.data.logoUrl).toBe('/api/settings/logo');
+
+    const getWithLogo = await request(app).get('/api/settings').set('Cookie', viewer.cookie);
+    expect(getWithLogo.status).toBe(200);
+    expect(getWithLogo.body.data.hasLogo).toBe(true);
+    expect(getWithLogo.body.data.logoUrl).toBe('/api/settings/logo');
+
+    const logoRes = await request(app).get('/api/settings/logo').set('Cookie', viewer.cookie);
+    expect(logoRes.status).toBe(200);
+    expect(logoRes.headers['content-type']).toMatch(/^image\/png/);
+    expect(logoRes.headers['x-content-type-options']).toBe('nosniff');
+
+    // DELETE /api/settings/logo: viewer forbidden, admin clears & audits
+    expect((await request(app).delete('/api/settings/logo').set('Cookie', viewer.cookie)).status).toBe(403);
+    const delRes = await request(app).delete('/api/settings/logo').set('Cookie', admin.cookie);
+    expect(delRes.status).toBe(200);
+    expect(delRes.body.data.hasLogo).toBe(false);
+    expect(delRes.body.data.logoUrl).toBeNull();
+    expect((await request(app).get('/api/settings/logo').set('Cookie', viewer.cookie)).status).toBe(404);
+
+    // PUT logoUrl: null is allowed to clear logo
+    const clearPut = await request(app)
+      .put('/api/settings')
+      .set('Cookie', admin.cookie)
+      .send({ logoUrl: null });
+    expect(clearPut.status).toBe(200);
+    expect(clearPut.body.data.hasLogo).toBe(false);
+    expect(clearPut.body.data.logoUrl).toBeNull();
   });
 });

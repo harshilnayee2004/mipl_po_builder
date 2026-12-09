@@ -10,6 +10,27 @@ import { isEmailConfigured } from '../services/emailService';
 
 const router = Router();
 
+const PNG_DATA_URL_PREFIX = 'data:image/png;base64,';
+const JPEG_DATA_URL_PREFIX = 'data:image/jpeg;base64,';
+
+export function isAllowedStoredLogo(val: unknown): val is string {
+  return (
+    typeof val === 'string' &&
+    (val.startsWith(PNG_DATA_URL_PREFIX) || val.startsWith(JPEG_DATA_URL_PREFIX))
+  );
+}
+
+function parseStoredLogo(val: unknown): { mime: 'image/png' | 'image/jpeg'; buffer: Buffer } | null {
+  if (!isAllowedStoredLogo(val)) return null;
+  const isPng = val.startsWith(PNG_DATA_URL_PREFIX);
+  const base64Part = val.slice(isPng ? PNG_DATA_URL_PREFIX.length : JPEG_DATA_URL_PREFIX.length);
+  if (!base64Part) return null;
+  return {
+    mime: isPng ? 'image/png' : 'image/jpeg',
+    buffer: Buffer.from(base64Part, 'base64'),
+  };
+}
+
 const DEFAULT_COMPANY_SETTINGS = {
   id: 'default',
   companyName: 'MAHARSHI INDUSTRIES PVT. LTD.',
@@ -57,7 +78,8 @@ const settingsUpdateSchema = z.object({
   managingDirectorName: z.string().trim().max(200).optional(),
   jurisdictionCity: z.string().trim().max(100).optional(),
   defaultTerms: z.array(z.string()).optional(),
-  logoUrl: z.string().max(2000000).nullable().optional(),
+  // Phase 6B fix 1: only null (to clear) is allowed via PUT; uploads go through POST /api/settings/logo
+  logoUrl: z.null().optional(),
   // Phase 6B step 4: bank details for the PO PDF
   bankName: z.string().trim().max(200).optional(),
   bankAccountNumber: z.string().trim().max(60).optional(),
@@ -66,7 +88,14 @@ const settingsUpdateSchema = z.object({
 
 function serializeSettings(settings: any) {
   // Phase 6B step 4: expose only whether email is configured — never values.
-  return { ...settings, emailConfigured: isEmailConfigured() };
+  // Phase 6B fix 1: expose only hasLogo + /api/settings/logo URL (never arbitrary/legacy strings).
+  const validLogo = isAllowedStoredLogo(settings?.logoUrl);
+  return {
+    ...settings,
+    hasLogo: validLogo,
+    logoUrl: validLogo ? '/api/settings/logo' : null,
+    emailConfigured: isEmailConfigured(),
+  };
 }
 
 // GET /api/settings
@@ -120,7 +149,11 @@ router.post('/logo', requireAdmin, (req: AuthRequest, res: Response, next: NextF
       }
 
       const mime = isPng ? 'image/png' : 'image/jpeg';
-      const logoUrl = `data:${mime};base64,${buf.toString('base64')}`;
+      const logoUrl = `${isPng ? PNG_DATA_URL_PREFIX : JPEG_DATA_URL_PREFIX}${buf.toString('base64')}`;
+      if (!isAllowedStoredLogo(logoUrl)) {
+        res.status(400).json({ success: false, error: 'Logo must be a PNG or JPG image' });
+        return;
+      }
 
       const existing = await prisma.companySettings.findUnique({ where: { id: 'default' } });
       const settings = existing
@@ -143,6 +176,56 @@ router.post('/logo', requireAdmin, (req: AuthRequest, res: Response, next: NextF
       next(error);
     }
   });
+});
+
+// GET /api/settings/logo — serves validated PNG/JPEG binary logo
+router.get('/logo', async (_req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const settings = await prisma.companySettings.findUnique({ where: { id: 'default' } });
+    const parsed = parseStoredLogo(settings?.logoUrl);
+    if (!parsed) {
+      res.status(404).json({ success: false, error: 'Company logo not configured' });
+      return;
+    }
+
+    res.setHeader('Content-Type', parsed.mime);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(parsed.buffer);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// DELETE /api/settings/logo (Admin only — audited)
+router.delete('/logo', requireAdmin, async (req: AuthRequest, res: Response, next: NextFunction) => {
+  try {
+    const existing = await prisma.companySettings.findUnique({ where: { id: 'default' } });
+    const settings = existing
+      ? await prisma.companySettings.update({
+          where: { id: 'default' },
+          data: { logoUrl: null },
+        })
+      : await prisma.companySettings.create({
+          data: { ...DEFAULT_COMPANY_SETTINGS, id: 'default', logoUrl: null },
+        });
+
+    await recordAudit(prisma, {
+      userId: req.user?.id ?? null,
+      action: 'SETTINGS_UPDATED',
+      entityType: 'CompanySettings',
+      entityId: 'default',
+      summary: 'Removed company logo',
+      before: { logoUploaded: isAllowedStoredLogo(existing?.logoUrl) },
+      after: { logoUploaded: false },
+      ip: getClientIp(req),
+    });
+
+    res.json({ success: true, data: serializeSettings(settings) });
+  } catch (error) {
+    next(error);
+  }
 });
 
 // PUT /api/settings (Admin only — Phase 6B step 4)
