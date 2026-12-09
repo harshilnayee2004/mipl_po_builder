@@ -16,15 +16,48 @@ import { recordAudit, getClientIp } from '../services/auditService';
 
 const router = Router();
 
+const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const optionalEmailSchema = z
+  .string()
+  .trim()
+  .max(200)
+  .refine((v) => v === '' || EMAIL_REGEX.test(v), 'Invalid email address');
+
+const optionalPanSchema = z
+  .string()
+  .trim()
+  .max(30)
+  .transform((v) => v.toUpperCase())
+  .refine((v) => v === '' || PAN_REGEX.test(v), 'PAN must match format AAAAA9999A');
+
+function vendorAuditSnapshot(v: any) {
+  return {
+    name: v.name,
+    code: v.code,
+    gstin: v.gstin || '',
+    pan: v.pan || '',
+    state: v.state || '',
+    stateCode: v.stateCode || '',
+    status: v.status,
+    contactPerson: v.contactPerson || '',
+    email: v.email || '',
+    phone: v.phone || '',
+    address: v.address || '',
+    paymentTerms: v.paymentTerms || '',
+  };
+}
+
 const vendorCreateSchema = z.object({
   name: z.string().trim().min(1, 'Vendor name is required').max(200),
   code: z.string().trim().min(1).max(60).optional(),
   contactPerson: z.string().trim().max(150).optional().default(''),
-  email: z.string().trim().max(200).optional().default(''),
+  email: optionalEmailSchema.optional().default(''),
   phone: z.string().trim().max(50).optional().default(''),
   address: z.string().trim().max(500).optional().default(''),
   gstin: z.string().trim().max(30).optional().default(''),
-  pan: z.string().trim().max(30).optional().default(''),
+  pan: optionalPanSchema.optional().default(''),
   state: z.string().trim().max(100).optional().default(''),
   stateCode: z.string().trim().max(10).optional().default(''),
   category: z.string().trim().max(100).optional().default('General'),
@@ -240,9 +273,11 @@ router.post('/', requireAdminOrTL, async (req: AuthRequest, res: Response, next:
       return;
     }
 
-    // Phase 6B step 1: duplicate GSTIN (another vendor) is rejected
+    // Phase 6B step 1 + fix 3: duplicate GSTIN (case-insensitive) rejected
     if (data.gstin) {
-      const duplicateGstin = await prisma.vendor.findFirst({ where: { gstin: data.gstin } });
+      const duplicateGstin = await prisma.vendor.findFirst({
+        where: { gstin: { equals: data.gstin, mode: 'insensitive' } },
+      });
       if (duplicateGstin) {
         res.status(409).json({ success: false, error: `A vendor with GSTIN ${data.gstin} already exists` });
         return;
@@ -275,7 +310,7 @@ router.post('/', requireAdminOrTL, async (req: AuthRequest, res: Response, next:
       entityType: 'Vendor',
       entityId: vendor.id,
       summary: `Created vendor ${vendor.name}`,
-      after: { name: vendor.name, code: vendor.code, gstin: vendor.gstin, state: vendor.state },
+      after: vendorAuditSnapshot(vendor),
       ip: getClientIp(req),
     });
 
@@ -338,11 +373,11 @@ router.put('/:id', requireAdminOrTL, async (req: AuthRequest, res: Response, nex
       updateData.stateCode = stateCheck.stateCode;
     }
 
-    // Phase 6B step 1: duplicate GSTIN against a different vendor is rejected
+    // Phase 6B step 1 + fix 3: duplicate GSTIN (case-insensitive) against a different vendor is rejected
     const effectiveGstin = (updateData.gstin as string | undefined) ?? existing.gstin;
     if (effectiveGstin) {
       const duplicateGstin = await prisma.vendor.findFirst({
-        where: { gstin: effectiveGstin, id: { not: existing.id } },
+        where: { gstin: { equals: effectiveGstin, mode: 'insensitive' }, id: { not: existing.id } },
       });
       if (duplicateGstin) {
         res.status(409).json({ success: false, error: `A vendor with GSTIN ${effectiveGstin} already exists` });
@@ -361,8 +396,8 @@ router.put('/:id', requireAdminOrTL, async (req: AuthRequest, res: Response, nex
       entityType: 'Vendor',
       entityId: vendor.id,
       summary: `Updated vendor ${vendor.name}`,
-      before: { name: existing.name, gstin: existing.gstin, state: existing.state, status: existing.status },
-      after: { name: vendor.name, gstin: vendor.gstin, state: vendor.state, status: vendor.status },
+      before: vendorAuditSnapshot(existing),
+      after: vendorAuditSnapshot(vendor),
       ip: getClientIp(req),
     });
 
@@ -398,8 +433,8 @@ router.patch('/:id/status', requireAdminOrTL, async (req: AuthRequest, res: Resp
       entityType: 'Vendor',
       entityId: vendor.id,
       summary: `Vendor ${vendor.name} status ${existing.status} -> ${vendor.status}`,
-      before: { status: existing.status },
-      after: { status: vendor.status },
+      before: vendorAuditSnapshot(existing),
+      after: vendorAuditSnapshot(vendor),
       ip: getClientIp(req),
     });
 
@@ -429,8 +464,8 @@ router.delete('/:id', requireAdminOrTL, async (req: AuthRequest, res: Response, 
       entityType: 'Vendor',
       entityId: vendor.id,
       summary: `Deactivated vendor ${vendor.name}`,
-      before: { status: existing.status },
-      after: { status: 'Inactive' },
+      before: vendorAuditSnapshot(existing),
+      after: vendorAuditSnapshot(vendor),
       ip: getClientIp(req),
     });
 

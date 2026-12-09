@@ -608,4 +608,150 @@ describe('Phase 6B Vendor/Product Masters and Settings Tests', () => {
     expect((await request(app).get(`/api/purchase-orders/${legacyUnlinked.id}`).set('Cookie', admin.cookie)).status).toBe(200);
     expect((await request(app).put(`/api/purchase-orders/${legacyUnlinked.id}`).set('Cookie', admin.cookie).send({ notes: 'Still works' })).status).toBe(200);
   });
+
+  it('fix 3: audits product status/delete & rich vendor/product fields, enforces case-insensitive GSTIN dupes, PAN, email & PO-line HSN', async () => {
+    const admin = await createAndLoginUser({
+      name: 'Fix3 Admin',
+      email: 'fix3-audit@test.local',
+      isAdmin: true,
+    });
+
+    // PAN and email validation on vendor
+    expect((await request(app)
+      .post('/api/vendors')
+      .set('Cookie', admin.cookie)
+      .send({ name: 'Bad PAN Vendor', pan: 'BAD123' })).status).toBe(400);
+    expect((await request(app)
+      .post('/api/vendors')
+      .set('Cookie', admin.cookie)
+      .send({ name: 'Bad Email Vendor', email: 'not-an-email' })).status).toBe(400);
+
+    // Seed legacy lowercase GSTIN vendor directly, then try creating/updating duplicate case-insensitively
+    const legacyV = await prisma.vendor.create({
+      data: {
+        name: 'Lowercase Legacy Vendor',
+        code: 'FIX3-LOW',
+        gstin: '24aaacr8890p1z1',
+        pan: 'AAACR8890P',
+        state: 'Gujarat',
+        stateCode: '24',
+        contactPerson: 'Patel',
+        phone: '9999999999',
+        email: 'legacy@example.com',
+        paymentTerms: 'Net 30',
+        status: 'Active',
+      },
+    });
+    const dupCaseCreate = await request(app)
+      .post('/api/vendors')
+      .set('Cookie', admin.cookie)
+      .send({ name: 'Dup Upper GSTIN', gstin: '24AAACR8890P1Z1', state: 'Gujarat' });
+    expect(dupCaseCreate.status).toBe(409);
+
+    // Vendor audits include paymentTerms, PAN, contact fields (no secrets)
+    const vCreate = await request(app)
+      .post('/api/vendors')
+      .set('Cookie', admin.cookie)
+      .send({
+        name: 'Rich Audit Vendor',
+        gstin: '27FSQPK8765M1ZI',
+        pan: 'fsqpk8765m',
+        state: 'Maharashtra',
+        contactPerson: 'Mehta',
+        phone: '8888877777',
+        email: 'mehta@example.com',
+        address: 'Pune',
+        paymentTerms: '100% on delivery',
+      });
+    expect(vCreate.status).toBe(201);
+    expect(vCreate.body.data.pan).toBe('FSQPK8765M');
+    const vAudit = await prisma.auditLog.findFirst({
+      where: { action: 'VENDOR_CREATED', entityId: vCreate.body.data.id },
+    });
+    expect((vAudit?.after as any)?.paymentTerms).toBe('100% on delivery');
+    expect((vAudit?.after as any)?.pan).toBe('FSQPK8765M');
+    expect((vAudit?.after as any)?.contactPerson).toBe('Mehta');
+    expect((vAudit?.after as any)?.email).toBe('mehta@example.com');
+    expect((vAudit?.after as any)?.phone).toBe('8888877777');
+
+    // Also case-insensitive duplicate on update
+    const dupCaseUpdate = await request(app)
+      .put(`/api/vendors/${vCreate.body.data.id}`)
+      .set('Cookie', admin.cookie)
+      .send({ gstin: '24AAACR8890P1Z1', state: 'Gujarat' });
+    expect(dupCaseUpdate.status).toBe(409);
+    expect(legacyV.id).toBeTruthy();
+
+    // Product audits: rate, GST, unit, isActive on create, update, PATCH status, DELETE
+    const pCreate = await request(app)
+      .post('/api/products')
+      .set('Cookie', admin.cookie)
+      .send({ name: 'Audit Product', unit: 'Set', standardRate: 1200, taxPercent: 18, hsnCode: '8471' });
+    expect(pCreate.status).toBe(201);
+    const pId = pCreate.body.data.id;
+    const pCreateAudit = await prisma.auditLog.findFirst({ where: { action: 'PRODUCT_CREATED', entityId: pId } });
+    expect((pCreateAudit?.after as any)?.standardRate).toBe(1200);
+    expect((pCreateAudit?.after as any)?.taxPercent).toBe(18);
+    expect((pCreateAudit?.after as any)?.unit).toBe('Set');
+    expect((pCreateAudit?.after as any)?.isActive).toBe(true);
+
+    const pDeactivatePatch = await request(app)
+      .patch(`/api/products/${pId}/status`)
+      .set('Cookie', admin.cookie)
+      .send({ isActive: false });
+    expect(pDeactivatePatch.status).toBe(200);
+    const patchAudit = await prisma.auditLog.findFirst({
+      where: { action: 'PRODUCT_DEACTIVATED', entityId: pId },
+      orderBy: { createdAt: 'desc' },
+    });
+    expect((patchAudit?.before as any)?.isActive).toBe(true);
+    expect((patchAudit?.after as any)?.isActive).toBe(false);
+    expect((patchAudit?.after as any)?.standardRate).toBe(1200);
+
+    await request(app)
+      .patch(`/api/products/${pId}/status`)
+      .set('Cookie', admin.cookie)
+      .send({ isActive: true });
+    const pDelete = await request(app)
+      .delete(`/api/products/${pId}`)
+      .set('Cookie', admin.cookie);
+    expect(pDelete.status).toBe(200);
+    const deleteAudits = await prisma.auditLog.findMany({
+      where: { action: 'PRODUCT_DEACTIVATED', entityId: pId },
+    });
+    expect(deleteAudits.length).toBeGreaterThanOrEqual(2);
+
+    // PO-line HSN & email & PAN validation
+    expect((await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', admin.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-20',
+        vendorName: 'Test V',
+        vendorEmail: 'bad-email',
+        items: [{ description: 'Item', qty: 1, rate: 100 }],
+      })).status).toBe(400);
+
+    expect((await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', admin.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-20',
+        vendorName: 'Test V',
+        items: [{ description: 'Item', qty: 1, rate: 100, hsnCode: '12' }],
+      })).status).toBe(400);
+
+    expect((await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', admin.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-20',
+        vendorName: 'Test V',
+        panNo: 'INVALID',
+        items: [{ description: 'Item', qty: 1, rate: 100, hsnCode: '' }],
+      })).status).toBe(400);
+  });
 });

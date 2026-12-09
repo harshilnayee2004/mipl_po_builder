@@ -69,11 +69,22 @@ const settingsUpdateSchema = z.object({
   pincode: z.string().trim().max(20).optional(),
   phone: z.string().trim().max(100).optional(),
   fax: z.string().trim().max(100).optional(),
-  email: z.string().trim().max(200).optional(),
+  email: z
+    .string()
+    .trim()
+    .max(200)
+    .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Invalid email address')
+    .optional(),
   website: z.string().trim().max(200).optional(),
   cinNo: z.string().trim().max(100).optional(),
   gstin: z.string().trim().max(50).optional(),
-  panNo: z.string().trim().max(50).optional(),
+  panNo: z
+    .string()
+    .trim()
+    .max(50)
+    .transform((v) => v.toUpperCase())
+    .refine((v) => v === '' || /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v), 'PAN must match format AAAAA9999A')
+    .optional(),
   isoCertText: z.string().trim().max(200).optional(),
   managingDirectorName: z.string().trim().max(200).optional(),
   jurisdictionCity: z.string().trim().max(100).optional(),

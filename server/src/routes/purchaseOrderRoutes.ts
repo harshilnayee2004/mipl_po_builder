@@ -71,7 +71,13 @@ const poItemSchema = z.object({
     .refine((v) => [0, 5, 12, 18, 28].includes(v), 'GST rate must be one of 0, 5, 12, 18 or 28')
     .optional()
     .default(18),
-  hsnCode: z.string().trim().max(20).optional().default(''),
+  hsnCode: z
+    .string()
+    .trim()
+    .max(20)
+    .refine((v) => v === '' || /^\d{4,8}$/.test(v), 'HSN/SAC code must be 4–8 digits')
+    .optional()
+    .default(''),
 });
 
 const milestoneSchema = z.object({
@@ -99,10 +105,23 @@ const poCreateSchema = z.object({
   reverseCharge: z.enum(['Y', 'N']).optional().default('N'),
   state: z.string().trim().max(100).optional().default('Gujarat'),
   stateCode: z.string().trim().max(10).optional().default('24'),
-  panNo: z.string().trim().max(30).optional().default(''),
+  panNo: z
+    .string()
+    .trim()
+    .max(30)
+    .transform((v) => v.toUpperCase())
+    .refine((v) => v === '' || /^[A-Z]{5}[0-9]{4}[A-Z]$/.test(v), 'PAN must match format AAAAA9999A')
+    .optional()
+    .default(''),
   fax: z.string().trim().max(100).nullable().optional(),
   phone: z.string().trim().max(100).nullable().optional(),
-  email: z.string().trim().max(200).nullable().optional(),
+  email: z
+    .string()
+    .trim()
+    .max(200)
+    .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Invalid company email address')
+    .nullable()
+    .optional(),
   currency: z.string().trim().max(10).optional().default('INR'),
   projectId: z.string().nullable().optional(),
   projectCode: z.string().trim().max(40).nullable().optional(),
@@ -110,7 +129,13 @@ const poCreateSchema = z.object({
   vendorName: z.string().trim().min(1, 'Vendor name is required').max(200),
   contactPerson: z.string().trim().max(150).optional().default(''),
   vendorPhone: z.string().trim().max(50).optional().default(''),
-  vendorEmail: z.string().trim().max(200).optional().default(''),
+  vendorEmail: z
+    .string()
+    .trim()
+    .max(200)
+    .refine((v) => v === '' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), 'Invalid vendor email address')
+    .optional()
+    .default(''),
   vendorAddress: z.string().trim().max(500).optional().default(''),
   vendorGstNo: z.string().trim().max(40).optional().default(''),
   vendorState: z.string().trim().max(100).optional().default(''),
@@ -224,21 +249,23 @@ async function resolveAndValidateVendorForFinalise(input: {
   vendorRecord: { id: string; name: string; status: string; state: string; stateCode: string; gstin: string } | null;
   vendorGstNo: string;
 }): Promise<
-  | { error: string; vendorId?: never; vendorRecord?: never }
-  | { error?: never; vendorId: string; vendorRecord: { id: string; name: string; status: string; state: string; stateCode: string; gstin: string } }
+  | { ok: false; error: string }
+  | { ok: true; vendorId: string; vendorRecord: { id: string; name: string; status: string; state: string; stateCode: string; gstin: string } }
 > {
   if (input.resolvedVendorId && input.vendorRecord) {
     if (input.vendorRecord.status === 'Inactive') {
       return {
+        ok: false,
         error: `Vendor "${input.vendorRecord.name}" is inactive and cannot be used to finalise a Purchase Order`,
       };
     }
-    return { vendorId: input.vendorRecord.id, vendorRecord: input.vendorRecord };
+    return { ok: true, vendorId: input.vendorRecord.id, vendorRecord: input.vendorRecord };
   }
 
   const normalized = normalizeGstin(input.vendorGstNo);
   if (!normalized) {
     return {
+      ok: false,
       error: 'Finalising without selecting a vendor requires a GSTIN matching an active vendor',
     };
   }
@@ -248,14 +275,16 @@ async function resolveAndValidateVendorForFinalise(input: {
   });
   const activeMatch = matches.find((v) => v.status === 'Active');
   if (activeMatch) {
-    return { vendorId: activeMatch.id, vendorRecord: activeMatch };
+    return { ok: true, vendorId: activeMatch.id, vendorRecord: activeMatch };
   }
   if (matches.length > 0) {
     return {
+      ok: false,
       error: `Vendor "${matches[0].name}" (${matches[0].gstin}) is inactive and cannot be used to finalise a Purchase Order`,
     };
   }
   return {
+    ok: false,
     error: `No active vendor matches GSTIN ${normalized}; select an active vendor or register one before finalising`,
   };
 }
@@ -439,7 +468,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
         vendorRecord: null,
         vendorGstNo: data.vendorGstNo,
       });
-      if (vendorMatch.error) {
+      if (!vendorMatch.ok) {
         res.status(400).json({ success: false, error: vendorMatch.error });
         return;
       }
@@ -467,7 +496,7 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
         vendorRecord,
         vendorGstNo: data.vendorGstNo,
       });
-      if (vendorFinaliseCheck.error) {
+      if (!vendorFinaliseCheck.ok) {
         res.status(400).json({ success: false, error: vendorFinaliseCheck.error });
         return;
       }
@@ -773,7 +802,7 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
         vendorRecord: null,
         vendorGstNo: effectivePutVendorGst,
       });
-      if (vendorMatch.error) {
+      if (!vendorMatch.ok) {
         res.status(400).json({ success: false, error: vendorMatch.error });
         return;
       }
@@ -802,7 +831,7 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
         vendorRecord: vendorRecordForTax as any,
         vendorGstNo: effectivePutVendorGst,
       });
-      if (vendorFinaliseCheck.error) {
+      if (!vendorFinaliseCheck.ok) {
         res.status(400).json({ success: false, error: vendorFinaliseCheck.error });
         return;
       }
@@ -1057,7 +1086,7 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
           vendorRecord: null,
           vendorGstNo: existing.vendorGstNo,
         });
-        if (vendorMatch.error) {
+        if (!vendorMatch.ok) {
           res.status(400).json({ success: false, error: vendorMatch.error });
           return;
         }
@@ -1080,7 +1109,7 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
         vendorRecord: vendorRecordForTax as any,
         vendorGstNo: existing.vendorGstNo,
       });
-      if (vendorFinaliseCheck.error) {
+      if (!vendorFinaliseCheck.ok) {
         res.status(400).json({ success: false, error: vendorFinaliseCheck.error });
         return;
       }

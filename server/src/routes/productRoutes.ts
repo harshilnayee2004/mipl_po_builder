@@ -35,6 +35,18 @@ const productCreateSchema = z.object({
 
 const productUpdateSchema = productCreateSchema.partial();
 
+function productAuditSnapshot(p: any) {
+  return {
+    name: p.name,
+    code: p.code,
+    hsnCode: p.hsnCode || '',
+    unit: p.unit || 'Pcs',
+    standardRate: Number(p.standardRate ?? 0),
+    taxPercent: Number(p.taxPercent ?? 18),
+    isActive: Boolean(p.isActive),
+  };
+}
+
 // GET /api/products
 router.get('/', async (req: AuthRequest, res: Response, next: NextFunction) => {
   try {
@@ -126,7 +138,7 @@ router.post('/', requireAdminOrTL, async (req: AuthRequest, res: Response, next:
       entityType: 'Product',
       entityId: product.id,
       summary: `Created product ${product.name}`,
-      after: { name: product.name, code: product.code, hsnCode: product.hsnCode },
+      after: productAuditSnapshot(product),
       ip: getClientIp(req),
     });
 
@@ -179,8 +191,8 @@ router.put('/:id', requireAdminOrTL, async (req: AuthRequest, res: Response, nex
       entityType: 'Product',
       entityId: product.id,
       summary: `Updated product ${product.name}`,
-      before: { name: existing.name, hsnCode: existing.hsnCode },
-      after: { name: product.name, hsnCode: product.hsnCode },
+      before: productAuditSnapshot(existing),
+      after: productAuditSnapshot(product),
       ip: getClientIp(req),
     });
 
@@ -211,6 +223,17 @@ router.patch('/:id/status', requireAdminOrTL, async (req: AuthRequest, res: Resp
       data: { isActive: parsed.data.isActive },
     });
 
+    await recordAudit(prisma, {
+      userId: req.user!.id,
+      action: parsed.data.isActive ? 'PRODUCT_UPDATED' : 'PRODUCT_DEACTIVATED',
+      entityType: 'Product',
+      entityId: product.id,
+      summary: `Product ${product.name} ${parsed.data.isActive ? 'activated' : 'deactivated'}`,
+      before: productAuditSnapshot(existing),
+      after: productAuditSnapshot(product),
+      ip: getClientIp(req),
+    });
+
     res.json({ success: true, data: serializeProduct(product) });
   } catch (error) {
     next(error);
@@ -229,6 +252,17 @@ router.delete('/:id', requireAdminOrTL, async (req: AuthRequest, res: Response, 
     const product = await prisma.product.update({
       where: { id: req.params.id },
       data: { isActive: false },
+    });
+
+    await recordAudit(prisma, {
+      userId: req.user!.id,
+      action: 'PRODUCT_DEACTIVATED',
+      entityType: 'Product',
+      entityId: product.id,
+      summary: `Deleted (deactivated) product ${product.name}`,
+      before: productAuditSnapshot(existing),
+      after: productAuditSnapshot(product),
+      ip: getClientIp(req),
     });
 
     res.json({ success: true, message: 'Product deactivated', data: serializeProduct(product) });
