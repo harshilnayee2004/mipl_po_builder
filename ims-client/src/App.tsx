@@ -24,35 +24,35 @@ import { InventoryItemModal } from './components/modals/InventoryItemModal';
 import { POSyncModal } from './components/modals/POSyncModal';
 import { CommandPalette } from './components/layout/CommandPalette';
 import type { Project, InventoryItem } from './types/inventory';
-import { X, CheckCircle, AlertCircle, Info, AlertTriangle } from 'lucide-react';
 
 const ToastContainer: React.FC = () => {
   const { toasts, removeToast } = useInventory();
 
+  if (toasts.length === 0) return null;
+
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full">
+    <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-sm w-full" role="status" aria-live="polite">
       {toasts.map((toast) => (
         <div
           key={toast.id}
-          className={`pointer-events-auto p-4 rounded-xl shadow-lg border flex items-start gap-3 text-xs font-medium backdrop-blur-md animate-in slide-in-from-bottom-2 duration-200 ${
+          className={`pointer-events-auto px-3.5 py-3 rounded-lg shadow-sm border flex items-start justify-between gap-2.5 text-xs font-medium ${
             toast.type === 'success'
               ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
               : toast.type === 'error'
-              ? 'bg-red-50 border-red-200 text-red-900'
+              ? 'bg-rose-50 border-rose-200 text-rose-900'
               : toast.type === 'warning'
               ? 'bg-amber-50 border-amber-200 text-amber-900'
-              : 'bg-white border-slate-200 text-slate-900'
+              : 'bg-white border-border text-slate-800'
           }`}
         >
-          {toast.type === 'success' && <CheckCircle className="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5" />}
-          {toast.type === 'error' && <AlertCircle className="w-4 h-4 text-red-600 flex-shrink-0 mt-0.5" />}
-          {toast.type === 'warning' && <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />}
-          {toast.type === 'info' && <Info className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />}
-
-          <div className="flex-1 leading-snug font-medium">{toast.message}</div>
-
-          <button onClick={() => removeToast(toast.id)} className="text-slate-400 hover:text-slate-700">
-            <X className="w-3.5 h-3.5" />
+          <span className="flex-1 leading-snug">{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => removeToast(toast.id)}
+            aria-label="Dismiss notification"
+            className="text-slate-400 hover:text-slate-700 shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            <span aria-hidden="true">×</span>
           </button>
         </div>
       ))}

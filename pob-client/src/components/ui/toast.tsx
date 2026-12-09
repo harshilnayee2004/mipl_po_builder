@@ -33,7 +33,7 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
     <ToastPrimitive.Root
       data-slot="toast"
       className={cn(
-        "group/toast pointer-events-auto absolute right-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-2xl border bg-popover text-popover-foreground shadow-lg will-change-transform outline-none select-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "group/toast pointer-events-auto absolute right-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-lg border border-border bg-card text-card-foreground shadow-sm will-change-transform outline-none select-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/40",
         "[--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset-y)*-1+calc(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-movement-y))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))]",
         "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_500ms_cubic-bezier(0.22,1,0.36,1),opacity_500ms,height_150ms]",
         "after:absolute after:top-full after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-['']",
@@ -224,21 +224,26 @@ export interface ToastItem {
 function ToastContainer({ toasts, onRemove }: { toasts: ToastItem[]; onRemove: (id: string) => void }) {
   if (!toasts || toasts.length === 0) return null
   return (
-    <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none">
+    <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none" role="status" aria-live="polite">
       {toasts.map((t) => (
         <div
           key={t.id}
           className={cn(
-            "pointer-events-auto flex items-center justify-between p-3.5 rounded-xl border shadow-lg text-sm bg-popover text-popover-foreground transition-all duration-200",
-            t.type === 'error' && "border-rose-200 bg-rose-50 text-rose-900 dark:bg-rose-950 dark:text-rose-200 dark:border-rose-800",
-            t.type === 'success' && "border-emerald-200 bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200 dark:border-emerald-800",
-            t.type === 'warning' && "border-amber-200 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200 dark:border-amber-800",
-            t.type === 'info' && "border-blue-200 bg-blue-50 text-blue-900 dark:bg-blue-950 dark:text-blue-200 dark:border-blue-800"
+            "pointer-events-auto flex items-start gap-2.5 justify-between px-3.5 py-3 rounded-lg border shadow-sm text-xs font-medium bg-card text-card-foreground",
+            t.type === 'error' && "border-rose-200 bg-rose-50 text-rose-900",
+            t.type === 'success' && "border-emerald-200 bg-emerald-50 text-emerald-900",
+            t.type === 'warning' && "border-amber-200 bg-amber-50 text-amber-900",
+            t.type === 'info' && "border-border bg-white text-slate-800"
           )}
         >
-          <span>{t.message}</span>
-          <button onClick={() => onRemove(t.id)} className="text-muted-foreground hover:text-foreground ml-2">
-            <XIcon className="w-4 h-4" />
+          <span className="flex-1 leading-snug">{t.message}</span>
+          <button
+            type="button"
+            onClick={() => onRemove(t.id)}
+            aria-label="Dismiss notification"
+            className="text-muted-foreground hover:text-foreground shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+          >
+            <XIcon className="w-3.5 h-3.5" />
           </button>
         </div>
       ))}
