@@ -166,6 +166,25 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
     <div className="space-y-4 pb-10">
 
       {/* ── Page Header ─────────────────────────────────────────── */}
+      {selectedProjectId !== 'ALL' && (
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <button
+            type="button"
+            onClick={() => navigate('/projects')}
+            className="hover:text-foreground transition-colors cursor-pointer"
+          >
+            Projects
+          </button>
+          <span>/</span>
+          <span className="font-medium text-foreground">
+            {selectedProjectId === 'GENERAL'
+              ? 'General Stock'
+              : activeProject
+                ? `${activeProject.name} (${activeProject.code})`
+                : 'Project Items'}
+          </span>
+        </nav>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">

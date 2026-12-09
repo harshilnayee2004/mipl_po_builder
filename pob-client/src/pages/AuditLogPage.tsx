@@ -108,7 +108,7 @@ export const AuditLogPage: React.FC = () => {
       <header className="flex items-center gap-2.5">
         <ScrollText className="w-5 h-5 text-slate-500" />
         <div>
-          <h1 className="text-sm font-semibold tracking-tight">Audit Log</h1>
+          <h1 className="text-lg font-semibold text-slate-900 tracking-tight">Audit Log</h1>
           <p className="text-xs text-slate-500">Read-only record of security and operational events ({total} entries)</p>
         </div>
       </header>

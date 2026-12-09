@@ -79,7 +79,7 @@ export const RemindersPage: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/60 pb-5">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+          <h1 className="text-lg font-semibold text-slate-900 tracking-tight">
             Purchase Order Reminders
           </h1>
           <p className="text-xs text-slate-500 mt-1">

@@ -117,6 +117,7 @@ const MainLayout: React.FC = () => {
   const { logout } = useAuth();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
 
   // Modal States
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
@@ -171,12 +172,15 @@ const MainLayout: React.FC = () => {
       <Sidebar
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
+        mobileOpen={mobileNavOpen}
+        onCloseMobile={() => setMobileNavOpen(false)}
         onOpenSearch={() => setIsCommandPaletteOpen(true)}
       />
 
       {/* Main Viewport */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Header
+          onOpenMobileMenu={() => setMobileNavOpen(true)}
           onRequestLogout={() => setIsLogoutModalOpen(true)}
         />
 

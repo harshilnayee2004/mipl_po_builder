@@ -194,8 +194,8 @@ export const POListPage: React.FC<POListPageProps> = ({
       {/* Top Title & Primary Actions Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/60 pb-5">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2.5">
-            <FileText className="w-6 h-6 text-blue-600" />
+          <h1 className="text-lg font-semibold text-slate-900 tracking-tight flex items-center gap-2">
+            <FileText className="w-5 h-5 text-blue-600" />
             Purchase Orders History
           </h1>
           <p className="text-xs text-slate-500 mt-1">

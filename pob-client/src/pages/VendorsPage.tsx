@@ -201,7 +201,7 @@ export const VendorsPage: React.FC = () => {
         <div className="flex items-center gap-2.5">
           <Building2 className="w-5 h-5 text-slate-500" />
           <div>
-            <h1 className="text-sm font-semibold tracking-tight">Vendors</h1>
+            <h1 className="text-lg font-semibold text-slate-900 tracking-tight">Vendors</h1>
             <p className="text-xs text-slate-500">Vendor master — {total} vendor{total === 1 ? '' : 's'} {canEdit ? '' : '(view only)'}</p>
           </div>
         </div>

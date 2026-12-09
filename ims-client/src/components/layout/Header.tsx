@@ -1,5 +1,6 @@
 import React from 'react';
-import { Users, LogOut, Package, FolderKanban, RefreshCw, ShieldCheck, Crown, UserCheck } from 'lucide-react';
+import { Users, LogOut, Package, FolderKanban, RefreshCw, ShieldCheck, Crown, UserCheck, Menu } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useInventory } from '../../context/InventoryContext';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -13,28 +14,46 @@ import {
 } from '../ui';
 
 interface HeaderProps {
+  onOpenMobileMenu?: () => void;
   onRequestLogout: () => void;
 }
 
-export const Header: React.FC<HeaderProps> = ({ onRequestLogout }) => {
-  const { activeTab } = useInventory();
+export const Header: React.FC<HeaderProps> = ({ onOpenMobileMenu, onRequestLogout }) => {
+  const { activeTab, projects, selectedProjectId } = useInventory();
   const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const userMemberships = user?.memberships || user?.projectMemberships || [];
   const isTLOnly = !user?.isAdmin && userMemberships.some((m) => m.role === 'TL');
 
+  const activeProject =
+    selectedProjectId && selectedProjectId !== 'ALL' && selectedProjectId !== 'GENERAL'
+      ? projects.find((p) => p.id === selectedProjectId)
+      : undefined;
+
   const getBreadcrumb = () => {
+    const path = location.pathname;
+    if (path.startsWith('/projects/') && path.endsWith('/items')) {
+      return {
+        icon: Package,
+        crumbs: [
+          { label: 'Projects', path: '/projects' },
+          { label: activeProject ? `${activeProject.name} (${activeProject.code})` : 'Project Items' },
+        ],
+      };
+    }
     switch (activeTab) {
       case 'projects':
-        return { title: 'Projects Overview', icon: FolderKanban };
+        return { icon: FolderKanban, crumbs: [{ label: 'Projects' }] };
       case 'items':
-        return { title: 'All Inventory Registry', icon: Package };
+        return { icon: Package, crumbs: [{ label: 'All Inventory Items' }] };
       case 'po-sync':
-        return { title: 'PO Synchronization', icon: RefreshCw };
+        return { icon: RefreshCw, crumbs: [{ label: 'PO Synchronization (Deprecated)' }] };
       case 'users':
-        return { title: 'User Directory', icon: Users };
+        return { icon: Users, crumbs: [{ label: 'User Directory' }] };
       default:
-        return { title: 'Inventory Management', icon: Package };
+        return { icon: Package, crumbs: [{ label: 'Inventory' }] };
     }
   };
 
@@ -51,21 +70,47 @@ export const Header: React.FC<HeaderProps> = ({ onRequestLogout }) => {
   const Icon = current.icon;
 
   return (
-    <header className="h-14 bg-background/95 border-b border-border/80 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-20 flex-shrink-0 no-print backdrop-blur-md">
-      {/* Title & Breadcrumb Trail */}
-      <div className="flex items-center gap-3">
-        <div className="p-1.5 bg-muted text-muted-foreground border border-border/40 rounded-md">
+    <header className="h-14 bg-white border-b border-border px-4 sm:px-6 flex items-center justify-between sticky top-0 z-20 flex-shrink-0 no-print">
+      {/* Mobile Drawer Toggle & Breadcrumb Trail */}
+      <div className="flex items-center gap-2.5 min-w-0">
+        {onOpenMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label="Open navigation menu"
+            className="lg:hidden p-1.5 rounded-md border border-border text-slate-600 hover:bg-slate-50"
+          >
+            <Menu className="w-4 h-4" />
+          </button>
+        )}
+        <div className="hidden sm:flex p-1.5 bg-muted text-muted-foreground border border-border rounded-md">
           <Icon className="w-4 h-4" />
         </div>
-        <div className="flex items-center gap-2 text-xs font-medium select-none">
-          <span className="text-muted-foreground/80 hover:text-foreground transition-colors cursor-pointer" onClick={() => window.location.href = '/projects'}>
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-medium select-none truncate">
+          <button
+            type="button"
+            className="text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+            onClick={() => navigate('/projects')}
+          >
             Inventory
-          </span>
-          <span className="text-muted-foreground/40">/</span>
-          <span className="font-semibold text-foreground">
-            {current.title}
-          </span>
-        </div>
+          </button>
+          {current.crumbs.map((crumb, idx) => (
+            <React.Fragment key={crumb.label}>
+              <span className="text-muted-foreground/50">/</span>
+              {crumb.path && idx < current.crumbs.length - 1 ? (
+                <button
+                  type="button"
+                  onClick={() => navigate(crumb.path!)}
+                  className="text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                >
+                  {crumb.label}
+                </button>
+              ) : (
+                <span className="font-semibold text-foreground truncate">{crumb.label}</span>
+              )}
+            </React.Fragment>
+          ))}
+        </nav>
       </div>
 
       {/* Action Controls */}
@@ -80,7 +125,7 @@ export const Header: React.FC<HeaderProps> = ({ onRequestLogout }) => {
               />
             }
           >
-            <div className="h-8 w-8 rounded-full bg-linear-to-br from-indigo-500 to-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-3xs select-none">
+            <div className="h-8 w-8 rounded-full bg-primary text-primary-foreground font-semibold text-xs flex items-center justify-center select-none">
               {getInitials(user?.name)}
             </div>
           </DropdownMenuTrigger>

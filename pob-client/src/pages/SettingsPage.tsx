@@ -104,7 +104,7 @@ export const SettingsPage: React.FC = () => {
       <header className="flex items-center gap-2.5">
         <SettingsIcon className="w-5 h-5 text-slate-500" />
         <div>
-          <h1 className="text-sm font-semibold tracking-tight">Company Settings</h1>
+          <h1 className="text-lg font-semibold text-slate-900 tracking-tight">Company Settings</h1>
           <p className="text-xs text-slate-500">Used on PO PDFs. Changes are recorded in the audit log.</p>
         </div>
       </header>

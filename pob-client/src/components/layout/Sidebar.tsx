@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  LayoutDashboard,
   PlusCircle,
   History,
   Bell,
@@ -10,7 +11,8 @@ import {
   ScrollText,
   Building2,
   Package,
-  Settings
+  Settings,
+  X
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
@@ -21,6 +23,8 @@ interface SidebarProps {
   onNavigate: (tab: string) => void;
   collapsed: boolean;
   onToggleCollapse: () => void;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
   onNewPO?: () => void;
 }
 
@@ -29,6 +33,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onNavigate,
   collapsed,
   onToggleCollapse,
+  mobileOpen = false,
+  onCloseMobile,
   onNewPO,
 }) => {
   const { companySettings, reminders, purchaseOrders } = useApp();
@@ -40,6 +46,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ).length;
 
   const navItems = [
+    { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, badge: undefined },
     { id: 'create-po', label: 'PO Builder', icon: PlusCircle, isPrimary: true },
     { id: 'po-history', label: 'PO History', icon: History, badge: purchaseOrders.length > 0 ? purchaseOrders.length : undefined },
     { id: 'reminders', label: 'Reminders', icon: Bell, badge: overdueCount > 0 ? overdueCount : undefined },
@@ -53,37 +60,48 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <TooltipProvider delay={100}>
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-slate-900/40 lg:hidden no-print"
+          onClick={onCloseMobile}
+          aria-hidden="true"
+        />
+      )}
       <aside
-        className={`h-screen bg-sidebar text-sidebar-foreground flex flex-col transition-all duration-300 ease-in-out z-30 flex-shrink-0 border-r border-sidebar-border relative no-print ${
-          collapsed ? 'w-16' : 'w-64'
-        }`}
+        aria-label="Primary navigation"
+        className={`fixed inset-y-0 left-0 lg:static h-screen bg-sidebar text-sidebar-foreground flex flex-col transition-all duration-200 ease-in-out z-40 lg:z-30 flex-shrink-0 border-r border-sidebar-border no-print ${
+          mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        } ${collapsed ? 'lg:w-16 w-64' : 'w-64'}`}
       >
-        {/* Collapse Toggle Button - Overlapping Border */}
+        {/* Collapse Toggle Button - Overlapping Border (desktop) */}
         <button
+          type="button"
           onClick={onToggleCollapse}
-          className="absolute top-1/2 -translate-y-1/2 -right-3 z-40 flex h-6 w-6 items-center justify-center rounded-full border border-sidebar-border bg-sidebar text-sidebar-foreground shadow-xs hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-all duration-200 cursor-pointer"
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="hidden lg:flex absolute top-1/2 -translate-y-1/2 -right-3 z-40 h-6 w-6 items-center justify-center rounded-full border border-sidebar-border bg-sidebar text-sidebar-foreground shadow-xs hover:bg-sidebar-accent hover:text-sidebar-accent-foreground transition-colors cursor-pointer"
           title={collapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
         >
           {collapsed ? <ChevronRight className="w-3 h-3" /> : <ChevronLeft className="w-3 h-3" />}
         </button>
 
         {/* Brand Header */}
-        <div className={`h-14 flex items-center border-b border-sidebar-border select-none transition-all ${
-          collapsed ? 'justify-center px-2' : 'px-4'
+        <div className={`h-14 flex items-center justify-between border-b border-sidebar-border select-none transition-all ${
+          collapsed ? 'lg:justify-center lg:px-2 px-4' : 'px-4'
         }`}>
-          <div 
-            onClick={() => onNavigate('po-history')}
-            className={`flex items-center rounded-lg hover:bg-sidebar-accent/50 transition-colors cursor-pointer ${
-              collapsed ? 'justify-center p-1 w-auto' : 'gap-2.5 overflow-hidden w-full p-1.5'
+          <button
+            type="button"
+            onClick={() => onNavigate('dashboard')}
+            className={`flex items-center rounded-lg hover:bg-sidebar-accent/50 transition-colors cursor-pointer text-left ${
+              collapsed ? 'lg:justify-center lg:p-1 lg:w-auto gap-2.5 flex-1 p-1.5' : 'gap-2.5 overflow-hidden flex-1 p-1.5'
             }`}
           >
             <img
               src="/mipl.png"
-              alt="PO Builder Logo"
-              className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shadow-xs flex-shrink-0 border border-sidebar-border"
+              alt="Maharshi Industries PO Builder Logo"
+              className="w-8 h-8 rounded-lg object-contain bg-white p-0.5 shadow-2xs flex-shrink-0 border border-sidebar-border"
             />
-            {!collapsed && (
-              <div className="flex flex-col truncate">
+            {(!collapsed || mobileOpen) && (
+              <div className={`flex flex-col truncate ${collapsed ? 'lg:hidden' : ''}`}>
                 <span className="font-semibold text-sidebar-foreground tracking-tight text-xs leading-none flex items-center gap-1">
                   PO Builder
                 </span>
@@ -92,7 +110,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </span>
               </div>
             )}
-          </div>
+          </button>
+          {onCloseMobile && (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="Close navigation menu"
+              className="lg:hidden p-1.5 rounded-md text-slate-500 hover:bg-slate-100"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Navigation Content */}

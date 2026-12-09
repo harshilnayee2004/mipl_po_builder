@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Search, FileText, Download, LogOut, Database } from 'lucide-react';
+import { FileText, Download, LogOut, Database, Menu } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { ImportLocalModal } from '../ImportLocalModal';
@@ -16,15 +16,18 @@ import {
 
 interface HeaderProps {
   activeTab: string;
+  editingPoNumber?: string;
   onOpenCommandPalette: () => void;
   onNavigate: (tab: string) => void;
+  onOpenMobileMenu?: () => void;
   onRequestLogout?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   activeTab,
-  onOpenCommandPalette,
+  editingPoNumber,
   onNavigate,
+  onOpenMobileMenu,
   onRequestLogout
 }) => {
   const { showToast } = useApp();
@@ -78,14 +81,33 @@ export const Header: React.FC<HeaderProps> = ({
     }
   };
 
-  const getBreadcrumbTitle = (tab: string) => {
+  const getBreadcrumbItems = (tab: string) => {
     switch (tab) {
-      case 'create-po': return 'PO Builder';
-      case 'po-history': return 'PO History & Management';
-      case 'reminders': return 'Reminders & Notifications';
-      default: return 'PO Builder';
+      case 'dashboard':
+        return [{ label: 'Dashboard' }];
+      case 'create-po':
+        return editingPoNumber
+          ? [{ label: 'PO History', tab: 'po-history' }, { label: `Edit ${editingPoNumber}` }]
+          : [{ label: 'PO Builder' }];
+      case 'po-history':
+      case 'po-list':
+        return [{ label: 'PO History' }];
+      case 'reminders':
+        return [{ label: 'Reminders' }];
+      case 'vendors':
+        return [{ label: 'Vendors' }];
+      case 'products':
+        return [{ label: 'Products' }];
+      case 'audit-log':
+        return [{ label: 'Audit Log' }];
+      case 'settings':
+        return [{ label: 'Company Settings' }];
+      default:
+        return [{ label: 'Dashboard' }];
     }
   };
+
+  const breadcrumbs = getBreadcrumbItems(activeTab);
 
   const getInitials = (name?: string) => {
     if (!name) return 'MI';
@@ -97,21 +119,47 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="h-14 bg-background/95 border-b border-border/80 px-6 flex items-center justify-between sticky top-0 z-20 no-print backdrop-blur-md">
-      {/* Left: Title & Breadcrumbs */}
-      <div className="flex items-center gap-3">
-        <div className="p-1.5 bg-muted text-muted-foreground border border-border/40 rounded-md">
+    <header className="h-14 bg-white border-b border-border px-4 sm:px-6 flex items-center justify-between sticky top-0 z-20 no-print">
+      {/* Left: Mobile Drawer Toggle & Breadcrumbs */}
+      <div className="flex items-center gap-2.5 min-w-0">
+        {onOpenMobileMenu && (
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label="Open navigation menu"
+            className="lg:hidden p-1.5 rounded-md border border-border text-slate-600 hover:bg-slate-50"
+          >
+            <Menu className="w-4 h-4" />
+          </button>
+        )}
+        <div className="hidden sm:flex p-1.5 bg-muted text-muted-foreground border border-border rounded-md">
           <FileText className="w-4 h-4" />
         </div>
-        <div className="flex items-center gap-2 text-xs font-medium select-none">
-          <span className="text-muted-foreground/80 hover:text-foreground transition-colors cursor-pointer font-medium" onClick={() => onNavigate('create-po')}>
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs font-medium select-none truncate">
+          <button
+            type="button"
+            className="text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+            onClick={() => onNavigate('dashboard')}
+          >
             PO Builder
-          </span>
-          <span className="text-muted-foreground/40">/</span>
-          <span className="font-semibold text-foreground">
-            {getBreadcrumbTitle(activeTab)}
-          </span>
-        </div>
+          </button>
+          {breadcrumbs.map((crumb, idx) => (
+            <React.Fragment key={crumb.label}>
+              <span className="text-muted-foreground/50">/</span>
+              {crumb.tab && idx < breadcrumbs.length - 1 ? (
+                <button
+                  type="button"
+                  onClick={() => onNavigate(crumb.tab!)}
+                  className="text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                >
+                  {crumb.label}
+                </button>
+              ) : (
+                <span className="font-semibold text-foreground truncate">{crumb.label}</span>
+              )}
+            </React.Fragment>
+          ))}
+        </nav>
       </div>
 
       {/* Right Actions Bar */}
@@ -141,7 +189,7 @@ export const Header: React.FC<HeaderProps> = ({
               />
             }
           >
-            <div className="h-8 w-8 rounded-full bg-linear-to-br from-indigo-500 to-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-3xs select-none">
+            <div className="h-8 w-8 rounded-full bg-primary text-primary-foreground font-semibold text-xs flex items-center justify-center select-none">
               {getInitials(user?.name)}
             </div>
           </DropdownMenuTrigger>

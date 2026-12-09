@@ -1,4 +1,4 @@
-import { FileText, Bell, Plus, ArrowRight, History } from 'lucide-react';
+import { FileText, Bell, Plus, ArrowRight, History, LayoutDashboard } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import {
   CommandDialog,
@@ -44,6 +44,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
   ).slice(0, 4);
 
   const quickPages = [
+    { name: 'Dashboard', icon: LayoutDashboard, page: 'dashboard' },
     { name: 'PO Builder', icon: Plus, page: 'create-po' },
     { name: 'PO History & Table', icon: History, page: 'po-history' },
     { name: 'Reminders & Calendar', icon: Bell, page: 'reminders' },

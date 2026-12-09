@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import confetti from 'canvas-confetti';
-import { Printer, Download, Sparkles, Bell, Loader2, ChevronRight, AlertCircle, RefreshCw } from 'lucide-react';
+import React, { useState } from 'react';
+import { Printer, Download, Bell, Loader2, ChevronRight, AlertCircle, RefreshCw } from 'lucide-react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
@@ -8,6 +7,7 @@ import { CommandPalette } from './components/layout/CommandPalette';
 import { Toaster, Modal, Button, TooltipProvider, ConfirmDialog } from './components/ui';
 
 // Pages
+import { DashboardPage } from './pages/DashboardPage';
 import { CreatePOPage } from './pages/CreatePOPage';
 import { POListPage } from './pages/POListPage';
 import { RemindersPage } from './pages/RemindersPage';
@@ -39,8 +39,9 @@ const MainLayout: React.FC = () => {
   } = useApp();
   const { logout } = useAuth();
 
-  const [activeTab, setActiveTab] = useState<string>('create-po');
+  const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
 
   // Logout Modal State
@@ -135,11 +136,6 @@ const MainLayout: React.FC = () => {
 
   const handlePreviewPO = (poId: string) => {
     setPreviewPOId(poId);
-    confetti({
-      particleCount: 40,
-      spread: 60,
-      origin: { y: 0.6 }
-    });
   };
 
   const handlePrintDocument = () => {
@@ -181,18 +177,28 @@ const MainLayout: React.FC = () => {
       {/* Collapsible Sidebar */}
       <Sidebar
         activeTab={activeTab}
-        onNavigate={handleNavigate}
+        onNavigate={(tab) => {
+          handleNavigate(tab);
+          setMobileNavOpen(false);
+        }}
         collapsed={sidebarCollapsed}
         onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
-        onNewPO={handleNewPO}
+        mobileOpen={mobileNavOpen}
+        onCloseMobile={() => setMobileNavOpen(false)}
+        onNewPO={() => {
+          handleNewPO();
+          setMobileNavOpen(false);
+        }}
       />
 
       {/* Main Content Viewport */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         <Header
           activeTab={activeTab}
+          editingPoNumber={editingPoId ? purchaseOrders.find((p) => p.id === editingPoId)?.poNumber : undefined}
           onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
           onNavigate={handleNavigate}
+          onOpenMobileMenu={() => setMobileNavOpen(true)}
           onRequestLogout={() => setIsLogoutModalOpen(true)}
         />
 
@@ -224,6 +230,14 @@ const MainLayout: React.FC = () => {
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
               <span>Syncing data from server...</span>
             </div>
+          )}
+
+          {activeTab === 'dashboard' && (
+            <DashboardPage
+              onNavigate={handleNavigate}
+              onPreviewPO={handlePreviewPO}
+              onEditPO={(poId) => handleNavigate('create-po', poId)}
+            />
           )}
 
           {/* Always mounted – hidden when on another tab to avoid remount resetting state */}
@@ -260,21 +274,17 @@ const MainLayout: React.FC = () => {
       </div>
 
       {/* Floating PO-in-progress indicator */}
-      {activeTab !== 'create-po' && (
-        <div className="fixed bottom-6 right-6 z-40 animate-in slide-in-from-bottom-3 fade-in duration-250">
+      {activeTab !== 'create-po' && (hasUnsavedPOChanges || editingPoId) && (
+        <div className="fixed bottom-6 right-6 z-40">
           <button
             onClick={() => setActiveTab('create-po')}
-            className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-full shadow-md shadow-black/[0.06] hover:border-slate-300 hover:shadow-lg hover:shadow-black/[0.09] hover:-translate-y-px transition-all duration-150 group cursor-pointer"
+            className="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-full shadow-sm hover:border-slate-300 transition-colors group cursor-pointer"
             title="Return to PO Builder"
           >
-            {/* Pulse dot */}
-            <span className="relative flex h-2 w-2 flex-shrink-0">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-50" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500" />
-            </span>
+            <span className="h-2 w-2 rounded-full bg-blue-600 flex-shrink-0" />
 
             {/* Label + PO number */}
-            <span className="text-xs font-medium text-slate-500 group-hover:text-slate-700 transition-colors">
+            <span className="text-xs font-medium text-slate-600 group-hover:text-slate-900 transition-colors">
               PO in progress
               {purchaseOrders.find(p => p.id === editingPoId)?.poNumber && (
                 <>
@@ -286,7 +296,7 @@ const MainLayout: React.FC = () => {
               )}
             </span>
 
-            <ChevronRight className="w-3 h-3 text-slate-400 group-hover:text-slate-600 group-hover:translate-x-0.5 transition-all flex-shrink-0" />
+            <ChevronRight className="w-3 h-3 text-slate-400 group-hover:text-slate-600 flex-shrink-0" />
           </button>
         </div>
       )}
@@ -320,7 +330,6 @@ const MainLayout: React.FC = () => {
             {/* Top Toolbar Actions */}
             <div className="flex items-center justify-between bg-slate-100 p-3 rounded-xl border border-slate-200 no-print">
               <div className="text-xs text-slate-600 flex items-center gap-2 font-medium">
-                <Sparkles className="w-4 h-4 text-amber-500" />
                 <span>Visual preview matched to Maharshi Industries PO layout</span>
               </div>
 

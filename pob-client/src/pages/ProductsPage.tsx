@@ -159,7 +159,7 @@ export const ProductsPage: React.FC = () => {
         <div className="flex items-center gap-2.5">
           <Package className="w-5 h-5 text-slate-500" />
           <div>
-            <h1 className="text-sm font-semibold tracking-tight">Products</h1>
+            <h1 className="text-lg font-semibold text-slate-900 tracking-tight">Products</h1>
             <p className="text-xs text-slate-500">Product master — picking a product in a PO fills description, HSN, unit, GST rate and rate {canEdit ? '' : '(view only)'}</p>
           </div>
         </div>
