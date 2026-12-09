@@ -30,6 +30,14 @@ if (process.env.NODE_ENV !== 'test') {
 
 // Phase 6A step 1: refuse to start without a valid JWT_SECRET (no fallback).
 try {
+  if (process.env.NODE_ENV !== 'test') {
+    const missingRequired = ['DATABASE_URL', 'JWT_SECRET'].filter(
+      (name) => !process.env[name]?.trim()
+    );
+    if (missingRequired.length > 0) {
+      throw new Error(`[Config] Missing required environment variables: ${missingRequired.join(', ')}`);
+    }
+  }
   assertJwtSecretConfigured();
 } catch (err: any) {
   console.error(err.message || err);
