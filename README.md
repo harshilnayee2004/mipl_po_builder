@@ -85,3 +85,39 @@ npm run start:prod
 - **1-Hour Interval**: The cron scheduler automatically runs every 1 hour (`0 * * * *`).
 - **Initial Startup Execution**: Triggers an initial reminder check within 1 minute of starting up.
 - **Read State (`is_read`)**: Notifications automatically update `is_read = true` when email alerts are sent.
+
+---
+
+## 🧪 Running tests
+
+> All server and E2E tests run against a separate `po_builder_test` PostgreSQL database and synthetic test data (never your dev database or real data).
+
+### Server tests & coverage
+```bash
+cd server
+npx tsc --noEmit
+npm test
+npm run test:coverage
+```
+
+### Client tests & lint
+```bash
+# PO Builder client
+cd pob-client
+npm run lint
+npm test
+npm run build
+
+# Inventory client
+cd ims-client
+npm run lint
+npm test
+npm run build
+```
+
+### End-to-end smoke test (Playwright)
+First time only: install Chromium (`npx playwright install chromium`), then from the repo root:
+```bash
+npm run test:e2e
+```
+This seeds synthetic test data in `po_builder_test`, starts isolated test instances of the API (`:5055`), PO Builder (`:4173`), and Inventory (`:4174`), and runs the end-to-end PO -> GRN -> Inventory smoke flow.

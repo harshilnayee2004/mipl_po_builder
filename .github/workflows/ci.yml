@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_postgres_password
+          POSTGRES_DB: po_builder_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      DATABASE_URL: postgresql://postgres:ci_postgres_password@localhost:5432/po_builder_test?schema=public
+      TEST_DATABASE_URL: postgresql://postgres:ci_postgres_password@localhost:5432/po_builder_test?schema=public
+      E2E_DATABASE_URL: postgresql://postgres:ci_postgres_password@localhost:5432/po_builder_test?schema=public
+      CORS_ORIGINS: http://localhost:5173,http://localhost:5174
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+            pob-client/package-lock.json
+            ims-client/package-lock.json
+
+      - name: Generate random test JWT secrets
+        run: |
+          echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "E2E_JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
+      - name: Install dependencies in each package
+        run: |
+          npm ci
+          npm ci --prefix server
+          npm ci --prefix pob-client
+          npm ci --prefix ims-client
+
+      - name: Run Prisma migrate deploy
+        working-directory: server
+        run: |
+          npx prisma generate
+          npx prisma migrate deploy
+
+      - name: Server typecheck and tests with coverage
+        working-directory: server
+        run: |
+          npx tsc --noEmit
+          npm run test:coverage
+
+      - name: PO Builder client lint, tests, and build
+        working-directory: pob-client
+        run: |
+          npm run lint
+          npm test
+          npm run build
+
+      - name: Inventory client lint, tests, and build
+        working-directory: ims-client
+        run: |
+          npm run lint
+          npm test
+          npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E smoke test
+        run: npm run test:e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
