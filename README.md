@@ -1,5 +1,7 @@
 # MIPL Purchase Order Builder & Reminder System
 
+For current prerequisites, local development, Docker Compose, administrator setup, testing, and troubleshooting, see [Setup and Operations](docs/SETUP.md).
+
 Enterprise Purchase Order Generator with Automated 1-Hour Reminder Scheduler, Google Email Service, and Desktop PWA App support for **Maharshi Industries Pvt. Ltd.**
 
 ---
