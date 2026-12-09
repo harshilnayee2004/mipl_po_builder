@@ -7,9 +7,11 @@
     "dev": "concurrently -n \"SERVER,POB,IMS\" -c \"magenta.bold,cyan.bold,green.bold\" \"npm run dev --prefix server\" \"npm run dev --prefix pob-client\" \"npm run dev --prefix ims-client\"",
     "start": "concurrently -n \"SERVER,POB,IMS\" -c \"magenta.bold,cyan.bold,green.bold\" \"npm run dev --prefix server\" \"npm run dev --prefix pob-client\" \"npm run dev --prefix ims-client\"",
     "build": "concurrently -m 1 --kill-others-on-fail -n \"SERVER,POB,IMS\" -c \"magenta.bold,cyan.bold,green.bold\" \"npm run build --prefix server\" \"npm run build --prefix pob-client\" \"npm run build --prefix ims-client\"",
-    "start:prod": "concurrently -n \"SERVER,POB,IMS\" -c \"magenta.bold,cyan.bold,green.bold\" \"npm run start --prefix server\" \"npm run preview --prefix pob-client\" \"npm run preview --prefix ims-client\""
+    "start:prod": "concurrently -n \"SERVER,POB,IMS\" -c \"magenta.bold,cyan.bold,green.bold\" \"npm run start --prefix server\" \"npm run preview --prefix pob-client\" \"npm run preview --prefix ims-client\"",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "concurrently": "^9.1.2"
   }
 }
