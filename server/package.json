@@ -12,7 +12,8 @@
     "prebuild": "prisma generate",
     "build": "tsc",
     "start": "node dist/index.js",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
   },
   "keywords": [],
   "author": "",
@@ -44,6 +45,7 @@
     "@types/node-cron": "^3.0.11",
     "@types/nodemailer": "^8.0.1",
     "@types/supertest": "^7.2.1",
+    "@vitest/coverage-v8": "^3.2.7",
     "prisma": "^5.22.0",
     "supertest": "^7.3.2",
     "tsx": "^4.16.2",
