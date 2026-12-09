@@ -1,20 +1,20 @@
-import React, { useState } from 'react';
+import React, { lazy, Suspense, useState } from 'react';
 import { Printer, Download, Bell, Loader2, ChevronRight, AlertCircle, RefreshCw } from 'lucide-react';
 import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { CommandPalette } from './components/layout/CommandPalette';
-import { Toaster, Modal, Button, TooltipProvider, ConfirmDialog } from './components/ui';
+import { Toaster, Modal, Button, TooltipProvider, ConfirmDialog, LoadingState } from './components/ui';
 
 // Pages
-import { DashboardPage } from './pages/DashboardPage';
-import { CreatePOPage } from './pages/CreatePOPage';
-import { POListPage } from './pages/POListPage';
-import { RemindersPage } from './pages/RemindersPage';
-import { AuditLogPage } from './pages/AuditLogPage';
-import { VendorsPage } from './pages/VendorsPage';
-import { ProductsPage } from './pages/ProductsPage';
-import { SettingsPage } from './pages/SettingsPage';
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((module) => ({ default: module.DashboardPage })));
+const CreatePOPage = lazy(() => import('./pages/CreatePOPage').then((module) => ({ default: module.CreatePOPage })));
+const POListPage = lazy(() => import('./pages/POListPage').then((module) => ({ default: module.POListPage })));
+const RemindersPage = lazy(() => import('./pages/RemindersPage').then((module) => ({ default: module.RemindersPage })));
+const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then((module) => ({ default: module.AuditLogPage })));
+const VendorsPage = lazy(() => import('./pages/VendorsPage').then((module) => ({ default: module.VendorsPage })));
+const ProductsPage = lazy(() => import('./pages/ProductsPage').then((module) => ({ default: module.ProductsPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((module) => ({ default: module.SettingsPage })));
 
 // Printable Document
 import { PurchaseOrderDocument } from './components/po/PurchaseOrderDocument';
@@ -232,6 +232,7 @@ const MainLayout: React.FC = () => {
             </div>
           )}
 
+          <Suspense fallback={<LoadingState message="Loading page..." />}>
           {activeTab === 'dashboard' && (
             <DashboardPage
               onNavigate={handleNavigate}
@@ -270,6 +271,7 @@ const MainLayout: React.FC = () => {
           {activeTab === 'products' && <ProductsPage />}
 
           {activeTab === 'settings' && <SettingsPage />}
+          </Suspense>
         </main>
       </div>
 

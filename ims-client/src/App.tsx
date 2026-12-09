@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useEffect } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { InventoryProvider, useInventory } from './context/InventoryContext';
@@ -10,12 +10,13 @@ import { AuthLoadingScreen } from './components/auth/AuthLoadingScreen';
 import { ForcePasswordChangeModal } from './components/auth/ForcePasswordChangeModal';
 import { LoginPage } from './pages/LoginPage';
 import { LogoutModal } from './components/auth/LogoutModal';
+import { LoadingState } from './components/ui';
 
 // Pages
-import { ProjectsPage } from './pages/ProjectsPage';
-import { ItemsPage } from './pages/ItemsPage';
-import { POSyncPage } from './pages/POSyncPage';
-import { UsersPage } from './pages/UsersPage';
+const ProjectsPage = lazy(() => import('./pages/ProjectsPage').then((module) => ({ default: module.ProjectsPage })));
+const ItemsPage = lazy(() => import('./pages/ItemsPage').then((module) => ({ default: module.ItemsPage })));
+const POSyncPage = lazy(() => import('./pages/POSyncPage').then((module) => ({ default: module.POSyncPage })));
+const UsersPage = lazy(() => import('./pages/UsersPage').then((module) => ({ default: module.UsersPage })));
 
 // Modals
 import { CreateProjectModal } from './components/modals/CreateProjectModal';
@@ -186,6 +187,7 @@ const MainLayout: React.FC = () => {
 
 
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8">
+          <Suspense fallback={<LoadingState message="Loading page..." />}>
           <Routes>
             <Route path="/" element={<Navigate to="/projects" replace />} />
             
@@ -253,6 +255,7 @@ const MainLayout: React.FC = () => {
 
             <Route path="*" element={<Navigate to="/projects" replace />} />
           </Routes>
+          </Suspense>
         </main>
       </div>
 
