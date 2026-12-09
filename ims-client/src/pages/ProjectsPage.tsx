@@ -26,6 +26,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import { LoadingState, EmptyState, ErrorState } from '@/components/ui';
 import {
   Table,
   TableBody,
@@ -62,6 +63,7 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
   const {
     projects,
     isLoadingProjects,
+    projectsError,
     getUserProjectRole,
     canEditProject,
     showToast,
@@ -228,38 +230,25 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
       </div>
 
       {/* ── Table Container ─────────────────────────────────────── */}
-      <div className="rounded-lg border border-border bg-background overflow-hidden">
+      {projectsError && (
+        <ErrorState message={projectsError} onRetry={refreshProjects} />
+      )}
+
+      <div className="rounded-lg border border-border bg-card overflow-hidden">
         {isLoadingProjects ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2 text-muted-foreground">
-            <Loader2 className="size-5 animate-spin text-primary" />
-            <span className="text-xs">Loading projects…</span>
-          </div>
+          <LoadingState message="Loading projects..." />
         ) : filteredProjects.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-3 text-muted-foreground">
-            <div className="size-10 rounded-full bg-muted flex items-center justify-center">
-              <FolderOpen className="size-5 opacity-50" />
-            </div>
-            <div className="text-center">
-              <p className="text-xs font-medium text-foreground">
-                {search ? `No projects matching "${search}"` : 'No projects found'}
-              </p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {search
-                  ? 'Try clearing your search query or typing different keywords'
-                  : 'Create your first project to organize inventory and team members'}
-              </p>
-            </div>
-            {!search && (
-              <Button
-                size="sm"
-                onClick={onOpenCreateProject}
-                className="gap-1.5 text-xs mt-1"
-              >
-                <Plus className="size-3.5" />
-                Create Project
-              </Button>
-            )}
-          </div>
+          <EmptyState
+            icon={<FolderOpen className="size-5" />}
+            title={search ? `No projects matching "${search}"` : 'No projects found'}
+            description={
+              search
+                ? 'Try clearing your search query or typing different keywords.'
+                : 'Create your first project to organize inventory and team members.'
+            }
+            actionLabel={search ? 'Clear search' : 'Create Project'}
+            onAction={search ? () => setSearch('') : onOpenCreateProject}
+          />
         ) : (
           <Table>
             <TableHeader>

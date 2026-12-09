@@ -34,7 +34,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Switch } from '@/components/ui';
+import { Switch, LoadingState, EmptyState, ErrorState } from '@/components/ui';
 
 interface ProjectAssignment {
   projectId: string;
@@ -47,6 +47,7 @@ export const UsersPage: React.FC = () => {
 
   const [users, setUsers] = useState<User[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [usersError, setUsersError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [projectFilter, setProjectFilter] = useState<string>('ALL');
@@ -84,11 +85,14 @@ export const UsersPage: React.FC = () => {
 
   const loadUsers = useCallback(async () => {
     setIsLoading(true);
+    setUsersError(null);
     try {
       const list = await inventoryApi.getUsers();
       setUsers(list);
     } catch (err: any) {
-      showToast(err.message || 'Failed to load users', 'error');
+      const msg = err.message || 'Failed to load users';
+      setUsersError(msg);
+      showToast(msg, 'error');
     } finally {
       setIsLoading(false);
     }
@@ -350,17 +354,44 @@ export const UsersPage: React.FC = () => {
       </div>
 
       {/* ── User Table ─────────────────────────────────────── */}
-      <div className="rounded-lg border border-border bg-background overflow-hidden">
+      {usersError && (
+        <ErrorState message={usersError} onRetry={loadUsers} />
+      )}
+
+      <div className="rounded-lg border border-border bg-card overflow-hidden">
         {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2 text-muted-foreground">
-            <Loader2 className="size-5 animate-spin" />
-            <span className="text-xs">Loading users…</span>
-          </div>
+          <LoadingState message="Loading users..." />
         ) : filteredUsers.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2 text-muted-foreground">
-            <Users className="size-6 opacity-40" />
-            <span className="text-xs font-medium">No users found</span>
-          </div>
+          <EmptyState
+            icon={<Users className="size-5" />}
+            title="No users found"
+            description={
+              searchQuery || roleFilter !== 'ALL' || projectFilter !== 'ALL'
+                ? 'Try clearing your search or role/project filters.'
+                : 'No user accounts exist yet.'
+            }
+            actionLabel={
+              searchQuery || roleFilter !== 'ALL' || projectFilter !== 'ALL'
+                ? 'Reset filters'
+                : isSystemAdmin
+                  ? 'Add User'
+                  : undefined
+            }
+            onAction={
+              searchQuery || roleFilter !== 'ALL' || projectFilter !== 'ALL'
+                ? () => {
+                    setSearchQuery('');
+                    setRoleFilter('ALL');
+                    setProjectFilter('ALL');
+                  }
+                : isSystemAdmin
+                  ? () => {
+                      resetAddUserForm();
+                      setIsAddUserOpen(true);
+                    }
+                  : undefined
+            }
+          />
         ) : (
           <Table>
             <TableHeader>

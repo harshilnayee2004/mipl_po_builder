@@ -18,6 +18,8 @@ interface InventoryContextType {
   searchQuery: string;
   isLoadingProjects: boolean;
   isLoadingItems: boolean;
+  projectsError: string | null;
+  itemsError: string | null;
   toasts: ToastMessage[];
 
   // Actions
@@ -51,6 +53,8 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const [isLoadingProjects, setIsLoadingProjects] = useState<boolean>(false);
   const [isLoadingItems, setIsLoadingItems] = useState<boolean>(false);
+  const [projectsError, setProjectsError] = useState<string | null>(null);
+  const [itemsError, setItemsError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const removeToast = useCallback((id: string) => {
@@ -68,12 +72,14 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const refreshProjects = useCallback(async () => {
     if (!user || (!user.hasImsAccess && !user.isAdmin)) return;
     setIsLoadingProjects(true);
+    setProjectsError(null);
     try {
       const data = await inventoryApi.getProjects();
       setProjects(data);
     } catch (err: any) {
-      console.error('[InventoryContext] Error fetching projects:', err);
-      showToast(err.message || 'Failed to load projects', 'error');
+      const msg = err.message || 'Failed to load projects';
+      setProjectsError(msg);
+      showToast(msg, 'error');
     } finally {
       setIsLoadingProjects(false);
     }
@@ -83,6 +89,7 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     async (params?: { projectId?: string; isGeneral?: boolean }) => {
       if (!user || (!user.hasImsAccess && !user.isAdmin)) return;
       setIsLoadingItems(true);
+      setItemsError(null);
       try {
         const queryParams: any = {};
         if (params?.projectId) queryParams.projectId = params.projectId;
@@ -92,8 +99,9 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const data = await inventoryApi.getItems(queryParams);
         setItems(data);
       } catch (err: any) {
-        console.error('[InventoryContext] Error fetching items:', err);
-        showToast(err.message || 'Failed to load inventory items', 'error');
+        const msg = err.message || 'Failed to load inventory items';
+        setItemsError(msg);
+        showToast(msg, 'error');
       } finally {
         setIsLoadingItems(false);
       }
@@ -153,6 +161,8 @@ export const InventoryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         searchQuery,
         isLoadingProjects,
         isLoadingItems,
+        projectsError,
+        itemsError,
         toasts,
         setActiveTab,
         setSelectedProjectId,

@@ -27,6 +27,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { LoadingState, EmptyState, ErrorState } from '@/components/ui';
 import {
   Table,
   TableHeader,
@@ -65,6 +66,7 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
     projects,
     selectedProjectId,
     isLoadingItems,
+    itemsError,
     canEditProject,
     showToast,
     refreshItems,
@@ -322,46 +324,50 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
       </div>
 
       {/* ── Table Container ─────────────────────────────────────── */}
-      <div className="rounded-lg border border-border bg-background overflow-hidden">
+      {itemsError && (
+        <ErrorState message={itemsError} onRetry={() => refreshItems()} />
+      )}
+
+      <div className="rounded-lg border border-border bg-card overflow-hidden">
         {isLoadingItems ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2 text-muted-foreground">
-            <Loader2 className="size-5 animate-spin text-primary" />
-            <span className="text-xs">Loading inventory items…</span>
-          </div>
+          <LoadingState message="Loading inventory items..." />
         ) : filteredItems.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-3 text-muted-foreground">
-            <div className="size-10 rounded-full bg-muted flex items-center justify-center">
-              <Package className="size-5 opacity-50" />
-            </div>
-            <div className="text-center">
-              <p className="text-xs font-medium text-foreground">
-                {search
-                  ? `No inventory items matching "${search}"`
-                  : 'No inventory items registered in this view'}
-              </p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {search
-                  ? 'Try clearing your search query or adjusting filters'
-                  : 'Add manual items or sync purchase orders to get started'}
-              </p>
-            </div>
-            {canEditCurrentScope && !search && (
-              <Button
-                onClick={() =>
-                  onOpenAddItem(
-                    selectedProjectId === 'ALL' || selectedProjectId === 'GENERAL'
-                      ? null
-                      : selectedProjectId
-                  )
-                }
-                size="sm"
-                className="gap-1.5 text-xs mt-1"
-              >
-                <Plus className="size-3.5" />
-                Add First Item
-              </Button>
-            )}
-          </div>
+          <EmptyState
+            icon={<Package className="size-5" />}
+            title={
+              search || sourceFilter !== 'ALL' || lowStockOnly
+                ? 'No matching inventory items'
+                : 'No inventory items registered in this view'
+            }
+            description={
+              search || sourceFilter !== 'ALL' || lowStockOnly
+                ? 'Try clearing your search query or adjusting filters.'
+                : 'Add manual items or receive goods against finalised Purchase Orders.'
+            }
+            actionLabel={
+              search || sourceFilter !== 'ALL' || lowStockOnly
+                ? 'Reset filters'
+                : canEditCurrentScope
+                  ? 'Add First Item'
+                  : undefined
+            }
+            onAction={
+              search || sourceFilter !== 'ALL' || lowStockOnly
+                ? () => {
+                    setSearch('');
+                    setSourceFilter('ALL');
+                    setLowStockOnly(false);
+                  }
+                : canEditCurrentScope
+                  ? () =>
+                      onOpenAddItem(
+                        selectedProjectId === 'ALL' || selectedProjectId === 'GENERAL'
+                          ? null
+                          : selectedProjectId
+                      )
+                  : undefined
+            }
+          />
         ) : (
           <Table>
             <TableHeader>

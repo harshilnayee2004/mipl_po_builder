@@ -9,11 +9,11 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { Card, CardHeader, CardTitle, CardContent, Button, AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '../components/ui';
+import { Card, CardHeader, CardTitle, CardContent, Button, AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction, LoadingState, EmptyState, ErrorState } from '../components/ui';
 import { formatDate } from '../utils/formatters';
 
 export const RemindersPage: React.FC = () => {
-  const { reminders, toggleReminderStatus, deleteReminder } = useApp();
+  const { reminders, isLoading, error, refreshData, toggleReminderStatus, deleteReminder } = useApp();
 
   const [viewMode, setViewMode] = useState<'list' | 'calendar'>('calendar');
   const [filterTab, setFilterTab] = useState<'all' | 'today' | 'overdue' | 'upcoming'>('all');
@@ -135,6 +135,16 @@ export const RemindersPage: React.FC = () => {
         ))}
       </div>
 
+      {error && (
+        <ErrorState message={error} onRetry={refreshData} />
+      )}
+
+      {isLoading && reminders.length === 0 ? (
+        <Card className="border border-slate-200/80 shadow-2xs bg-white">
+          <LoadingState message="Loading reminders..." />
+        </Card>
+      ) : (
+      <>
       {/* CALENDAR VIEW */}
       {viewMode === 'calendar' && (
         <Card className="border border-slate-200/80 shadow-2xs">
@@ -227,7 +237,21 @@ export const RemindersPage: React.FC = () => {
       {/* LIST VIEW */}
       {viewMode === 'list' && (
         <div className="space-y-3">
-          {filteredReminders.map(rem => (
+          {filteredReminders.length === 0 ? (
+            <Card className="border border-slate-200/80 shadow-2xs bg-white">
+              <EmptyState
+                title="No reminders found"
+                description={
+                  filterTab !== 'all'
+                    ? 'No reminders match the selected tab filter.'
+                    : 'No reminders scheduled yet. Use the calendar or add a reminder from a PO.'
+                }
+                actionLabel={filterTab !== 'all' ? 'Show All Reminders' : undefined}
+                onAction={filterTab !== 'all' ? () => setFilterTab('all') : undefined}
+              />
+            </Card>
+          ) : (
+          filteredReminders.map(rem => (
             <Card key={rem.id} className="p-4 hover:border-slate-300 transition-all border border-slate-200/80 shadow-2xs">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex items-start gap-3">
@@ -270,8 +294,11 @@ export const RemindersPage: React.FC = () => {
                 </Button>
               </div>
             </Card>
-          ))}
+          ))
+          )}
         </div>
+      )}
+      </>
       )}
 
       {/* Delete Reminder Alert Dialog */}

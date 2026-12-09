@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ScrollText, Loader2, ChevronLeft, ChevronRight, ShieldAlert } from 'lucide-react';
+import { ScrollText, ChevronLeft, ChevronRight, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { auditLogApi, type AuditLogEntry } from '../services/apiService';
+import { LoadingState, EmptyState, ErrorState } from '../components/ui';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
 
@@ -162,7 +163,7 @@ export const AuditLogPage: React.FC = () => {
       </div>
 
       {error && (
-        <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 px-4 text-xs text-rose-800">{error}</div>
+        <ErrorState message={error} onRetry={load} />
       )}
 
       {/* Table */}
@@ -182,14 +183,34 @@ export const AuditLogPage: React.FC = () => {
             <tbody className="divide-y divide-slate-100">
               {loading && (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-400">
-                    <Loader2 className="w-4 h-4 animate-spin inline mr-2" /> Loading audit log…
+                  <td colSpan={6}>
+                    <LoadingState message="Loading audit log..." />
                   </td>
                 </tr>
               )}
               {!loading && rows.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-400">No audit entries match these filters.</td>
+                  <td colSpan={6}>
+                    {userFilter || actionFilter || dateFrom || dateTo ? (
+                      <EmptyState
+                        title="No audit entries match"
+                        description="No audit entries match these filters."
+                        actionLabel="Clear Filters"
+                        onAction={() => {
+                          setUserFilter('');
+                          setActionFilter('');
+                          setDateFrom('');
+                          setDateTo('');
+                          setPage(1);
+                        }}
+                      />
+                    ) : (
+                      <EmptyState
+                        title="No audit entries yet"
+                        description="Security and operational events will appear here."
+                      />
+                    )}
+                  </td>
                 </tr>
               )}
               {rows.map((row) => (

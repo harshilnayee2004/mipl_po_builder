@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { PurchaseOrder } from '../types';
-import { Card, Button, Input, Select, Badge, DatePicker, AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from '../components/ui';
+import { Card, Button, Input, Select, Badge, DatePicker, AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction, LoadingState, EmptyState, ErrorState } from '../components/ui';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { POTimeline } from '../components/po/POTimeline';
 import { ReceiveGoodsModal } from '../components/po/ReceiveGoodsModal';
@@ -40,7 +40,7 @@ export const POListPage: React.FC<POListPageProps> = ({
   onEditPO,
   onAddReminderForPO
 }) => {
-  const { purchaseOrders, vendors, updatePOStatus, deletePurchaseOrder, activityLogs, showToast } = useApp();
+  const { purchaseOrders, vendors, isLoading, error, refreshData, updatePOStatus, deletePurchaseOrder, activityLogs, showToast } = useApp();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<string>('ALL');
@@ -343,6 +343,16 @@ export const POListPage: React.FC<POListPageProps> = ({
       </Card>
 
       {/* Main Purchase Orders History Table */}
+      {error ? (
+        <ErrorState
+          message={error}
+          onRetry={refreshData}
+        />
+      ) : isLoading && purchaseOrders.length === 0 ? (
+        <Card className="border border-slate-200/80 shadow-2xs bg-white">
+          <LoadingState message="Loading purchase orders..." />
+        </Card>
+      ) : (
       <Card className="border border-slate-200/80 shadow-2xs overflow-hidden bg-white">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -696,12 +706,27 @@ export const POListPage: React.FC<POListPageProps> = ({
                 })
               ) : (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
-                    <div className="max-w-xs mx-auto space-y-2">
-                      <AlertCircle className="w-8 h-8 text-slate-300 mx-auto" />
-                      <p className="font-medium text-slate-600 text-sm">No Purchase Orders Found</p>
-                      <p className="text-xs text-slate-400">No POs match your active search or status filter criteria.</p>
-                    </div>
+                  <td colSpan={8}>
+                    {(searchQuery || selectedStatus !== 'ALL' || selectedVendor !== 'ALL' || dateFilter) ? (
+                      <EmptyState
+                        title="No Purchase Orders match"
+                        description="No POs match your active search or filter criteria."
+                        actionLabel="Reset Filters"
+                        onAction={() => {
+                          setSearchQuery('');
+                          setSelectedStatus('ALL');
+                          setSelectedVendor('ALL');
+                          setDateFilter('');
+                        }}
+                      />
+                    ) : (
+                      <EmptyState
+                        title="No Purchase Orders yet"
+                        description="Create your first purchase order to get started."
+                        actionLabel="Create Purchase Order"
+                        onAction={() => onNavigate('create-po', 'NEW')}
+                      />
+                    )}
                   </td>
                 </tr>
               )}
@@ -709,6 +734,7 @@ export const POListPage: React.FC<POListPageProps> = ({
           </table>
         </div>
       </Card>
+      )}
 
       {/* Delete Confirmation Alert Dialog */}
       <AlertDialog open={!!deleteConfirmPO} onOpenChange={(open) => { if (!open) setDeleteConfirmPO(null); }}>

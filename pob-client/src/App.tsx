@@ -5,7 +5,7 @@ import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { CommandPalette } from './components/layout/CommandPalette';
-import { Toaster, Modal, Button, TooltipProvider } from './components/ui';
+import { Toaster, Modal, Button, TooltipProvider, ConfirmDialog } from './components/ui';
 
 // Pages
 import { CreatePOPage } from './pages/CreatePOPage';
@@ -63,23 +63,14 @@ const MainLayout: React.FC = () => {
   // Editing PO state (in-memory; pf_* localStorage keys are not overwritten)
   const [editingPoId, setEditingPoId] = useState<string | null>(null);
   const [hasUnsavedPOChanges, setHasUnsavedPOChanges] = useState<boolean>(false);
+  const [pendingNavConfirm, setPendingNavConfirm] = useState<{
+    title: string;
+    description: string;
+    onConfirm: () => void;
+  } | null>(null);
 
-  const handleNavigate = (tab: string, extraId?: string) => {
-    if (extraId === 'NEW') {
-      handleNewPO();
-      return;
-    }
-    if (activeTab === 'create-po' && tab !== 'create-po' && hasUnsavedPOChanges) {
-      if (!window.confirm('You have unsaved changes in the Purchase Order form. Leave without saving?')) {
-        return;
-      }
-    }
+  const applyNavigate = (tab: string, extraId?: string) => {
     if (extraId) {
-      if (hasUnsavedPOChanges && editingPoId !== extraId) {
-        if (!window.confirm('You have unsaved changes in the current Purchase Order. Switch without saving?')) {
-          return;
-        }
-      }
       setEditingPoId(extraId);
       setActiveTab(tab);
     } else {
@@ -87,15 +78,46 @@ const MainLayout: React.FC = () => {
     }
   };
 
-  const handleNewPO = () => {
-    if (hasUnsavedPOChanges) {
-      if (!window.confirm('You have unsaved changes in the Purchase Order form. Discard them and start a new PO?')) {
-        return;
-      }
-    }
+  const applyNewPO = () => {
     setEditingPoId(null);
     setActiveTab('create-po');
     setResetPOTrigger(prev => prev + 1);
+  };
+
+  const handleNavigate = (tab: string, extraId?: string) => {
+    if (extraId === 'NEW') {
+      handleNewPO();
+      return;
+    }
+    if (activeTab === 'create-po' && tab !== 'create-po' && hasUnsavedPOChanges) {
+      setPendingNavConfirm({
+        title: 'Leave without saving?',
+        description: 'You have unsaved changes in the Purchase Order form. Leaving this page will discard them.',
+        onConfirm: () => applyNavigate(tab, extraId),
+      });
+      return;
+    }
+    if (extraId && hasUnsavedPOChanges && editingPoId !== extraId) {
+      setPendingNavConfirm({
+        title: 'Switch Purchase Order?',
+        description: 'You have unsaved changes in the current Purchase Order. Switching will discard them.',
+        onConfirm: () => applyNavigate(tab, extraId),
+      });
+      return;
+    }
+    applyNavigate(tab, extraId);
+  };
+
+  const handleNewPO = () => {
+    if (hasUnsavedPOChanges) {
+      setPendingNavConfirm({
+        title: 'Discard unsaved changes?',
+        description: 'You have unsaved changes in the Purchase Order form. Starting a new PO will discard them.',
+        onConfirm: applyNewPO,
+      });
+      return;
+    }
+    applyNewPO();
   };
 
   const handleConfirmLogout = async () => {
@@ -420,6 +442,19 @@ const MainLayout: React.FC = () => {
           po={exportedPO}
         />
       )}
+
+      <ConfirmDialog
+        isOpen={!!pendingNavConfirm}
+        onClose={() => setPendingNavConfirm(null)}
+        title={pendingNavConfirm?.title || 'Discard changes?'}
+        description={pendingNavConfirm?.description || ''}
+        confirmLabel="Discard Changes"
+        variant="destructive"
+        onConfirm={() => {
+          pendingNavConfirm?.onConfirm();
+          setPendingNavConfirm(null);
+        }}
+      />
     </div>
   );
 };

@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { PurchaseOrder, POItem, POStatus } from '../types';
-import { Input, Select, DatePicker, Textarea } from '../components/ui';
+import { Input, Select, DatePicker, Textarea, ConfirmDialog } from '../components/ui';
 import { numberToWordsIndian } from '../utils/formatters';
 import { GST_RATE_OPTIONS, GST_STATE_OPTIONS, calculateTaxPreview, resolvePreviewTaxType, stateCodeForStateName } from '../utils/gst';
 import { PurchaseOrderDocument } from '../components/po/PurchaseOrderDocument';
@@ -120,6 +120,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
   const [isDirty, setIsDirty] = useState<boolean>(false);
   const [showReminderSetup, setShowReminderSetup] = useState<boolean>(false);
   const [showCompanyDetails, setShowCompanyDetails] = useState<boolean>(false);
+  const [discardAction, setDiscardAction] = useState<'reset' | 'cancel-edit' | null>(null);
 
   const cleanSnapshotRef = useRef<string | null>(null);
   const markCleanPendingRef = useRef<boolean>(false);
@@ -696,8 +697,10 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
           {/* New Draft Reset */}
           <button
+            type="button"
             onClick={() => {
-              if (isDirty && !window.confirm('You have unsaved changes in this Purchase Order. Discard them and reset?')) {
+              if (isDirty) {
+                setDiscardAction('reset');
                 return;
               }
               if (editingPoId) {
@@ -799,8 +802,10 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
             <span>You are currently editing an existing Purchase Order record.</span>
           </div>
           <button
+            type="button"
             onClick={() => {
-              if (isDirty && !window.confirm('You have unsaved changes in this Purchase Order. Discard them and cancel editing?')) {
+              if (isDirty) {
+                setDiscardAction('cancel-edit');
                 return;
               }
               onClearEditPO?.();
@@ -1555,6 +1560,22 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
           po={livePO}
         />
       )}
+
+      <ConfirmDialog
+        isOpen={discardAction !== null}
+        onClose={() => setDiscardAction(null)}
+        onConfirm={() => {
+          if (discardAction === 'cancel-edit' || editingPoId) {
+            onClearEditPO?.();
+          }
+          handleCreateNewPO();
+          setDiscardAction(null);
+        }}
+        title={discardAction === 'cancel-edit' ? 'Cancel Editing?' : 'Reset Purchase Order?'}
+        description="You have unsaved changes in this Purchase Order. Discarding them cannot be undone."
+        confirmLabel="Discard Changes"
+        variant="destructive"
+      />
     </div>
   );
 };

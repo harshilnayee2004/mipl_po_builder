@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Building2, Loader2, Plus, Search, X, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
+import { Building2, Plus, Search, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { vendorApi } from '../services/apiService';
 import type { Vendor } from '../types';
 import { GST_STATE_OPTIONS } from '../utils/gst';
+import { Modal, ConfirmDialog, LoadingState, EmptyState, ErrorState } from '../components/ui';
 
 const emptyForm = {
   name: '',
@@ -131,15 +132,22 @@ export const VendorsPage: React.FC = () => {
     }
   };
 
-  const handleDeactivate = async (v: Vendor) => {
-    if (!window.confirm(`Deactivate vendor "${v.name}"? It will no longer appear on new POs. Existing POs stay intact.`)) return;
+  const [deactivatingVendor, setDeactivatingVendor] = useState<Vendor | null>(null);
+  const [deactivating, setDeactivating] = useState(false);
+
+  const confirmDeactivate = async () => {
+    if (!deactivatingVendor) return;
+    setDeactivating(true);
     try {
-      await vendorApi.deactivate(v.id);
-      showToast(`Vendor ${v.name} deactivated.`, 'warning');
+      await vendorApi.deactivate(deactivatingVendor.id);
+      showToast(`Vendor ${deactivatingVendor.name} deactivated.`, 'warning');
+      setDeactivatingVendor(null);
       await load();
       await refreshData();
     } catch (err: any) {
       showToast(err.message || 'Failed to deactivate vendor', 'error');
+    } finally {
+      setDeactivating(false);
     }
   };
 
@@ -257,7 +265,9 @@ export const VendorsPage: React.FC = () => {
         </div>
       </div>
 
-      {error && <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 px-4 text-xs text-rose-800">{error}</div>}
+      {error && (
+        <ErrorState message={error} onRetry={load} />
+      )}
 
       <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
@@ -276,10 +286,28 @@ export const VendorsPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading && (
-                <tr><td colSpan={8} className="py-8 text-center text-slate-400"><Loader2 className="w-4 h-4 animate-spin inline mr-2" />Loading vendors…</td></tr>
+                <tr><td colSpan={8}><LoadingState message="Loading vendors..." /></td></tr>
               )}
               {!loading && rows.length === 0 && (
-                <tr><td colSpan={8} className="py-8 text-center text-slate-400">No vendors match.</td></tr>
+                <tr>
+                  <td colSpan={8}>
+                    {search || statusFilter !== 'ALL' ? (
+                      <EmptyState
+                        title="No vendors match"
+                        description="No vendors match your search or status filter."
+                        actionLabel="Clear Filters"
+                        onAction={() => { setSearch(''); setStatusFilter('ALL'); setPage(1); }}
+                      />
+                    ) : (
+                      <EmptyState
+                        title="No vendors yet"
+                        description="Add your first vendor to use in purchase orders."
+                        actionLabel={canEdit ? 'Add Vendor' : undefined}
+                        onAction={canEdit ? openCreate : undefined}
+                      />
+                    )}
+                  </td>
+                </tr>
               )}
               {rows.map((v) => (
                 <tr key={v.id} className="hover:bg-slate-50/60">
@@ -309,7 +337,7 @@ export const VendorsPage: React.FC = () => {
                         <>
                           <button type="button" onClick={() => openEdit(v)} className="text-blue-600 hover:text-blue-800 font-medium">Edit</button>
                           {v.status === 'Active' && (
-                            <button type="button" onClick={() => handleDeactivate(v)} className="text-rose-600 hover:text-rose-800 font-medium">Deactivate</button>
+                            <button type="button" onClick={() => setDeactivatingVendor(v)} className="text-rose-600 hover:text-rose-800 font-medium">Deactivate</button>
                           )}
                         </>
                       )}
@@ -334,99 +362,106 @@ export const VendorsPage: React.FC = () => {
       </div>
 
       {/* Create/Edit modal */}
-      {formOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onClick={() => setFormOpen(false)}>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
-              <h2 className="text-sm font-semibold">{editing ? `Edit Vendor — ${editing.name}` : 'Add Vendor'}</h2>
-              <button type="button" onClick={() => setFormOpen(false)} className="text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
+      <Modal
+        isOpen={formOpen}
+        onClose={() => setFormOpen(false)}
+        title={editing ? `Edit Vendor — ${editing.name}` : 'Add Vendor'}
+        maxWidth="lg"
+      >
+        <div className="space-y-3 text-xs">
+          <div><label className={labelCls}>Name *</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className={labelCls}>Contact Person</label><input value={form.contactPerson} onChange={(e) => setForm({ ...form, contactPerson: e.target.value })} className={inputCls} /></div>
+            <div><label className={labelCls}>Phone</label><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={inputCls} /></div>
+          </div>
+          <div><label className={labelCls}>Email</label><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={inputCls} /></div>
+          <div><label className={labelCls}>Address</label><textarea rows={2} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className={inputCls} /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={labelCls}>State</label>
+              <select value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} className="w-full h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs">
+                <option value="">Select state</option>
+                {GST_STATE_OPTIONS.map((s) => <option key={s.code} value={s.name}>{s.name}</option>)}
+              </select>
             </div>
-            <div className="p-4 space-y-3 text-xs">
-              <div><label className={labelCls}>Name *</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><label className={labelCls}>Contact Person</label><input value={form.contactPerson} onChange={(e) => setForm({ ...form, contactPerson: e.target.value })} className={inputCls} /></div>
-                <div><label className={labelCls}>Phone</label><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={inputCls} /></div>
-              </div>
-              <div><label className={labelCls}>Email</label><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={inputCls} /></div>
-              <div><label className={labelCls}>Address</label><textarea rows={2} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className={inputCls} /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className={labelCls}>State</label>
-                  <select value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} className="w-full h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs">
-                    <option value="">Select state</option>
-                    {GST_STATE_OPTIONS.map((s) => <option key={s.code} value={s.name}>{s.name}</option>)}
-                  </select>
-                </div>
-                <div><label className={labelCls}>Status</label>
-                  <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as 'Active' | 'Inactive' })} className="w-full h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs">
-                    <option value="Active">Active</option>
-                    <option value="Inactive">Inactive</option>
-                  </select>
-                </div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><label className={labelCls}>GSTIN</label><input value={form.gstin} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} placeholder="27ABCDE1234F1Z5" className={`${inputCls} font-mono uppercase`} /></div>
-                <div><label className={labelCls}>PAN</label><input value={form.pan} onChange={(e) => setForm({ ...form, pan: e.target.value.toUpperCase() })} className={`${inputCls} font-mono uppercase`} /></div>
-              </div>
-              <div><label className={labelCls}>Payment Terms</label><textarea rows={2} value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })} placeholder="e.g. 50% advance, balance against delivery" className={inputCls} /></div>
-            </div>
-            <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-slate-100">
-              <button type="button" onClick={() => setFormOpen(false)} className="px-3 py-1.5 rounded-md text-xs font-medium border border-slate-200 hover:bg-slate-50">Cancel</button>
-              <button type="button" disabled={saving} onClick={handleSave} className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50">
-                {saving ? 'Saving…' : editing ? 'Save Changes' : 'Add Vendor'}
-              </button>
+            <div><label className={labelCls}>Status</label>
+              <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as 'Active' | 'Inactive' })} className="w-full h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs">
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
+              </select>
             </div>
           </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className={labelCls}>GSTIN</label><input value={form.gstin} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} placeholder="27ABCDE1234F1Z5" className={`${inputCls} font-mono uppercase`} /></div>
+            <div><label className={labelCls}>PAN</label><input value={form.pan} onChange={(e) => setForm({ ...form, pan: e.target.value.toUpperCase() })} className={`${inputCls} font-mono uppercase`} /></div>
+          </div>
+          <div><label className={labelCls}>Payment Terms</label><textarea rows={2} value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })} placeholder="e.g. 50% advance, balance against delivery" className={inputCls} /></div>
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onClick={() => setFormOpen(false)} className="px-3 py-1.5 rounded-md text-xs font-medium border border-slate-200 hover:bg-slate-50">Cancel</button>
+            <button type="button" disabled={saving} onClick={handleSave} className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50">
+              {saving ? 'Saving…' : editing ? 'Save Changes' : 'Add Vendor'}
+            </button>
+          </div>
         </div>
-      )}
+      </Modal>
 
       {/* Detail modal */}
-      {detail && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onClick={() => setDetail(null)}>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
-              <h2 className="text-sm font-semibold">{detail.name}</h2>
-              <button type="button" onClick={() => setDetail(null)} className="text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
-            </div>
-            <div className="p-4 space-y-3 text-xs">
-              {detailLoading ? (
-                <div className="py-6 text-center text-slate-400"><Loader2 className="w-4 h-4 animate-spin inline mr-2" />Loading…</div>
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div><p className="text-slate-400">Code</p><p className="font-mono">{detail.code}</p></div>
-                    <div><p className="text-slate-400">Status</p><p>{detail.status}</p></div>
-                    <div><p className="text-slate-400">Contact</p><p>{detail.contactPerson || '—'} {detail.phone ? `· ${detail.phone}` : ''}</p></div>
-                    <div><p className="text-slate-400">Email</p><p>{detail.email || '—'}</p></div>
-                    <div><p className="text-slate-400">State</p><p>{detail.state || '—'} {detail.stateCode ? `(${detail.stateCode})` : ''}</p></div>
-                    <div><p className="text-slate-400">GSTIN / PAN</p><p className="font-mono">{detail.gstin || '—'} / {detail.pan || '—'}</p></div>
-                    <div><p className="text-slate-400">Total Orders</p><p className="font-mono">{detail.totalOrders}</p></div>
-                    <div><p className="text-slate-400">Total Spent</p><p className="font-mono">₹{Number(detail.totalSpent || 0).toLocaleString('en-IN')}</p></div>
-                  </div>
-                  {detail.address && <div><p className="text-slate-400 mb-0.5">Address</p><p className="whitespace-pre-line">{detail.address}</p></div>}
-                  {detail.paymentTerms && <div><p className="text-slate-400 mb-0.5">Payment Terms</p><p className="whitespace-pre-line">{detail.paymentTerms}</p></div>}
-                  <div>
-                    <p className="text-slate-400 mb-1.5">PO History</p>
-                    {detail.purchaseOrders && detail.purchaseOrders.length > 0 ? (
-                      <div className="border border-slate-200 rounded-md divide-y divide-slate-100">
-                        {detail.purchaseOrders.map((po) => (
-                          <div key={po.id} className="flex items-center justify-between px-3 py-2">
-                            <span className="font-mono">{po.poNumber}</span>
-                            <span className="text-slate-500">{po.status}</span>
-                            <span className="font-mono">₹{Number(po.grandTotal).toLocaleString('en-IN')}</span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="text-slate-400">No purchase orders yet.</p>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
+      <Modal
+        isOpen={!!detail}
+        onClose={() => setDetail(null)}
+        title={detail?.name || 'Vendor Details'}
+        maxWidth="lg"
+      >
+        {detail && (
+          <div className="space-y-3 text-xs">
+            {detailLoading ? (
+              <LoadingState message="Loading vendor details..." />
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div><p className="text-slate-400">Code</p><p className="font-mono">{detail.code}</p></div>
+                  <div><p className="text-slate-400">Status</p><p>{detail.status}</p></div>
+                  <div><p className="text-slate-400">Contact</p><p>{detail.contactPerson || '—'} {detail.phone ? `· ${detail.phone}` : ''}</p></div>
+                  <div><p className="text-slate-400">Email</p><p>{detail.email || '—'}</p></div>
+                  <div><p className="text-slate-400">State</p><p>{detail.state || '—'} {detail.stateCode ? `(${detail.stateCode})` : ''}</p></div>
+                  <div><p className="text-slate-400">GSTIN / PAN</p><p className="font-mono">{detail.gstin || '—'} / {detail.pan || '—'}</p></div>
+                  <div><p className="text-slate-400">Total Orders</p><p className="font-mono">{detail.totalOrders}</p></div>
+                  <div><p className="text-slate-400">Total Spent</p><p className="font-mono">₹{Number(detail.totalSpent || 0).toLocaleString('en-IN')}</p></div>
+                </div>
+                {detail.address && <div><p className="text-slate-400 mb-0.5">Address</p><p className="whitespace-pre-line">{detail.address}</p></div>}
+                {detail.paymentTerms && <div><p className="text-slate-400 mb-0.5">Payment Terms</p><p className="whitespace-pre-line">{detail.paymentTerms}</p></div>}
+                <div>
+                  <p className="text-slate-400 mb-1.5">PO History</p>
+                  {detail.purchaseOrders && detail.purchaseOrders.length > 0 ? (
+                    <div className="border border-slate-200 rounded-md divide-y divide-slate-100">
+                      {detail.purchaseOrders.map((po) => (
+                        <div key={po.id} className="flex items-center justify-between px-3 py-2">
+                          <span className="font-mono">{po.poNumber}</span>
+                          <span className="text-slate-500">{po.status}</span>
+                          <span className="font-mono">₹{Number(po.grandTotal).toLocaleString('en-IN')}</span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-slate-400">No purchase orders yet.</p>
+                  )}
+                </div>
+              </>
+            )}
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={!!deactivatingVendor}
+        onClose={() => { if (!deactivating) setDeactivatingVendor(null); }}
+        title={`Deactivate ${deactivatingVendor?.name || 'vendor'}?`}
+        description="It will no longer appear on new purchase orders. Existing purchase orders stay intact."
+        confirmLabel="Deactivate Vendor"
+        variant="destructive"
+        isLoading={deactivating}
+        onConfirm={confirmDeactivate}
+      />
     </div>
   );
 };

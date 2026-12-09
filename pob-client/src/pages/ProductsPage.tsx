@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Package, Loader2, Plus, Search, X } from 'lucide-react';
+import { Package, Plus, Search } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { productApi } from '../services/apiService';
 import type { Product } from '../types';
 import { GST_RATE_OPTIONS } from '../utils/gst';
+import { Modal, ConfirmDialog, LoadingState, EmptyState, ErrorState } from '../components/ui';
 
 const emptyForm = {
   name: '',
@@ -95,15 +96,30 @@ export const ProductsPage: React.FC = () => {
     }
   };
 
-  const handleToggleActive = async (p: Product) => {
+  const [deactivatingProduct, setDeactivatingProduct] = useState<Product | null>(null);
+  const [togglingActive, setTogglingActive] = useState(false);
+
+  const performToggleActive = async (p: Product) => {
+    setTogglingActive(true);
     try {
       await productApi.update(p.id, { isActive: p.isActive === false });
       showToast(`Product ${p.name} ${p.isActive === false ? 'activated' : 'deactivated'}.`, 'info');
+      setDeactivatingProduct(null);
       await load();
       await refreshData();
     } catch (err: any) {
       showToast(err.message || 'Failed to update product', 'error');
+    } finally {
+      setTogglingActive(false);
     }
+  };
+
+  const handleToggleActive = (p: Product) => {
+    if (p.isActive !== false) {
+      setDeactivatingProduct(p);
+      return;
+    }
+    void performToggleActive(p);
   };
 
   const inputCls =
@@ -146,7 +162,9 @@ export const ProductsPage: React.FC = () => {
         </div>
       </div>
 
-      {error && <div className="bg-rose-50 border border-rose-200 rounded-lg p-3 px-4 text-xs text-rose-800">{error}</div>}
+      {error && (
+        <ErrorState message={error} onRetry={load} />
+      )}
 
       <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-2xs">
         <div className="overflow-x-auto">
@@ -164,10 +182,28 @@ export const ProductsPage: React.FC = () => {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading && (
-                <tr><td colSpan={7} className="py-8 text-center text-slate-400"><Loader2 className="w-4 h-4 animate-spin inline mr-2" />Loading products…</td></tr>
+                <tr><td colSpan={7}><LoadingState message="Loading products..." /></td></tr>
               )}
               {!loading && rows.length === 0 && (
-                <tr><td colSpan={7} className="py-8 text-center text-slate-400">No products match.</td></tr>
+                <tr>
+                  <td colSpan={7}>
+                    {search || !includeInactive ? (
+                      <EmptyState
+                        title="No products match"
+                        description="Try clearing your search or showing inactive products."
+                        actionLabel="Clear Filters"
+                        onAction={() => { setSearch(''); setIncludeInactive(true); }}
+                      />
+                    ) : (
+                      <EmptyState
+                        title="No products yet"
+                        description="Add products to populate line items quickly on purchase orders."
+                        actionLabel={canEdit ? 'Add Product' : undefined}
+                        onAction={canEdit ? openCreate : undefined}
+                      />
+                    )}
+                  </td>
+                </tr>
               )}
               {rows.map((p) => (
                 <tr key={p.id} className="hover:bg-slate-50/60">
@@ -202,43 +238,51 @@ export const ProductsPage: React.FC = () => {
         </div>
       </div>
 
-      {formOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onClick={() => setFormOpen(false)}>
-          <div className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-4 py-3 border-b border-slate-100">
-              <h2 className="text-sm font-semibold">{editing ? `Edit Product — ${editing.name}` : 'Add Product'}</h2>
-              <button type="button" onClick={() => setFormOpen(false)} className="text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
-            </div>
-            <div className="p-4 space-y-3 text-xs">
-              <div><label className={labelCls}>Name *</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} /></div>
-              <div><label className={labelCls}>Description</label><textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={inputCls} /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><label className={labelCls}>HSN/SAC Code</label><input value={form.hsnCode} onChange={(e) => setForm({ ...form, hsnCode: e.target.value.replace(/[^0-9]/g, '') })} placeholder="8471" className={`${inputCls} font-mono`} /></div>
-                <div><label className={labelCls}>Unit</label><input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className={inputCls} /></div>
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div><label className={labelCls}>Default Rate (₹)</label><input type="number" min="0" value={form.standardRate} onChange={(e) => setForm({ ...form, standardRate: Number(e.target.value) })} className={inputCls} /></div>
-                <div>
-                  <label className={labelCls}>Default GST Rate</label>
-                  <select value={String(form.taxPercent)} onChange={(e) => setForm({ ...form, taxPercent: Number(e.target.value) })} className="w-full h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs">
-                    {GST_RATE_OPTIONS.map((r) => <option key={r} value={r}>{r}%</option>)}
-                  </select>
-                </div>
-              </div>
-              <label className="flex items-center gap-1.5 text-slate-600">
-                <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />
-                Active (available when picking products on POs)
-              </label>
-            </div>
-            <div className="flex items-center justify-end gap-2 px-4 py-3 border-t border-slate-100">
-              <button type="button" onClick={() => setFormOpen(false)} className="px-3 py-1.5 rounded-md text-xs font-medium border border-slate-200 hover:bg-slate-50">Cancel</button>
-              <button type="button" disabled={saving} onClick={handleSave} className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50">
-                {saving ? 'Saving…' : editing ? 'Save Changes' : 'Add Product'}
-              </button>
+      <Modal
+        isOpen={formOpen}
+        onClose={() => setFormOpen(false)}
+        title={editing ? `Edit Product — ${editing.name}` : 'Add Product'}
+        maxWidth="lg"
+      >
+        <div className="space-y-3 text-xs">
+          <div><label className={labelCls}>Name *</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} /></div>
+          <div><label className={labelCls}>Description</label><textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={inputCls} /></div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className={labelCls}>HSN/SAC Code</label><input value={form.hsnCode} onChange={(e) => setForm({ ...form, hsnCode: e.target.value.replace(/[^0-9]/g, '') })} placeholder="8471" className={`${inputCls} font-mono`} /></div>
+            <div><label className={labelCls}>Unit</label><input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className={inputCls} /></div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div><label className={labelCls}>Default Rate (₹)</label><input type="number" min="0" value={form.standardRate} onChange={(e) => setForm({ ...form, standardRate: Number(e.target.value) })} className={inputCls} /></div>
+            <div>
+              <label className={labelCls}>Default GST Rate</label>
+              <select value={String(form.taxPercent)} onChange={(e) => setForm({ ...form, taxPercent: Number(e.target.value) })} className="w-full h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs">
+                {GST_RATE_OPTIONS.map((r) => <option key={r} value={r}>{r}%</option>)}
+              </select>
             </div>
           </div>
+          <label className="flex items-center gap-1.5 text-slate-600">
+            <input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} />
+            Active (available when picking products on POs)
+          </label>
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+            <button type="button" onClick={() => setFormOpen(false)} className="px-3 py-1.5 rounded-md text-xs font-medium border border-slate-200 hover:bg-slate-50">Cancel</button>
+            <button type="button" disabled={saving} onClick={handleSave} className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50">
+              {saving ? 'Saving…' : editing ? 'Save Changes' : 'Add Product'}
+            </button>
+          </div>
         </div>
-      )}
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={!!deactivatingProduct}
+        onClose={() => { if (!togglingActive) setDeactivatingProduct(null); }}
+        title={`Deactivate ${deactivatingProduct?.name || 'product'}?`}
+        description="Inactive products will no longer appear in the PO product picker. Existing POs stay intact."
+        confirmLabel="Deactivate Product"
+        variant="destructive"
+        isLoading={togglingActive}
+        onConfirm={() => { if (deactivatingProduct) void performToggleActive(deactivatingProduct); }}
+      />
     </div>
   );
 };
