@@ -6,7 +6,6 @@ import {
   RefreshCw,
   Edit3,
   Trash2,
-  Loader2,
   FileText,
   Tag,
   Boxes,
@@ -248,6 +247,7 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
             <Input
               type="text"
+              aria-label="Search inventory items"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search items, part #, desc…"

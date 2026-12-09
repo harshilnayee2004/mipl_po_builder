@@ -165,27 +165,29 @@ export const ReceiveGoodsModal: React.FC<ReceiveGoodsModalProps> = ({
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className="block font-medium text-slate-600 mb-1">Receipt Date <span className="text-rose-600">*</span></label>
-            <Input
-              type="date"
-              value={receivedDate}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setReceivedDate(e.target.value)}
-              className="h-8 text-xs"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="grn-received-date" className="block font-medium text-slate-600 mb-1">Receipt Date <span className="text-rose-600">*</span></label>
+              <Input
+                id="grn-received-date"
+                type="date"
+                value={receivedDate}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setReceivedDate(e.target.value)}
+                className="h-8 text-xs"
+              />
+            </div>
+            <div>
+              <label htmlFor="grn-notes" className="block font-medium text-slate-600 mb-1">Challan / Receipt Notes</label>
+              <Input
+                id="grn-notes"
+                type="text"
+                value={notes}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNotes(e.target.value)}
+                placeholder="Optional delivery note or LR number"
+                className="h-8 text-xs"
+              />
+            </div>
           </div>
-          <div>
-            <label className="block font-medium text-slate-600 mb-1">Challan / Receipt Notes</label>
-            <Input
-              type="text"
-              value={notes}
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => setNotes(e.target.value)}
-              placeholder="Optional delivery note or LR number"
-              className="h-8 text-xs"
-            />
-          </div>
-        </div>
 
         <div className="border border-slate-200 rounded-lg overflow-hidden">
           <table className="w-full text-left text-xs">
@@ -218,6 +220,7 @@ export const ReceiveGoodsModal: React.FC<ReceiveGoodsModalProps> = ({
                     <td className="py-2 px-3 text-center">
                       <input
                         type="checkbox"
+                        aria-label={`Select line item ${item.description}`}
                         disabled={isDone}
                         checked={Boolean(state.selected && !isDone)}
                         onChange={() => handleToggleLine(item.id, remaining)}
@@ -248,6 +251,7 @@ export const ReceiveGoodsModal: React.FC<ReceiveGoodsModalProps> = ({
                         step="any"
                         min="0"
                         max={remaining}
+                        aria-label={`Receive quantity for ${item.description}`}
                         disabled={isDone}
                         value={state.qty}
                         onChange={(e) => handleQtyChange(item.id, e.target.value)}

@@ -274,6 +274,7 @@ export const VendorsPage: React.FC = () => {
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
             <input
               type="text"
+              aria-label="Search vendors"
               value={search}
               onChange={(e) => { setPage(1); setSearch(e.target.value); }}
               placeholder="Search name, code, GSTIN, email…"
@@ -281,6 +282,7 @@ export const VendorsPage: React.FC = () => {
             />
           </div>
           <select
+            aria-label="Filter vendors by status"
             value={statusFilter}
             onChange={(e) => { setPage(1); setStatusFilter(e.target.value); }}
             className="h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs"
@@ -403,8 +405,9 @@ export const VendorsPage: React.FC = () => {
             </div>
           )}
           <div>
-            <label className={labelCls}>Name <span className="text-rose-600">*</span></label>
+            <label htmlFor="vendor-name" className={labelCls}>Name <span className="text-rose-600">*</span></label>
             <input
+              id="vendor-name"
               value={form.name}
               onChange={(e) => {
                 setForm({ ...form, name: e.target.value });
@@ -415,12 +418,13 @@ export const VendorsPage: React.FC = () => {
             {fieldErrors.name && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.name}</p>}
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className={labelCls}>Contact Person</label><input value={form.contactPerson} onChange={(e) => setForm({ ...form, contactPerson: e.target.value })} className={inputCls} /></div>
-            <div><label className={labelCls}>Phone</label><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={inputCls} /></div>
+            <div><label htmlFor="vendor-contact" className={labelCls}>Contact Person</label><input id="vendor-contact" value={form.contactPerson} onChange={(e) => setForm({ ...form, contactPerson: e.target.value })} className={inputCls} /></div>
+            <div><label htmlFor="vendor-phone" className={labelCls}>Phone</label><input id="vendor-phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={inputCls} /></div>
           </div>
           <div>
-            <label className={labelCls}>Email</label>
+            <label htmlFor="vendor-email" className={labelCls}>Email</label>
             <input
+              id="vendor-email"
               type="email"
               value={form.email}
               onChange={(e) => {
@@ -431,11 +435,12 @@ export const VendorsPage: React.FC = () => {
             />
             {fieldErrors.email && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.email}</p>}
           </div>
-          <div><label className={labelCls}>Address</label><textarea rows={2} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className={inputCls} /></div>
+          <div><label htmlFor="vendor-address" className={labelCls}>Address</label><textarea id="vendor-address" rows={2} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className={inputCls} /></div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelCls}>State</label>
+              <label htmlFor="vendor-state" className={labelCls}>State</label>
               <select
+                id="vendor-state"
                 value={form.state}
                 onChange={(e) => {
                   setForm({ ...form, state: e.target.value });
@@ -448,8 +453,8 @@ export const VendorsPage: React.FC = () => {
               </select>
               {fieldErrors.state && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.state}</p>}
             </div>
-            <div><label className={labelCls}>Status</label>
-              <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as 'Active' | 'Inactive' })} className="w-full h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs">
+            <div><label htmlFor="vendor-status" className={labelCls}>Status</label>
+              <select id="vendor-status" value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as 'Active' | 'Inactive' })} className="w-full h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs">
                 <option value="Active">Active</option>
                 <option value="Inactive">Inactive</option>
               </select>
@@ -457,8 +462,9 @@ export const VendorsPage: React.FC = () => {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelCls}>GSTIN</label>
+              <label htmlFor="vendor-gstin" className={labelCls}>GSTIN</label>
               <input
+                id="vendor-gstin"
                 value={form.gstin}
                 onChange={(e) => {
                   setForm({ ...form, gstin: e.target.value.toUpperCase() });
@@ -470,8 +476,9 @@ export const VendorsPage: React.FC = () => {
               {fieldErrors.gstin && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.gstin}</p>}
             </div>
             <div>
-              <label className={labelCls}>PAN</label>
+              <label htmlFor="vendor-pan" className={labelCls}>PAN</label>
               <input
+                id="vendor-pan"
                 value={form.pan}
                 onChange={(e) => {
                   setForm({ ...form, pan: e.target.value.toUpperCase() });
@@ -482,7 +489,7 @@ export const VendorsPage: React.FC = () => {
               {fieldErrors.pan && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.pan}</p>}
             </div>
           </div>
-          <div><label className={labelCls}>Payment Terms</label><textarea rows={2} value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })} placeholder="e.g. 50% advance, balance against delivery" className={inputCls} /></div>
+          <div><label htmlFor="vendor-terms" className={labelCls}>Payment Terms</label><textarea id="vendor-terms" rows={2} value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })} placeholder="e.g. 50% advance, balance against delivery" className={inputCls} /></div>
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
             <button type="button" disabled={saving} onClick={() => setFormOpen(false)} className="px-3 py-1.5 rounded-md text-xs font-medium border border-slate-200 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
             <button type="button" disabled={saving} onClick={handleSave} className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50">

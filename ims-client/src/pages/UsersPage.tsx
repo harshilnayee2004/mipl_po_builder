@@ -3,7 +3,6 @@ import {
   Users,
   ShieldCheck,
   Search,
-  Loader2,
   FolderOpen,
   Lock,
   Mail,
@@ -148,20 +147,6 @@ export const UsersPage: React.FC = () => {
   };
 
   // ── Handlers ─────────────────────────────────────────────────
-  const _handleToggleGlobalFlag = async (
-    userItem: User,
-    field: 'hasPoAccess' | 'hasImsAccess' | 'isAdmin'
-  ) => {
-    if (!isSystemAdmin) return;
-    try {
-      const updated = await inventoryApi.updateUser(userItem.id, { [field]: !userItem[field] });
-      setUsers((prev) => prev.map((u) => (u.id === userItem.id ? updated : u)));
-      showToast(`Updated ${field} for ${userItem.name}`, 'info');
-    } catch (err: any) {
-      showToast(err.message || 'Failed to update permission', 'error');
-    }
-  };
-
   const handleSaveAccount = async (userItem: User) => {
     if (!editName.trim()) {
       showToast('Name cannot be empty', 'warning');
@@ -351,6 +336,7 @@ export const UsersPage: React.FC = () => {
         <div className="relative">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
           <Input
+            aria-label="Search users"
             placeholder="Search name or email…"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}

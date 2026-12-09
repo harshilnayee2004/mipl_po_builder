@@ -49,15 +49,16 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
     }
   }, []);
 
+  const liveItemId = liveItem?.id;
   useEffect(() => {
-    if (isOpen && liveItem) {
-      fetchMovements(liveItem.id);
+    if (isOpen && liveItemId) {
+      fetchMovements(liveItemId);
       setAdjustQty('');
       setAdjustReason('');
       setAdjustError(null);
       setAdjustFieldErrors({});
     }
-  }, [isOpen, liveItem?.id, fetchMovements]);
+  }, [isOpen, liveItemId, fetchMovements]);
 
   if (!liveItem) return null;
 

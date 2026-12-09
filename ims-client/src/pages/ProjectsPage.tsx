@@ -11,7 +11,6 @@ import {
   Edit3,
   Trash2,
   Search,
-  Loader2,
   X,
   Layers,
   Boxes,
@@ -194,6 +193,7 @@ export const ProjectsPage: React.FC<ProjectsPageProps> = ({
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-muted-foreground pointer-events-none" />
           <Input
+            aria-label="Search projects"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search by project name, code or description…"

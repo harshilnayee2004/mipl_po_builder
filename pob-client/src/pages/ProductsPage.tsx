@@ -176,6 +176,7 @@ export const ProductsPage: React.FC = () => {
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
             <input
               type="text"
+              aria-label="Search products"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name, code, description, HSN…"
@@ -279,8 +280,9 @@ export const ProductsPage: React.FC = () => {
             </div>
           )}
           <div>
-            <label className={labelCls}>Name <span className="text-rose-600">*</span></label>
+            <label htmlFor="product-name" className={labelCls}>Name <span className="text-rose-600">*</span></label>
             <input
+              id="product-name"
               value={form.name}
               onChange={(e) => {
                 setForm({ ...form, name: e.target.value });
@@ -290,11 +292,12 @@ export const ProductsPage: React.FC = () => {
             />
             {fieldErrors.name && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.name}</p>}
           </div>
-          <div><label className={labelCls}>Description</label><textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={inputCls} /></div>
+          <div><label htmlFor="product-description" className={labelCls}>Description</label><textarea id="product-description" rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={inputCls} /></div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelCls}>HSN/SAC Code</label>
+              <label htmlFor="product-hsn" className={labelCls}>HSN/SAC Code</label>
               <input
+                id="product-hsn"
                 value={form.hsnCode}
                 onChange={(e) => {
                   setForm({ ...form, hsnCode: e.target.value.replace(/[^0-9]/g, '') });
@@ -305,12 +308,13 @@ export const ProductsPage: React.FC = () => {
               />
               {fieldErrors.hsnCode && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.hsnCode}</p>}
             </div>
-            <div><label className={labelCls}>Unit</label><input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className={inputCls} /></div>
+            <div><label htmlFor="product-unit" className={labelCls}>Unit</label><input id="product-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className={inputCls} /></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelCls}>Default Rate (₹) <span className="text-rose-600">*</span></label>
+              <label htmlFor="product-rate" className={labelCls}>Default Rate (₹) <span className="text-rose-600">*</span></label>
               <input
+                id="product-rate"
                 type="number"
                 min="0"
                 step="0.01"
@@ -324,8 +328,9 @@ export const ProductsPage: React.FC = () => {
               {fieldErrors.standardRate && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.standardRate}</p>}
             </div>
             <div>
-              <label className={labelCls}>Default GST Rate <span className="text-rose-600">*</span></label>
+              <label htmlFor="product-gst" className={labelCls}>Default GST Rate <span className="text-rose-600">*</span></label>
               <select
+                id="product-gst"
                 value={String(form.taxPercent)}
                 onChange={(e) => {
                   setForm({ ...form, taxPercent: Number(e.target.value) });

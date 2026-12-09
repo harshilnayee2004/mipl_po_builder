@@ -66,7 +66,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, isOpen, onC
 
   const handleCodeChange = (val: string) => {
     setIsCodeManuallyEdited(true);
-    setCode(val.toUpperCase().replace(/[\s\-]+/g, '_').replace(/[^A-Z0-9_]/g, ''));
+    setCode(val.toUpperCase().replace(/[\s-]+/g, '_').replace(/[^A-Z0-9_]/g, ''));
   };
 
   const handleClose = () => {

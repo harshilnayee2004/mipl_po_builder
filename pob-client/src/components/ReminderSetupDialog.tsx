@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Modal, Button } from './ui';
 import type { PurchaseOrder } from '../types';
 import { useApp } from '../context/AppContext';
+import { formatDate } from '../utils/formatters';
 import { BellRing, Check, PackageCheck } from 'lucide-react';
 
 interface ReminderSetupDialogProps {
@@ -60,11 +61,11 @@ export const ReminderSetupDialog: React.FC<ReminderSetupDialogProps> = ({ isOpen
 
   const ModalTitle = (
     <div className="flex items-center gap-3">
-      <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-inner shadow-blue-400/20">
-        <BellRing className="w-5 h-5 text-white drop-shadow-sm" />
+      <div className="w-9 h-9 rounded-lg bg-blue-50 border border-blue-200 flex items-center justify-center">
+        <BellRing className="w-4 h-4 text-blue-600" />
       </div>
       <div>
-        <h3 className="text-lg font-bold text-slate-900 leading-tight tracking-tight">Smart Reminders</h3>
+        <h3 className="text-base font-semibold text-slate-900 leading-tight tracking-tight">Smart Reminders</h3>
         <p className="text-xs font-normal text-slate-500 mt-0.5">Automated tracking for <span className="font-mono font-medium text-slate-700">{po.poNumber}</span></p>
       </div>
     </div>
@@ -80,7 +81,7 @@ export const ReminderSetupDialog: React.FC<ReminderSetupDialogProps> = ({ isOpen
             <PackageCheck className="w-4 h-4 text-emerald-600" />
             <div>
               <h4 className="text-sm font-semibold text-slate-800">Delivery Schedule</h4>
-              <p className="text-[11px] text-slate-500">Target Supply Date: <span className="font-medium text-slate-700">{po.dateOfSupply}</span></p>
+              <p className="text-[11px] text-slate-500">Target Supply Date: <span className="font-medium text-slate-700">{formatDate(po.dateOfSupply)}</span></p>
             </div>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -111,9 +112,9 @@ export const ReminderSetupDialog: React.FC<ReminderSetupDialogProps> = ({ isOpen
 
 
 
-        <div className="flex justify-end gap-3 pt-5 border-t border-slate-100/60">
-          <Button variant="outline" onClick={onClose} className="text-slate-500 font-medium">Not now</Button>
-          <Button onClick={handleSave} className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-medium shadow-md shadow-blue-500/20 border-0">
+        <div className="flex justify-end gap-3 pt-5 border-t border-slate-100">
+          <Button variant="outline" onClick={onClose}>Not now</Button>
+          <Button onClick={handleSave}>
             Activate Reminders
           </Button>
         </div>

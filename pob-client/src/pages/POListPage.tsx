@@ -17,7 +17,6 @@ import {
   Layers,
   Calendar,
   Building2,
-  AlertCircle,
   PackageCheck
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
@@ -302,6 +301,7 @@ export const POListPage: React.FC<POListPageProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           {/* Multi-field Search */}
           <Input
+            aria-label="Search purchase orders"
             placeholder="Search PO #, vendor, or item..."
             value={searchQuery}
             onChange={(e: React.ChangeEvent<HTMLInputElement>) => setSearchQuery(e.target.value)}
@@ -310,6 +310,7 @@ export const POListPage: React.FC<POListPageProps> = ({
 
           {/* Vendor Filter */}
           <Select
+            aria-label="Filter by vendor"
             value={selectedVendor}
             onChange={(e: any) => setSelectedVendor(e.target.value)}
             options={vendorOptions}

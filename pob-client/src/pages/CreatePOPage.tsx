@@ -76,7 +76,9 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     return 95;
   });
 
+  const zoomLevelRef = useRef(zoomLevel);
   useEffect(() => {
+    zoomLevelRef.current = zoomLevel;
     localStorage.setItem('po_preview_zoom', zoomLevel.toString());
   }, [zoomLevel]);
 
@@ -108,7 +110,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     const timer = setTimeout(() => {
       if (previewContainerRef.current && viewMode === 'split') {
         const containerWidth = previewContainerRef.current.clientWidth;
-        if (containerWidth < 820 && (!localStorage.getItem('po_preview_zoom') || zoomLevel >= 90)) {
+        if (containerWidth < 820 && (!localStorage.getItem('po_preview_zoom') || zoomLevelRef.current >= 90)) {
           handleFitToWidth();
         }
       }
@@ -146,24 +148,6 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
   const toggleSection = (key: string) => {
     setOpenSections(prev => ({ ...prev, [key]: !prev[key] }));
-  };
-
-  const _expandAll = () => {
-    setOpenSections({
-      general: true,
-      party: true,
-      products: true,
-      terms: true,
-    });
-  };
-
-  const _collapseAll = () => {
-    setOpenSections({
-      general: false,
-      party: false,
-      products: false,
-      terms: false,
-    });
   };
 
   // Form State matching the 1:1 PO document (in-memory, no localStorage autosave)
@@ -270,22 +254,6 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
       showToast(`Editing Purchase Order ${target.poNumber}`, 'info');
     }
   }, [editingPoId, purchaseOrders, showToast]);
-
-  // When Vendor selector changes, auto-populate vendor details
-  const _handleVendorSelect = (selectedId: string) => {
-    setVendorId(selectedId);
-    const v = vendors.find(item => item.id === selectedId);
-    if (v) {
-      setPartyName(v.name);
-      setContactPerson(v.contactPerson || '');
-      setPartyMobile(v.phone || '');
-      setPartyEmail(v.email || '');
-      setPartyAddress(v.address || '');
-      setPartyGstNo(v.gstin || '');
-      setPartyState(v.state || '');
-      showToast(`Selected vendor: ${v.name}`, 'info');
-    }
-  };
 
   // Calculations — Phase 5 step 3: per-line GST rates with a live
   // CGST+SGST (intra-state) or IGST (inter-state) preview. The server
@@ -637,11 +605,6 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     if (isLockedAfterReceipt) return;
     if (items.length <= 1) return;
     setItems(prev => prev.filter((_, i) => i !== index));
-  };
-
-  // Print Action
-  const _handlePrintDocument = () => {
-    printPODocument('po-print-root');
   };
 
   // Export PDF Action (uses current live preview; explicit Save buttons handle persistence)
@@ -1334,6 +1297,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
                             <div>
                               <select
+                                aria-label={`Pick catalog product for item ${idx + 1}`}
                                 value={item.productId || ''}
                                 disabled={isLockedAfterReceipt}
                                 onChange={(e) => handleSelectPresetProduct(idx, e.target.value)}
@@ -1349,6 +1313,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                             <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-start">
                               <div className="sm:col-span-7">
                                 <Textarea
+                                  aria-label={`Item ${idx + 1} description`}
                                   rows={2}
                                   value={item.description}
                                   disabled={isLockedAfterReceipt}
@@ -1360,8 +1325,9 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
                               <div className="sm:col-span-5 grid grid-cols-3 gap-1.5">
                                 <div>
-                                  <label className="block text-[10px] text-slate-400 mb-0.5">Qty</label>
+                                  <label htmlFor={`po-item-qty-${idx}`} className="block text-[10px] text-slate-500 mb-0.5">Qty <span className="text-rose-600">*</span></label>
                                   <input
+                                    id={`po-item-qty-${idx}`}
                                     type="number"
                                     min="1"
                                     value={item.qty}
@@ -1372,8 +1338,9 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                                 </div>
 
                                 <div>
-                                  <label className="block text-[10px] text-slate-400 mb-0.5">Unit</label>
+                                  <label htmlFor={`po-item-unit-${idx}`} className="block text-[10px] text-slate-500 mb-0.5">Unit</label>
                                   <input
+                                    id={`po-item-unit-${idx}`}
                                     type="text"
                                     value={item.unit || 'Pcs'}
                                     disabled={isLockedAfterReceipt}
@@ -1384,8 +1351,9 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                                 </div>
 
                                 <div>
-                                  <label className="block text-[10px] text-slate-400 mb-0.5">Rate (₹)</label>
+                                  <label htmlFor={`po-item-rate-${idx}`} className="block text-[10px] text-slate-500 mb-0.5">Rate (₹) <span className="text-rose-600">*</span></label>
                                   <input
+                                    id={`po-item-rate-${idx}`}
                                     type="number"
                                     min="0"
                                     value={item.rate}
@@ -1400,8 +1368,9 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
                             <div className="flex items-center justify-between gap-2 flex-wrap text-[11px] pt-1">
                               <span className="flex items-center gap-1.5">
-                                <label className="text-slate-400">GST</label>
+                                <label htmlFor={`po-item-gst-${idx}`} className="text-slate-500">GST</label>
                                 <select
+                                  id={`po-item-gst-${idx}`}
                                   value={String(item.taxPercent ?? 18)}
                                   disabled={isLockedAfterReceipt}
                                   onChange={(e) => handleItemChange(idx, 'taxPercent', Number(e.target.value))}
@@ -1563,7 +1532,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
               {/* Preview Status Bar */}
               <div className="px-3.5 py-2.5 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800 flex-shrink-0 flex-wrap gap-2">
                 <div className="flex items-center gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                   <span className="text-xs font-medium text-slate-300">Live Document Preview</span>
                   <span className="text-[10px] text-slate-400 font-mono hidden sm:inline">({livePO.poNumber})</span>
                 </div>

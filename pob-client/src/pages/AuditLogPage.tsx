@@ -117,8 +117,9 @@ export const AuditLogPage: React.FC = () => {
       <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs">
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 text-xs">
           <div>
-            <label className="block text-[11px] font-medium text-slate-500 mb-1">User</label>
+            <label htmlFor="audit-user-filter" className="block text-[11px] font-medium text-slate-600 mb-1">User</label>
             <select
+              id="audit-user-filter"
               value={userFilter}
               onChange={(e) => { setPage(1); setUserFilter(e.target.value); }}
               className="w-full h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs"
@@ -130,8 +131,9 @@ export const AuditLogPage: React.FC = () => {
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-500 mb-1">Action</label>
+            <label htmlFor="audit-action-filter" className="block text-[11px] font-medium text-slate-600 mb-1">Action</label>
             <select
+              id="audit-action-filter"
               value={actionFilter}
               onChange={(e) => { setPage(1); setActionFilter(e.target.value); }}
               className="w-full h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs"
@@ -143,8 +145,9 @@ export const AuditLogPage: React.FC = () => {
             </select>
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-500 mb-1">From</label>
+            <label htmlFor="audit-date-from" className="block text-[11px] font-medium text-slate-600 mb-1">From</label>
             <input
+              id="audit-date-from"
               type="date"
               value={dateFrom}
               onChange={(e) => resetPage(() => setDateFrom(e.target.value))()}
@@ -152,8 +155,9 @@ export const AuditLogPage: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-500 mb-1">To</label>
+            <label htmlFor="audit-date-to" className="block text-[11px] font-medium text-slate-600 mb-1">To</label>
             <input
+              id="audit-date-to"
               type="date"
               value={dateTo}
               onChange={(e) => resetPage(() => setDateTo(e.target.value))()}
