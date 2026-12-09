@@ -1,33 +1,78 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: po_builder_postgres
-    restart: always
-    ports:
-      - "5433:5432"
+    restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: ${POSTGRES_DB:-po_builder}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in root .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in root .env}
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in root .env}
+    ports:
+      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    networks:
-      - po_builder_network
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-postgres} -d $${POSTGRES_DB:-po_builder}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 10s
 
+  server:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 5000
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in root .env}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-8h}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:5174}
+      JSON_BODY_LIMIT: ${JSON_BODY_LIMIT:-1mb}
+      LOGIN_RATE_LIMIT_MAX: ${LOGIN_RATE_LIMIT_MAX:-10}
+      RATE_LIMIT_IN_TESTS: ${RATE_LIMIT_IN_TESTS:-false}
+      ADMIN_NAME: ${ADMIN_NAME:-System Admin}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost:5173}
+      IMS_CLIENT_ORIGIN: ${IMS_CLIENT_ORIGIN:-http://localhost:5174}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      EMAIL_USER: ${EMAIL_USER:-}
+      EMAIL_PASS: ${EMAIL_PASS:-}
+      RECEIVER_EMAIL: ${RECEIVER_EMAIL:-}
+      EMAIL_RATE_LIMIT_PER_MINUTE: ${EMAIL_RATE_LIMIT_PER_MINUTE:-5}
+      REMINDER_CRON_SCHEDULE: ${REMINDER_CRON_SCHEDULE:-0 * * * *}
+    ports:
+      - "5000:5000"
+    volumes:
+      - uploads_data:/app/server/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  pob-client:
+    build:
+      context: .
+      dockerfile: pob-client/Dockerfile
+      args:
+        VITE_API_URL: ${POB_VITE_API_URL:-http://localhost:5000/api}
+    restart: unless-stopped
+    ports:
+      - "5173:80"
+
+  ims-client:
+    build:
+      context: .
+      dockerfile: ims-client/Dockerfile
+      args:
+        VITE_API_URL: ${IMS_VITE_API_URL:-http://localhost:5000/api}
+    restart: unless-stopped
+    ports:
+      - "5174:80"
+
 volumes:
   postgres_data:
-    name: po_builder_postgres_data
-    driver: local
-
-networks:
-  po_builder_network:
-    name: po_builder_network
-    driver: bridge
+  uploads_data:
