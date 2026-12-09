@@ -754,4 +754,43 @@ describe('Phase 6B Vendor/Product Masters and Settings Tests', () => {
         items: [{ description: 'Item', qty: 1, rate: 100, hsnCode: '' }],
       })).status).toBe(400);
   });
+
+  it('fix 4: stores defaultPaymentTerms and defaultDeliveryTerms independently in settings', async () => {
+    const admin = await createAndLoginUser({
+      name: 'Fix 4 Admin',
+      email: 'fix4-admin@test.com',
+      isAdmin: true,
+    });
+
+    const initialGet = await request(app)
+      .get('/api/settings')
+      .set('Cookie', admin.cookie);
+    expect(initialGet.status).toBe(200);
+    expect(typeof initialGet.body.data.defaultPaymentTerms).toBe('string');
+    expect(typeof initialGet.body.data.defaultDeliveryTerms).toBe('string');
+
+    const putRes = await request(app)
+      .put('/api/settings')
+      .set('Cookie', admin.cookie)
+      .send({
+        defaultPaymentTerms: '100% within 30 days of GRN.',
+        defaultDeliveryTerms: 'Deliver to Ahmedabad factory.\nInclude test report.',
+      });
+    expect(putRes.status).toBe(200);
+    expect(putRes.body.data.defaultPaymentTerms).toBe('100% within 30 days of GRN.');
+    expect(putRes.body.data.defaultDeliveryTerms).toBe(
+      'Deliver to Ahmedabad factory.\nInclude test report.'
+    );
+
+    // Updating only payment terms preserves delivery terms independently
+    const partialPut = await request(app)
+      .put('/api/settings')
+      .set('Cookie', admin.cookie)
+      .send({ defaultPaymentTerms: '50% advance\n50% on delivery' });
+    expect(partialPut.status).toBe(200);
+    expect(partialPut.body.data.defaultPaymentTerms).toBe('50% advance\n50% on delivery');
+    expect(partialPut.body.data.defaultDeliveryTerms).toBe(
+      'Deliver to Ahmedabad factory.\nInclude test report.'
+    );
+  });
 });

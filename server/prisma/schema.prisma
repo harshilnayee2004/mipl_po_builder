@@ -367,6 +367,9 @@ model CompanySettings {
   managingDirectorName String   @default("")
   jurisdictionCity     String   @default("Ahmedabad")
   defaultTerms         Json     @default("[]")
+  // Phase 6B fix 4: separate default payment & delivery terms
+  defaultPaymentTerms  String   @default("")
+  defaultDeliveryTerms String   @default("")
   logoUrl              String?
   // Phase 6B step 4: bank details printed on the PO PDF
   bankName             String   @default("")

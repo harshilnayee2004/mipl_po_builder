@@ -59,7 +59,8 @@ export const SettingsPage: React.FC = () => {
         gstin: form.gstin,
         panNo: form.panNo,
         jurisdictionCity: form.jurisdictionCity,
-        defaultTerms: form.defaultTerms,
+        defaultPaymentTerms: form.defaultPaymentTerms ?? '',
+        defaultDeliveryTerms: form.defaultDeliveryTerms ?? '',
         bankName: form.bankName || '',
         bankAccountNumber: form.bankAccountNumber || '',
         bankIfscCode: form.bankIfscCode || '',
@@ -181,14 +182,29 @@ export const SettingsPage: React.FC = () => {
             </button>
           )}
         </div>
-        <div>
-          <label className={labelCls}>Default PO Terms &amp; Conditions (one per line)</label>
-          <textarea
-            rows={4}
-            value={(form.defaultTerms || []).join('\n')}
-            onChange={(e) => set('defaultTerms', e.target.value.split('\n'))}
-            className={inputCls}
-          />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="settings-default-payment-terms" className={labelCls}>Default Payment Terms (one per line)</label>
+            <textarea
+              id="settings-default-payment-terms"
+              rows={4}
+              value={form.defaultPaymentTerms ?? ''}
+              onChange={(e) => set('defaultPaymentTerms', e.target.value)}
+              className={inputCls}
+              placeholder="e.g. 50% After acceptance of PO."
+            />
+          </div>
+          <div>
+            <label htmlFor="settings-default-delivery-terms" className={labelCls}>Default Delivery Terms (one per line)</label>
+            <textarea
+              id="settings-default-delivery-terms"
+              rows={4}
+              value={form.defaultDeliveryTerms ?? ''}
+              onChange={(e) => set('defaultDeliveryTerms', e.target.value)}
+              className={inputCls}
+              placeholder="e.g. Delivery within 25 days from the date of PO."
+            />
+          </div>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <div><label className={labelCls}>Bank Name</label><input value={form.bankName || ''} onChange={(e) => set('bankName', e.target.value)} className={inputCls} /></div>

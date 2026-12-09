@@ -189,14 +189,20 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     }
   ]);
 
-  // Payment Terms & Condition Fields
+  // Payment Terms & Condition Fields (Phase 6B fix 4: separate payment & delivery defaults)
   const [paymentTermsText, setPaymentTermsText] = useState<string>(
-    '50% After accpetance PO.\n50% Against successful testing video before dispatch, and in case of faulty components delivered vendor shall replace the components free of cost.'
+    () =>
+      companySettings.defaultPaymentTerms?.trim() ||
+      '50% After accpetance PO.\n50% Against successful testing video before dispatch, and in case of faulty components delivered vendor shall replace the components free of cost.'
   );
 
   const [deliveryTermsText, setDeliveryTermsText] = useState<string>(
-    'The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.'
+    () =>
+      companySettings.defaultDeliveryTerms?.trim() ||
+      'The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.'
   );
+
+  const syncedSettingsAtRef = useRef<string | null>(null);
 
   const [jurisdictionCity, setJurisdictionCity] = useState<string>('Ahmedabad');
 
@@ -324,6 +330,30 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
     setIsDirty(dirty);
     onDirtyChange?.(dirty);
   }, [formSnapshot, onDirtyChange]);
+
+  useEffect(() => {
+    if (editingPoId || !companySettings.updatedAt) return;
+    if (syncedSettingsAtRef.current === companySettings.updatedAt) return;
+    if (cleanSnapshotRef.current !== null && formSnapshot !== cleanSnapshotRef.current) return;
+    syncedSettingsAtRef.current = companySettings.updatedAt;
+    markCleanPendingRef.current = true;
+    setPaymentTermsText(
+      companySettings.defaultPaymentTerms?.trim() ||
+        '50% After accpetance PO.\n50% Against successful testing video before dispatch, and in case of faulty components delivered vendor shall replace the components free of cost.'
+    );
+    setDeliveryTermsText(
+      companySettings.defaultDeliveryTerms?.trim() ||
+        'The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.'
+    );
+    setJurisdictionCity(companySettings.jurisdictionCity || 'Ahmedabad');
+  }, [
+    editingPoId,
+    companySettings.updatedAt,
+    companySettings.defaultPaymentTerms,
+    companySettings.defaultDeliveryTerms,
+    companySettings.jurisdictionCity,
+    formSnapshot,
+  ]);
 
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
@@ -663,15 +693,15 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
         total: 0
       }
     ]);
-    // Phase 6B step 4: seed default terms from company settings when present
-    const defaultTerms = (companySettings.defaultTerms || []).filter((t) => t.trim());
-    if (defaultTerms.length > 0) {
-      setPaymentTermsText(defaultTerms[0]);
-      if (defaultTerms.length > 1) setDeliveryTermsText(defaultTerms.slice(1).join('\n'));
-    } else {
-      setPaymentTermsText('50% After accpetance PO.\n50% Against successful testing video before dispatch, and in case of faulty components delivered vendor shall replace the components free of cost.');
-      setDeliveryTermsText('The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.');
-    }
+    // Phase 6B fix 4: read separate payment & delivery default terms from settings
+    setPaymentTermsText(
+      companySettings.defaultPaymentTerms?.trim() ||
+        '50% After accpetance PO.\n50% Against successful testing video before dispatch, and in case of faulty components delivered vendor shall replace the components free of cost.'
+    );
+    setDeliveryTermsText(
+      companySettings.defaultDeliveryTerms?.trim() ||
+        'The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.'
+    );
     setJurisdictionCity(companySettings.jurisdictionCity || 'Ahmedabad');
 
     showToast('Started new blank Purchase Order', 'info');

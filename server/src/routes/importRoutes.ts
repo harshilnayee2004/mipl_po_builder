@@ -126,6 +126,8 @@ const importSettingsSchema = z.object({
   managingDirectorName: z.string().trim().max(150).optional().default(''),
   jurisdictionCity: z.string().trim().max(100).optional().default('Ahmedabad'),
   defaultTerms: z.array(z.string()).optional().default([]),
+  defaultPaymentTerms: z.string().trim().max(2000).optional().default(''),
+  defaultDeliveryTerms: z.string().trim().max(4000).optional().default(''),
   logoUrl: z.string().max(500).nullable().optional(),
 });
 
@@ -455,6 +457,8 @@ router.post('/local', async (req: AuthRequest, res: Response, next: NextFunction
               managingDirectorName: settings.managingDirectorName,
               jurisdictionCity: settings.jurisdictionCity,
               defaultTerms: settings.defaultTerms,
+              defaultPaymentTerms: settings.defaultPaymentTerms ?? '',
+              defaultDeliveryTerms: settings.defaultDeliveryTerms ?? '',
               logoUrl: isAllowedStoredLogo(settings.logoUrl) ? settings.logoUrl : null,
             },
           });

@@ -211,6 +211,8 @@ export interface CompanySettings {
   managingDirectorName: string;
   jurisdictionCity: string;
   defaultTerms: string[];
+  defaultPaymentTerms?: string;
+  defaultDeliveryTerms?: string;
   hasLogo?: boolean;
   logoUrl?: string | null;
   updatedAt?: string;

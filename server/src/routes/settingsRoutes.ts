@@ -56,6 +56,10 @@ const DEFAULT_COMPANY_SETTINGS = {
     'Material damaged in transit will be returned at vendor cost.',
     'Quality inspection certificate required prior to dispatch.',
   ],
+  defaultPaymentTerms:
+    '50% After acceptance of PO.\n50% against successful testing video before dispatch; faulty components shall be replaced free of cost.',
+  defaultDeliveryTerms:
+    'The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.\nMaterial damaged in transit will be returned at vendor cost.\nQuality inspection certificate required prior to dispatch.',
 };
 
 const settingsUpdateSchema = z.object({
@@ -89,6 +93,9 @@ const settingsUpdateSchema = z.object({
   managingDirectorName: z.string().trim().max(200).optional(),
   jurisdictionCity: z.string().trim().max(100).optional(),
   defaultTerms: z.array(z.string()).optional(),
+  // Phase 6B fix 4: separate default payment & delivery terms
+  defaultPaymentTerms: z.string().trim().max(2000).optional(),
+  defaultDeliveryTerms: z.string().trim().max(4000).optional(),
   // Phase 6B fix 1: only null (to clear) is allowed via PUT; uploads go through POST /api/settings/logo
   logoUrl: z.null().optional(),
   // Phase 6B step 4: bank details for the PO PDF
@@ -310,6 +317,8 @@ router.put('/', requireAdmin, async (req: AuthRequest, res: Response, next: Next
             gstin: existing.gstin,
             panNo: existing.panNo,
             email: existing.email,
+            defaultPaymentTerms: existing.defaultPaymentTerms,
+            defaultDeliveryTerms: existing.defaultDeliveryTerms,
             hasBankDetails: !!existing.bankAccountNumber,
             logoUploaded: !!existing.logoUrl,
           }
@@ -321,6 +330,8 @@ router.put('/', requireAdmin, async (req: AuthRequest, res: Response, next: Next
         gstin: settings.gstin,
         panNo: settings.panNo,
         email: settings.email,
+        defaultPaymentTerms: settings.defaultPaymentTerms,
+        defaultDeliveryTerms: settings.defaultDeliveryTerms,
         hasBankDetails: !!settings.bankAccountNumber,
         logoUploaded: !!settings.logoUrl,
       },

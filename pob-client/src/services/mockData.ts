@@ -23,7 +23,11 @@ export const defaultCompanySettings: CompanySettings = {
     'The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.',
     'Material damaged in transit will be returned at vendor cost.',
     'Quality inspection certificate required prior to dispatch.'
-  ]
+  ],
+  defaultPaymentTerms:
+    '50% After acceptance of PO.\n50% against successful testing video before dispatch; faulty components shall be replaced free of cost.',
+  defaultDeliveryTerms:
+    'The Delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 Within 25 Days from the date of PO.\nMaterial damaged in transit will be returned at vendor cost.\nQuality inspection certificate required prior to dispatch.'
 };
 
 export const initialVendors: Vendor[] = [

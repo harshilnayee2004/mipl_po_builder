@@ -51,23 +51,85 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({ po
       ? po.taxAmount
       : 0
     : po.igstAmount ?? (hasSplit ? 0 : isInterstate ? po.taxAmount : 0);
+  const defaultPaymentLines = (settings.defaultPaymentTerms || '')
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
   const paymentTerms = po.paymentTermsMilestones?.length
     ? po.paymentTermsMilestones.map((milestone) => `${milestone.percentage > 0 ? `${milestone.percentage}% ` : ''}${milestone.condition}`)
-    : ['50% After acceptance of PO.', '50% against successful testing video before dispatch; faulty components shall be replaced free of cost.'];
+    : defaultPaymentLines.length > 0
+      ? defaultPaymentLines
+      : ['50% After acceptance of PO.', '50% against successful testing video before dispatch; faulty components shall be replaced free of cost.'];
+  const defaultDeliveryLines = (settings.defaultDeliveryTerms || '')
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
   const terms = po.termsAndConditions?.length
     ? po.termsAndConditions
-    : settings.defaultTerms?.length
-      ? settings.defaultTerms
-      : ['The delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 within 25 days from the date of PO.'];
+    : defaultDeliveryLines.length > 0
+      ? defaultDeliveryLines
+      : settings.defaultTerms?.length
+        ? settings.defaultTerms
+        : ['The delivery at 506, Aarya Epoch, Nr. Vijay Cross Road, Opp. Passport Seva Kendra, Navrangpura, Ahmedabad, Gujarat - 380009 within 25 days from the date of PO.'];
   const hasBankDetails = !!(settings.bankName || settings.bankAccountNumber || settings.bankIfscCode);
   const paymentTermsRowCount = Math.max(paymentTerms.length, 1);
   const termsRowCount = Math.max(terms.length, 1);
+  const uploadedLogoSrc = resolveSettingsLogoSrc(settings);
+  const addressLine = [settings.addressLine1, settings.addressLine2].filter(Boolean).join(' ');
+  const cityStateLine = [
+    settings.city,
+    [settings.state, settings.pincode].filter(Boolean).join(' - '),
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const contactParts = [
+    settings.phone ? `Tel: ${settings.phone}` : '',
+    settings.fax ? `Fax: ${settings.fax}` : '',
+    settings.email ? `E-Mail: ${settings.email}` : '',
+    settings.website ? `Website: ${settings.website}` : '',
+  ].filter(Boolean);
 
   return (
     <article id={id} className="po-document">
       <div className="po-header-image-container">
-        {resolveSettingsLogoSrc(settings) ? (
-          <img className="po-header-image" src={resolveSettingsLogoSrc(settings)!} alt="Company logo" style={{ display: 'block', maxWidth: '100%', maxHeight: '24mm', objectFit: 'contain', borderTop: '0.25mm solid #000', borderLeft: '0.25mm solid #000', borderRight: '0.25mm solid #000', borderBottom: 'none', marginBottom: 0 }} />
+        {uploadedLogoSrc ? (
+          <div
+            className="po-header-letterhead"
+            style={{
+              width: '194mm',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '3mm',
+              padding: '2mm 3mm',
+              borderTop: '0.25mm solid #000',
+              borderLeft: '0.25mm solid #000',
+              borderRight: '0.25mm solid #000',
+              borderBottom: '0.6mm solid #002060',
+              background: '#fff',
+            }}
+          >
+            <div style={{ width: '32mm', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <img
+                src={uploadedLogoSrc}
+                alt={settings.companyName || 'Company logo'}
+                style={{ maxWidth: '32mm', maxHeight: '20mm', objectFit: 'contain', display: 'block' }}
+              />
+            </div>
+            <div style={{ flex: 1, textAlign: 'center', lineHeight: 1.25 }}>
+              <div style={{ fontSize: '13pt', fontWeight: 700, color: '#002060', textTransform: 'uppercase', letterSpacing: '0.3pt' }}>
+                {settings.companyName}
+              </div>
+              {settings.tagline && (
+                <div style={{ fontSize: '8.5pt', fontStyle: 'italic', color: '#b91c1c', marginBottom: '0.6mm' }}>
+                  {settings.tagline}
+                </div>
+              )}
+              {addressLine && <div style={{ fontSize: '8pt' }}>{addressLine}</div>}
+              {cityStateLine && <div style={{ fontSize: '8pt' }}>{cityStateLine}</div>}
+              {contactParts.length > 0 && <div style={{ fontSize: '7.5pt', marginTop: '0.4mm' }}>{contactParts.join('  ')}</div>}
+              {settings.cinNo && <div style={{ fontSize: '7.5pt', fontWeight: 600 }}>CIN NO.: {settings.cinNo}</div>}
+            </div>
+          </div>
         ) : (
           <img className="po-header-image" src="/po/mipl-header.png" alt="Maharshi Industries Private Limited" style={{ width: '100%', display: 'block', borderTop: '0.25mm solid #000', borderLeft: '0.25mm solid #000', borderRight: '0.25mm solid #000', borderBottom: 'none', marginBottom: 0 }} />
         )}
