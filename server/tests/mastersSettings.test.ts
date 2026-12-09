@@ -326,6 +326,10 @@ describe('Phase 6B Vendor/Product Masters and Settings Tests', () => {
     expect(product.hsnCode).toBe('8471');
     expect(await prisma.auditLog.findFirst({ where: { action: 'PRODUCT_CREATED', entityId: product.id } })).toBeTruthy();
 
+    const activeVendor = await prisma.vendor.create({
+      data: { name: 'Product Vendor', code: 'PRODV', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
+
     // Simulate the PO builder auto-fill from the picked product
     const poRes = await request(app)
       .post('/api/purchase-orders')
@@ -333,6 +337,7 @@ describe('Phase 6B Vendor/Product Masters and Settings Tests', () => {
       .send({
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-20',
+        vendorId: activeVendor.id,
         vendorName: 'Product Vendor',
         vendorState: 'Gujarat',
         status: 'Approved',
@@ -490,5 +495,117 @@ describe('Phase 6B Vendor/Product Masters and Settings Tests', () => {
     expect(clearPut.status).toBe(200);
     expect(clearPut.body.data.hasLogo).toBe(false);
     expect(clearPut.body.data.logoUrl).toBeNull();
+  });
+
+  it('fix 2: enforces active products on create/line edits and active vendor (by vendorId or GSTIN) on finalise, leaving old POs untouched', async () => {
+    const admin = await createAndLoginUser({
+      name: 'Fix2 Admin',
+      email: 'fix2-enforce@test.local',
+      isAdmin: true,
+    });
+
+    const activeProduct = await prisma.product.create({
+      data: { code: 'F2-ACT', name: 'Active Sensor', unit: 'Pcs', standardRate: 500, taxPercent: 18, isActive: true },
+    });
+    const inactiveProduct = await prisma.product.create({
+      data: { code: 'F2-INACT', name: 'Retired Cable', unit: 'Mtr', standardRate: 100, taxPercent: 18, isActive: false },
+    });
+
+    const activeVendor = await prisma.vendor.create({
+      data: { name: 'Active Sup', code: 'F2-V-ACT', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
+    const inactiveVendor = await prisma.vendor.create({
+      data: { name: 'Inactive Sup', code: 'F2-V-INACT', gstin: '27FSQPK8765M1ZI', state: 'Maharashtra', stateCode: '27', status: 'Inactive' },
+    });
+
+    // 1. Create PO with inactive productId is rejected 400
+    const badProdCreate = await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', admin.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-20',
+        vendorId: activeVendor.id,
+        vendorName: activeVendor.name,
+        status: 'Draft',
+        items: [{ productId: inactiveProduct.id, description: 'Retired Cable', qty: 1, rate: 100, taxPercent: 18 }],
+      });
+    expect(badProdCreate.status).toBe(400);
+    expect(badProdCreate.body.error).toMatch(/inactive/i);
+
+    // 2. Create draft PO with active productId, then try adding/switching to inactive productId -> 400
+    const draftRes = await request(app)
+      .post('/api/purchase-orders')
+      .set('Cookie', admin.cookie)
+      .send({
+        poDate: '2026-12-08',
+        dateOfSupply: '2026-12-20',
+        vendorName: 'Typed Active Sup',
+        vendorState: 'Gujarat',
+        status: 'Draft',
+        items: [{ productId: activeProduct.id, description: 'Active Sensor', qty: 2, rate: 500, taxPercent: 18 }],
+      });
+    expect(draftRes.status).toBe(201);
+    const draft = draftRes.body.data;
+
+    const addInactiveLine = await request(app)
+      .put(`/api/purchase-orders/${draft.id}`)
+      .set('Cookie', admin.cookie)
+      .send({
+        items: [
+          { productId: activeProduct.id, description: 'Active Sensor', qty: 2, rate: 500, taxPercent: 18 },
+          { productId: inactiveProduct.id, description: 'Retired Cable', qty: 1, rate: 100, taxPercent: 18 },
+        ],
+      });
+    expect(addInactiveLine.status).toBe(400);
+    expect(addInactiveLine.body.error).toMatch(/inactive/i);
+
+    // 3. Finalise without vendorId & without matching active vendor GSTIN -> blocked 400
+    const noVendorFinalise = await request(app)
+      .put(`/api/purchase-orders/${draft.id}`)
+      .set('Cookie', admin.cookie)
+      .send({ status: 'Approved', vendorState: 'Gujarat' });
+    expect(noVendorFinalise.status).toBe(400);
+
+    // 4. Finalise without vendorId & with lowercase GSTIN of an INACTIVE vendor -> blocked 400
+    const inactiveGstinFinalise = await request(app)
+      .put(`/api/purchase-orders/${draft.id}`)
+      .set('Cookie', admin.cookie)
+      .send({ status: 'Approved', vendorGstNo: '27fsqpk8765m1zi', vendorState: 'Maharashtra' });
+    expect(inactiveGstinFinalise.status).toBe(400);
+    expect(inactiveGstinFinalise.body.error).toMatch(/inactive/i);
+
+    // 5. Finalise without vendorId & with lowercase GSTIN of an ACTIVE vendor -> succeeds & links vendorId
+    const okGstinFinalise = await request(app)
+      .put(`/api/purchase-orders/${draft.id}`)
+      .set('Cookie', admin.cookie)
+      .send({ status: 'Approved', vendorGstNo: '24aaacr8890p1z1', vendorState: 'Gujarat' });
+    expect(okGstinFinalise.status).toBe(200);
+    expect(okGstinFinalise.body.data.vendorId).toBe(activeVendor.id);
+    expect(okGstinFinalise.body.data.poNumber).toMatch(/^MIPL\/PO\//);
+
+    // 6. Existing/old POs stay untouched even after product/vendor deactivation
+    await prisma.product.update({ where: { id: activeProduct.id }, data: { isActive: false } });
+    await prisma.vendor.update({ where: { id: activeVendor.id }, data: { status: 'Inactive' } });
+
+    const legacyUnlinked = await prisma.purchaseOrder.create({
+      data: {
+        poNumber: 'MIPL/PO/2025-26/GEN/998',
+        poDate: '2026-01-10',
+        dateOfSupply: '2026-01-20',
+        vendorName: 'Legacy Supplier',
+        vendorState: 'Gujarat',
+        subtotal: 500,
+        taxRate: 18,
+        taxAmount: 90,
+        grandTotal: 590,
+        status: 'Approved',
+        createdById: admin.user.id,
+        createdByName: admin.user.name,
+        items: { create: [{ srNo: 1, productId: activeProduct.id, description: 'Old Line', qty: 1, unit: 'Pcs', rate: 500, taxPercent: 18, total: 500 }] },
+      },
+    });
+    expect((await request(app).get(`/api/purchase-orders/${legacyUnlinked.id}`).set('Cookie', admin.cookie)).status).toBe(200);
+    expect((await request(app).put(`/api/purchase-orders/${legacyUnlinked.id}`).set('Cookie', admin.cookie).send({ notes: 'Still works' })).status).toBe(200);
   });
 });

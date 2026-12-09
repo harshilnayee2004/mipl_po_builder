@@ -83,6 +83,9 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
     await prisma.projectMember.create({
       data: { projectId: project.id, userId: editor.user.id, role: 'EDITOR' },
     });
+    const vendor = await prisma.vendor.create({
+      data: { name: 'Marine Supply Co', code: 'GRN-V1', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
 
     // Draft PO cannot receive goods yet
     const draftRes = await request(app)
@@ -92,6 +95,7 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-20',
         projectId: project.id,
+        vendorId: vendor.id,
         vendorName: 'Marine Supply Co',
         vendorState: 'Gujarat',
         status: 'Draft',
@@ -274,6 +278,9 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
     await prisma.projectMember.create({
       data: { projectId: project.id, userId: viewer.user.id, role: 'VIEWER' },
     });
+    const activeVendor = await prisma.vendor.create({
+      data: { name: 'Vendor P', code: 'GRN-V2', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
 
     // Finalised Project PO
     const projPoRes = await request(app)
@@ -283,6 +290,7 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-18',
         projectId: project.id,
+        vendorId: activeVendor.id,
         vendorName: 'Vendor P',
         vendorState: 'Gujarat',
         status: 'Approved',
@@ -319,6 +327,7 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
       .send({
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-18',
+        vendorId: activeVendor.id,
         vendorName: 'Vendor G',
         vendorState: 'Gujarat',
         status: 'Approved',
@@ -445,6 +454,9 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
     await prisma.projectMember.create({
       data: { projectId: project.id, userId: editor.user.id, role: 'EDITOR' },
     });
+    const lockVendor = await prisma.vendor.create({
+      data: { name: 'Lock Vendor', code: 'GRN-LOCKV', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
 
     const createRes = await request(app)
       .post('/api/purchase-orders')
@@ -453,6 +465,7 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-20',
         projectId: project.id,
+        vendorId: lockVendor.id,
         vendorName: 'Lock Vendor',
         vendorState: 'Gujarat',
         status: 'Draft',
@@ -543,6 +556,9 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
     await prisma.projectMember.create({
       data: { projectId: project.id, userId: editor.user.id, role: 'EDITOR' },
     });
+    const statusVendor = await prisma.vendor.create({
+      data: { name: 'Status Vendor', code: 'GRN-STATV', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
 
     const createRes = await request(app)
       .post('/api/purchase-orders')
@@ -551,6 +567,7 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-20',
         projectId: project.id,
+        vendorId: statusVendor.id,
         vendorName: 'Status Vendor',
         vendorState: 'Gujarat',
         status: 'Approved',
@@ -658,12 +675,16 @@ describe('Phase 4 Goods Received, Stock Ledger, and Low Stock Tests', () => {
 
     // GET /:id/receipts uses the same access check as GET /:id:
     // an IMS-only user (no PO access) is denied both, a PO user can read both.
+    const rVendor = await prisma.vendor.create({
+      data: { name: 'Receipts Vendor', code: 'GRN-RV', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
     const poRes = await request(app)
       .post('/api/purchase-orders')
       .set('Cookie', admin.cookie)
       .send({
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-20',
+        vendorId: rVendor.id,
         vendorName: 'Receipts Vendor',
         vendorState: 'Gujarat',
         status: 'Approved',

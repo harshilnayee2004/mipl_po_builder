@@ -127,6 +127,9 @@ describe('Phase 5 Fix-up Tests', () => {
 
   it('fix 1: a newly finalised PO is marked gstSplitStored with numeric splits', async () => {
     const editor = await createAndLoginUser({ name: 'Fix Editor', email: 'fix1-new@test.local' });
+    const gjVendor = await prisma.vendor.create({
+      data: { name: 'Gujarat Vendor', code: 'FX1-GJV', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
 
     const res = await request(app)
       .post('/api/purchase-orders')
@@ -134,6 +137,7 @@ describe('Phase 5 Fix-up Tests', () => {
       .send({
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-20',
+        vendorId: gjVendor.id,
         vendorName: 'Gujarat Vendor',
         vendorState: 'Gujarat',
         status: 'Approved',
@@ -148,6 +152,9 @@ describe('Phase 5 Fix-up Tests', () => {
 
   it('fix 2: editing notes with unchanged lines on a finalised PO does not recalculate totals or taxType', async () => {
     const editor = await createAndLoginUser({ name: 'Fix2 Editor', email: 'fix2-editor@test.local' });
+    const gjVendor = await prisma.vendor.create({
+      data: { name: 'Gujarat Vendor', code: 'FX2-GJV', gstin: '', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
 
     const createRes = await request(app)
       .post('/api/purchase-orders')
@@ -155,6 +162,7 @@ describe('Phase 5 Fix-up Tests', () => {
       .send({
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-20',
+        vendorId: gjVendor.id,
         vendorName: 'Gujarat Vendor',
         vendorState: 'Gujarat',
         status: 'Approved',
@@ -208,12 +216,16 @@ describe('Phase 5 Fix-up Tests', () => {
 
   it('fix 2: PUT finalise without items writes per-line GST splits', async () => {
     const editor = await createAndLoginUser({ name: 'Fix2 Editor', email: 'fix2-finalise@test.local' });
+    const gjVendor = await prisma.vendor.create({
+      data: { name: 'Gujarat Vendor', code: 'FX2-GJV2', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
 
     const draft = await prisma.purchaseOrder.create({
       data: {
         poNumber: 'TMP/PO/2026-27/99999',
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-20',
+        vendorId: gjVendor.id,
         vendorName: 'Gujarat Vendor',
         vendorState: 'Gujarat',
         subtotal: 2000,

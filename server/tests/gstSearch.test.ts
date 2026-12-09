@@ -70,6 +70,9 @@ describe('Phase 5 GST Split and Inventory Search Tests', () => {
 
   it('intra-state 18% splits into CGST 9% + SGST 9%', async () => {
     const editor = await createAndLoginUser({ name: 'GST Editor', email: 'gst-intra@test.local' });
+    const v = await prisma.vendor.create({
+      data: { name: 'Gujarat Vendor', code: 'GST-GJ1', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
 
     const res = await request(app)
       .post('/api/purchase-orders')
@@ -77,6 +80,7 @@ describe('Phase 5 GST Split and Inventory Search Tests', () => {
       .send({
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-20',
+        vendorId: v.id,
         vendorName: 'Gujarat Vendor',
         vendorState: 'Gujarat',
         status: 'Approved',
@@ -101,6 +105,9 @@ describe('Phase 5 GST Split and Inventory Search Tests', () => {
 
   it('inter-state 18% is fully IGST (vendor state resolved from GSTIN)', async () => {
     const editor = await createAndLoginUser({ name: 'GST Editor', email: 'gst-inter@test.local' });
+    await prisma.vendor.create({
+      data: { name: 'Maharashtra Vendor', code: 'GST-MH1', gstin: '27FSQPK8765M1ZI', state: 'Maharashtra', stateCode: '27', status: 'Active' },
+    });
 
     const res = await request(app)
       .post('/api/purchase-orders')
@@ -130,6 +137,9 @@ describe('Phase 5 GST Split and Inventory Search Tests', () => {
 
   it('mixed per-line GST rates (0/5/12/18/28) split correctly', async () => {
     const editor = await createAndLoginUser({ name: 'GST Editor', email: 'gst-mixed@test.local' });
+    const v = await prisma.vendor.create({
+      data: { name: 'Gujarat Vendor', code: 'GST-GJ2', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
 
     const res = await request(app)
       .post('/api/purchase-orders')
@@ -137,6 +147,7 @@ describe('Phase 5 GST Split and Inventory Search Tests', () => {
       .send({
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-20',
+        vendorId: v.id,
         vendorName: 'Gujarat Vendor',
         vendorState: 'Gujarat',
         status: 'Approved',
@@ -167,6 +178,9 @@ describe('Phase 5 GST Split and Inventory Search Tests', () => {
 
   it('rounds per-line GST amounts to 2 decimals', async () => {
     const editor = await createAndLoginUser({ name: 'GST Editor', email: 'gst-round@test.local' });
+    const v = await prisma.vendor.create({
+      data: { name: 'Gujarat Vendor', code: 'GST-GJ3', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
 
     const res = await request(app)
       .post('/api/purchase-orders')
@@ -174,6 +188,7 @@ describe('Phase 5 GST Split and Inventory Search Tests', () => {
       .send({
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-20',
+        vendorId: v.id,
         vendorName: 'Gujarat Vendor',
         vendorState: 'Gujarat',
         status: 'Approved',
@@ -251,11 +266,14 @@ describe('Phase 5 GST Split and Inventory Search Tests', () => {
       .set('Cookie', editor.cookie);
     expect(afterRes.body.data.status).toBe('Draft');
 
-    //Supplying the vendor state lets the same finalise succeed with splits
+    //Supplying the vendor state + active vendor lets the same finalise succeed with splits
+    const activeV = await prisma.vendor.create({
+      data: { name: 'Stateless Vendor', code: 'GST-STATV', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
     const okRes = await request(app)
       .put(`/api/purchase-orders/${po.id}`)
       .set('Cookie', editor.cookie)
-      .send({ status: 'Approved', vendorState: 'Gujarat' });
+      .send({ status: 'Approved', vendorId: activeV.id, vendorState: 'Gujarat' });
     expect(okRes.status).toBe(200);
     expect(okRes.body.data.taxType).toBe('INTRA');
     expect(okRes.body.data.cgstAmount).toBe(9);
@@ -264,6 +282,9 @@ describe('Phase 5 GST Split and Inventory Search Tests', () => {
 
   it('stores the GST split when finalising via PATCH status', async () => {
     const editor = await createAndLoginUser({ name: 'GST Editor', email: 'gst-patch@test.local' });
+    const kaV = await prisma.vendor.create({
+      data: { name: 'Karnataka Vendor', code: 'GST-KAV', gstin: '29ABCDE1234F1Z5', state: 'Karnataka', stateCode: '29', status: 'Active' },
+    });
 
     const draftRes = await request(app)
       .post('/api/purchase-orders')
@@ -271,6 +292,7 @@ describe('Phase 5 GST Split and Inventory Search Tests', () => {
       .send({
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-20',
+        vendorId: kaV.id,
         vendorName: 'Karnataka Vendor',
         vendorState: 'Karnataka',
         status: 'Draft',

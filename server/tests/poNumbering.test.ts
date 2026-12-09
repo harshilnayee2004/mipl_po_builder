@@ -117,6 +117,10 @@ describe('Phase 3 PO Numbering Service Tests', () => {
       },
     });
 
+    const vendor = await prisma.vendor.create({
+      data: { name: 'Test Vendor', code: 'NUM-V1', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
+
     // 1. Draft keeps TMP/PO/... even if browser tries passing a fake real PO number
     const draftRes = await request(app)
       .post('/api/purchase-orders')
@@ -125,6 +129,7 @@ describe('Phase 3 PO Numbering Service Tests', () => {
         poNumber: 'MIPL/PO/2026-27/GEN/999',
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-18',
+        vendorId: vendor.id,
         vendorName: 'Test Vendor',
         vendorState: 'Gujarat',
         status: 'Draft',
@@ -179,6 +184,7 @@ describe('Phase 3 PO Numbering Service Tests', () => {
       .send({
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-18',
+        vendorId: vendor.id,
         vendorName: 'Test Vendor 2',
         vendorState: 'Gujarat',
         status: 'Approved',
@@ -195,6 +201,7 @@ describe('Phase 3 PO Numbering Service Tests', () => {
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-18',
         projectId: project.id,
+        vendorId: vendor.id,
         vendorName: 'Project Vendor',
         vendorState: 'Gujarat',
         status: 'Approved',
@@ -246,12 +253,16 @@ describe('Phase 3 PO Numbering Service Tests', () => {
     expect(numbers).toContain(importedLegacyNumber);
 
     // Next finalised GEN PO skips past 007 -> 008
+    const newVendor = await prisma.vendor.create({
+      data: { name: 'New Vendor', code: 'NUM-NEWV', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
     const nextRes = await request(app)
       .post('/api/purchase-orders')
       .set('Cookie', buyer.cookie)
       .send({
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-18',
+        vendorId: newVendor.id,
         vendorName: 'New Vendor',
         vendorState: 'Gujarat',
         status: 'Approved',
@@ -264,6 +275,9 @@ describe('Phase 3 PO Numbering Service Tests', () => {
   it('assigns 20 unique sequential PO numbers under 20 concurrent finalisations', async () => {
     const buyer = await createAndLoginUser();
     const fy = getIndianFiscalYear(new Date());
+    const concVendor = await prisma.vendor.create({
+      data: { name: 'Concurrent Vendor', code: 'NUM-CONCV', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
 
     const responses = await Promise.all(
       Array.from({ length: 20 }, (_, i) =>
@@ -274,6 +288,7 @@ describe('Phase 3 PO Numbering Service Tests', () => {
             poDate: '2026-12-08',
             dateOfSupply: '2026-12-18',
             projectCode: 'CONCUR',
+            vendorId: concVendor.id,
             vendorName: `Concurrent Vendor ${i + 1}`,
             vendorState: 'Gujarat',
             status: 'Approved',

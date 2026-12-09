@@ -19,7 +19,7 @@ import {
 } from '../services/poNumberService';
 import { createGoodsReceiptForPO } from '../services/goodsReceiptService';
 import { StockLedgerError } from '../services/stockLedgerService';
-import { resolveStateCode, resolveTaxType, validateAndDeriveStateCode } from '../utils/gst';
+import { normalizeGstin, resolveStateCode, resolveTaxType, validateAndDeriveStateCode } from '../utils/gst';
 import { recordAudit, getClientIp } from '../services/auditService';
 
 const router = Router();
@@ -175,6 +175,91 @@ async function resolvePoTaxContext(input: {
 const VENDOR_STATE_REQUIRED_ERROR =
   'Vendor state is required to finalise this Purchase Order: GST treatment (CGST/SGST or IGST) cannot be determined without the vendor state or GSTIN';
 
+async function validateProductReferences(
+  items: Array<{ productId?: string | null; srNo?: number; description?: string; qty?: number; unit?: string; rate?: number; discountPercent?: number; taxPercent?: number; hsnCode?: string }>,
+  existingItems?: Array<{ productId?: string | null; srNo: number; description: string; qty: any; unit: string; rate: any; discountPercent: any; taxPercent: any; hsnCode?: string | null }>
+): Promise<string | null> {
+  const idsToCheck = new Set<string>();
+  for (let i = 0; i < items.length; i++) {
+    const pid = (items[i].productId || '').trim();
+    if (!pid) continue;
+    if (!existingItems) {
+      idsToCheck.add(pid);
+    } else {
+      const orig = existingItems[i];
+      const changed =
+        !orig ||
+        (orig.productId ?? null) !== pid ||
+        items[i].description?.trim() !== orig.description ||
+        Number(items[i].qty) !== Number(orig.qty) ||
+        (items[i].unit ?? 'Pcs') !== orig.unit ||
+        Number(items[i].rate) !== Number(orig.rate) ||
+        Number(items[i].discountPercent ?? 0) !== Number(orig.discountPercent) ||
+        Number(items[i].taxPercent ?? 18) !== Number(orig.taxPercent) ||
+        (items[i].hsnCode ?? '') !== (orig.hsnCode || '');
+      if (changed) idsToCheck.add(pid);
+    }
+  }
+  if (idsToCheck.size === 0) return null;
+
+  const products = await prisma.product.findMany({
+    where: { id: { in: [...idsToCheck] } },
+    select: { id: true, name: true, isActive: true },
+  });
+  const byId = new Map(products.map((p) => [p.id, p]));
+  for (const pid of idsToCheck) {
+    const prod = byId.get(pid);
+    if (!prod) {
+      return `Referenced productId '${pid}' does not exist`;
+    }
+    if (!prod.isActive) {
+      return `Product "${prod.name}" is inactive and cannot be added to a Purchase Order`;
+    }
+  }
+  return null;
+}
+
+async function resolveAndValidateVendorForFinalise(input: {
+  resolvedVendorId: string | null;
+  vendorRecord: { id: string; name: string; status: string; state: string; stateCode: string; gstin: string } | null;
+  vendorGstNo: string;
+}): Promise<
+  | { error: string; vendorId?: never; vendorRecord?: never }
+  | { error?: never; vendorId: string; vendorRecord: { id: string; name: string; status: string; state: string; stateCode: string; gstin: string } }
+> {
+  if (input.resolvedVendorId && input.vendorRecord) {
+    if (input.vendorRecord.status === 'Inactive') {
+      return {
+        error: `Vendor "${input.vendorRecord.name}" is inactive and cannot be used to finalise a Purchase Order`,
+      };
+    }
+    return { vendorId: input.vendorRecord.id, vendorRecord: input.vendorRecord };
+  }
+
+  const normalized = normalizeGstin(input.vendorGstNo);
+  if (!normalized) {
+    return {
+      error: 'Finalising without selecting a vendor requires a GSTIN matching an active vendor',
+    };
+  }
+
+  const matches = await prisma.vendor.findMany({
+    where: { gstin: { equals: normalized, mode: 'insensitive' } },
+  });
+  const activeMatch = matches.find((v) => v.status === 'Active');
+  if (activeMatch) {
+    return { vendorId: activeMatch.id, vendorRecord: activeMatch };
+  }
+  if (matches.length > 0) {
+    return {
+      error: `Vendor "${matches[0].name}" (${matches[0].gstin}) is inactive and cannot be used to finalise a Purchase Order`,
+    };
+  }
+  return {
+    error: `No active vendor matches GSTIN ${normalized}; select an active vendor or register one before finalising`,
+  };
+}
+
 // Phase 6A step 4: compact PO snapshot for audit before/after payloads
 function poAuditSnapshot(po: any) {
   return {
@@ -309,9 +394,9 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
     const data = parsed.data;
     const actorName = req.user!.name || req.user!.email;
 
-    // Resolve vendorId if provided; verify it exists or set null if unknown mock id
+    // Resolve vendorId if provided; reject inactive or missing vendor
     let resolvedVendorId: string | null = null;
-    let vendorRecord: { state?: string | null; stateCode?: string | null; gstin?: string | null } | null = null;
+    let vendorRecord: { id: string; name: string; status: string; state: string; stateCode: string; gstin: string } | null = null;
     if (data.vendorId) {
       const existingVendor = await prisma.vendor.findUnique({ where: { id: data.vendorId } });
       if (!existingVendor) {
@@ -327,6 +412,13 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
       vendorRecord = existingVendor;
     }
 
+    // Phase 6B fix 2: reject inactive productId on PO create
+    const productError = await validateProductReferences(data.items);
+    if (productError) {
+      res.status(400).json({ success: false, error: productError });
+      return;
+    }
+
     // Phase 5 fix 3: reject unknown vendor states / GSTIN-state mismatches
     if ((data.vendorState || '').trim() || (data.vendorGstNo || '').trim()) {
       const stateCheck = validateAndDeriveStateCode({
@@ -340,6 +432,21 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
     }
 
     const isFinalisingCreate = data.status !== 'Draft' && data.status !== 'Cancelled';
+    // Phase 6B fix 2: when finalising without vendorId, match active vendor by GSTIN (case-insensitive)
+    if (isFinalisingCreate && !resolvedVendorId && (data.vendorGstNo || '').trim()) {
+      const vendorMatch = await resolveAndValidateVendorForFinalise({
+        resolvedVendorId: null,
+        vendorRecord: null,
+        vendorGstNo: data.vendorGstNo,
+      });
+      if (vendorMatch.error) {
+        res.status(400).json({ success: false, error: vendorMatch.error });
+        return;
+      }
+      resolvedVendorId = vendorMatch.vendorId;
+      vendorRecord = vendorMatch.vendorRecord;
+    }
+
     const taxContext = await resolvePoTaxContext({
       companyState: data.state,
       companyStateCode: data.stateCode,
@@ -352,6 +459,20 @@ router.post('/', async (req: AuthRequest, res: Response, next: NextFunction) => 
     if (isFinalisingCreate && !taxContext.taxType) {
       res.status(400).json({ success: false, error: VENDOR_STATE_REQUIRED_ERROR });
       return;
+    }
+
+    if (isFinalisingCreate) {
+      const vendorFinaliseCheck = await resolveAndValidateVendorForFinalise({
+        resolvedVendorId,
+        vendorRecord,
+        vendorGstNo: data.vendorGstNo,
+      });
+      if (vendorFinaliseCheck.error) {
+        res.status(400).json({ success: false, error: vendorFinaliseCheck.error });
+        return;
+      }
+      resolvedVendorId = vendorFinaliseCheck.vendorId;
+      vendorRecord = vendorFinaliseCheck.vendorRecord;
     }
 
     const financials = calculatePOFinancials(data.items, data.taxRate, {
@@ -585,6 +706,15 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
       }
     }
 
+    // Phase 6B fix 2: reject inactive productId when adding or changing PO lines
+    if (data.items !== undefined && !hasGoodsReceipts && submittedItemsChanged) {
+      const productError = await validateProductReferences(data.items, existing.items);
+      if (productError) {
+        res.status(400).json({ success: false, error: productError });
+        return;
+      }
+    }
+
     const itemsSource = hasGoodsReceipts
       ? existing.items.map((item) => ({
           productId: item.productId,
@@ -632,9 +762,25 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
       }
     }
 
-    const vendorRecordForTax = resolvedVendorId
+    let vendorRecordForTax = resolvedVendorId
       ? await prisma.vendor.findUnique({ where: { id: resolvedVendorId } })
       : null;
+
+    const effectivePutVendorGst = (data.vendorGstNo || '').trim() || existing.vendorGstNo || '';
+    if (isFinalising && !resolvedVendorId && effectivePutVendorGst) {
+      const vendorMatch = await resolveAndValidateVendorForFinalise({
+        resolvedVendorId: null,
+        vendorRecord: null,
+        vendorGstNo: effectivePutVendorGst,
+      });
+      if (vendorMatch.error) {
+        res.status(400).json({ success: false, error: vendorMatch.error });
+        return;
+      }
+      resolvedVendorId = vendorMatch.vendorId;
+      vendorRecordForTax = vendorMatch.vendorRecord as any;
+    }
+
     const taxContext = await resolvePoTaxContext({
       // Note: the partial update schema injects '' defaults for omitted
       // fields, so empty strings must fall back to the stored values.
@@ -648,6 +794,20 @@ router.put('/:id', async (req: AuthRequest, res: Response, next: NextFunction) =
     if (isFinalising && !taxContext.taxType) {
       res.status(400).json({ success: false, error: VENDOR_STATE_REQUIRED_ERROR });
       return;
+    }
+
+    if (isFinalising) {
+      const vendorFinaliseCheck = await resolveAndValidateVendorForFinalise({
+        resolvedVendorId,
+        vendorRecord: vendorRecordForTax as any,
+        vendorGstNo: effectivePutVendorGst,
+      });
+      if (vendorFinaliseCheck.error) {
+        res.status(400).json({ success: false, error: vendorFinaliseCheck.error });
+        return;
+      }
+      resolvedVendorId = vendorFinaliseCheck.vendorId;
+      vendorRecordForTax = vendorFinaliseCheck.vendorRecord as any;
     }
 
     // Phase 5 fix 2: no silent recalculation. For a non-Draft PO the GST
@@ -886,10 +1046,24 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
     // Phase 5 step 2: finalising via PATCH also requires a known vendor
     // state, and stores the server-calculated GST split on the PO/lines.
     let taxContext: Awaited<ReturnType<typeof resolvePoTaxContext>> | null = null;
+    let resolvedPatchVendorId: string | null = existing.vendorId;
     if (isFinalising) {
-      const vendorRecordForTax = existing.vendorId
+      let vendorRecordForTax = existing.vendorId
         ? await prisma.vendor.findUnique({ where: { id: existing.vendorId } })
         : null;
+      if (!resolvedPatchVendorId && (existing.vendorGstNo || '').trim()) {
+        const vendorMatch = await resolveAndValidateVendorForFinalise({
+          resolvedVendorId: null,
+          vendorRecord: null,
+          vendorGstNo: existing.vendorGstNo,
+        });
+        if (vendorMatch.error) {
+          res.status(400).json({ success: false, error: vendorMatch.error });
+          return;
+        }
+        resolvedPatchVendorId = vendorMatch.vendorId;
+        vendorRecordForTax = vendorMatch.vendorRecord as any;
+      }
       taxContext = await resolvePoTaxContext({
         companyState: existing.state,
         companyStateCode: existing.stateCode,
@@ -901,6 +1075,16 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
         res.status(400).json({ success: false, error: VENDOR_STATE_REQUIRED_ERROR });
         return;
       }
+      const vendorFinaliseCheck = await resolveAndValidateVendorForFinalise({
+        resolvedVendorId: resolvedPatchVendorId,
+        vendorRecord: vendorRecordForTax as any,
+        vendorGstNo: existing.vendorGstNo,
+      });
+      if (vendorFinaliseCheck.error) {
+        res.status(400).json({ success: false, error: vendorFinaliseCheck.error });
+        return;
+      }
+      resolvedPatchVendorId = vendorFinaliseCheck.vendorId;
     }
     const actionType = isFinalising
       ? 'Finalised'
@@ -959,6 +1143,7 @@ router.patch('/:id/status', async (req: AuthRequest, res: Response, next: NextFu
           taxType: financials.taxType,
           vendorStateCode: taxContext.vendorStateCode,
           // Phase 5 fix 4: snapshot record-resolved vendor state/GSTIN
+          vendorId: resolvedPatchVendorId,
           vendorState: taxContext.vendorState,
           vendorGstNo: taxContext.vendorGstin,
           gstSplitStored: true,

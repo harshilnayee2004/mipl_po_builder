@@ -1081,6 +1081,46 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                   >
                     <div className="p-4 space-y-3 text-xs">
 
+                      <div>
+                        <label htmlFor="po-vendor-picker" className="block text-[11px] font-medium text-slate-500 mb-1">
+                          Select Active Vendor (Auto-fill)
+                        </label>
+                        <select
+                          id="po-vendor-picker"
+                          value={vendorId}
+                          onChange={(e) => {
+                            const selectedId = e.target.value;
+                            setVendorId(selectedId);
+                            const v = vendors.find((item) => item.id === selectedId);
+                            if (v) {
+                              setPartyName(v.name);
+                              setContactPerson(v.contactPerson || '');
+                              setPartyMobile(v.phone || '');
+                              setPartyEmail(v.email || '');
+                              setPartyAddress(v.address || '');
+                              setPartyGstNo(v.gstin || '');
+                              setPartyState(v.state || '');
+                              setFieldErrors((p) => ({
+                                ...p,
+                                vendorName: undefined,
+                                vendorState: undefined,
+                                vendorGstNo: undefined,
+                              }));
+                            }
+                          }}
+                          className="w-full h-8 text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2 shadow-2xs"
+                        >
+                          <option value="">Custom / Match by GSTIN…</option>
+                          {vendors
+                            .filter((v) => v.status !== 'Inactive')
+                            .map((v) => (
+                              <option key={v.id} value={v.id}>
+                                {v.name}
+                                {v.gstin ? ` (${v.gstin})` : ''}
+                              </option>
+                            ))}
+                        </select>
+                      </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <div>

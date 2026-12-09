@@ -267,6 +267,10 @@ describe('Phase 6A Hardening and Audit Log Tests', () => {
       data: { projectId: project.id, userId: editor.user.id, role: 'EDITOR' },
     });
 
+    const vendor = await prisma.vendor.create({
+      data: { name: 'Audit Vendor', code: 'AUDV', gstin: '24AAACR8890P1Z1', state: 'Gujarat', stateCode: '24', status: 'Active' },
+    });
+
     // Draft PO then finalise via PUT
     const draftRes = await request(app)
       .post('/api/purchase-orders')
@@ -275,6 +279,7 @@ describe('Phase 6A Hardening and Audit Log Tests', () => {
         poDate: '2026-12-08',
         dateOfSupply: '2026-12-20',
         projectId: project.id,
+        vendorId: vendor.id,
         vendorName: 'Audit Vendor',
         vendorState: 'Gujarat',
         status: 'Draft',
