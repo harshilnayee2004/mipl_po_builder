@@ -19,12 +19,13 @@ import {
   UserCheck,
   X,
   Save,
-  CheckCircle2
+  CheckCircle2,
+  AlertCircle
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { PurchaseOrder, POItem, POStatus } from '../types';
 import { Input, Select, DatePicker, Textarea, ConfirmDialog } from '../components/ui';
-import { numberToWordsIndian } from '../utils/formatters';
+import { formatCurrency, formatDate, numberToWordsIndian } from '../utils/formatters';
 import { GST_RATE_OPTIONS, GST_STATE_OPTIONS, calculateTaxPreview, resolvePreviewTaxType, stateCodeForStateName } from '../utils/gst';
 import { PurchaseOrderDocument } from '../components/po/PurchaseOrderDocument';
 import { exportPOToPDF, printPODocument } from '../utils/pdfExport';
@@ -117,6 +118,14 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
   const [isExportingPDF, setIsExportingPDF] = useState<boolean>(false);
   const [savingAction, setSavingAction] = useState<'draft' | 'finalise' | null>(null);
+  const savingRef = useRef(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    vendorName?: string;
+    vendorState?: string;
+    vendorGstNo?: string;
+    items?: string;
+  }>({});
   const [isDirty, setIsDirty] = useState<boolean>(false);
   const [showReminderSetup, setShowReminderSetup] = useState<boolean>(false);
   const [showCompanyDetails, setShowCompanyDetails] = useState<boolean>(false);
@@ -360,13 +369,25 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
   // Explicit Save PO to Database (Draft or Approved/Finalised)
   const handleSavePO = async (targetStatus: Extract<POStatus, 'Draft' | 'Approved'>): Promise<PurchaseOrder | null> => {
+    if (savingRef.current) return null;
+    setFormError(null);
+    setFieldErrors({});
+
     if (!partyName.trim()) {
-      showToast('Please enter a Vendor / Party Name before saving.', 'warning');
+      const msg = 'Vendor / Party Name is required before saving.';
+      setFieldErrors({ vendorName: msg });
+      setFormError(msg);
+      setOpenSections((prev) => ({ ...prev, party: true }));
+      showToast(msg, 'warning');
       return null;
     }
 
     if (targetStatus === 'Approved' && !partyState.trim() && !partyGstNo.trim()) {
-      showToast('Vendor state is required to finalise: GST treatment (CGST/SGST or IGST) cannot be determined without it.', 'warning');
+      const msg = 'Vendor state is required to finalise: GST treatment (CGST/SGST or IGST) cannot be determined without it.';
+      setFieldErrors({ vendorState: msg });
+      setFormError(msg);
+      setOpenSections((prev) => ({ ...prev, party: true }));
+      showToast(msg, 'warning');
       return null;
     }
 
@@ -379,11 +400,16 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
       .filter((item) => item.description.length > 0);
 
     if (sanitizedItems.length === 0) {
-      showToast('Please enter a description for at least one line item before saving.', 'warning');
+      const msg = 'Please enter a description for at least one line item before saving.';
+      setFieldErrors({ items: msg });
+      setFormError(msg);
+      setOpenSections((prev) => ({ ...prev, products: true }));
+      showToast(msg, 'warning');
       return null;
     }
 
     const actionKind = targetStatus === 'Draft' ? 'draft' : 'finalise';
+    savingRef.current = true;
     setSavingAction(actionKind);
 
     try {
@@ -452,9 +478,31 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
       setIsDirty(false);
       onDirtyChange?.(false);
       return saved;
-    } catch {
+    } catch (err: any) {
+      const msg = err?.message || 'Failed to save Purchase Order';
+      const lower = msg.toLowerCase();
+      setFormError(msg);
+      const nextFields: { vendorName?: string; vendorState?: string; vendorGstNo?: string; items?: string } = {};
+      if (lower.includes('gstin') || lower.includes('gst')) {
+        nextFields.vendorGstNo = msg;
+        setOpenSections((prev) => ({ ...prev, party: true }));
+      }
+      if (lower.includes('state') && !lower.includes('gstin')) {
+        nextFields.vendorState = msg;
+        setOpenSections((prev) => ({ ...prev, party: true }));
+      }
+      if (lower.includes('vendor')) {
+        nextFields.vendorName = msg;
+        setOpenSections((prev) => ({ ...prev, party: true }));
+      }
+      if (lower.includes('item') || lower.includes('qty') || lower.includes('rate')) {
+        nextFields.items = msg;
+        setOpenSections((prev) => ({ ...prev, products: true }));
+      }
+      setFieldErrors(nextFields);
       return null;
     } finally {
+      savingRef.current = false;
       setSavingAction(null);
     }
   };
@@ -796,7 +844,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
       {/* Editing PO Banner if currently in edit mode */}
       {editingPoId && (
-        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 px-4 flex items-center justify-between text-xs text-amber-900 animate-in fade-in">
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 px-4 flex items-center justify-between text-xs text-amber-900">
           <div className="flex items-center gap-2">
             <span className="font-bold font-mono bg-amber-200/80 px-2 py-0.5 rounded text-amber-900">{poNumber}</span>
             <span>You are currently editing an existing Purchase Order record.</span>
@@ -815,6 +863,18 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
           >
             <X className="w-3.5 h-3.5" />
             <span>Cancel Editing</span>
+          </button>
+        </div>
+      )}
+
+      {formError && (
+        <div role="alert" className="bg-rose-50 border border-rose-200 rounded-lg p-3 px-4 text-xs text-rose-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{formError}</span>
+          </div>
+          <button type="button" onClick={() => setFormError(null)} className="text-rose-600 hover:text-rose-800 text-[11px] font-medium">
+            Dismiss
           </button>
         </div>
       )}
@@ -842,7 +902,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                 <div className="flex items-center gap-2">
                   {!openSections.general && (
                     <span className="text-[11px] text-slate-400 font-mono">
-                      {poNumber} • {poDate}
+                      {poNumber || 'Draft'} • {formatDate(poDate)}
                     </span>
                   )}
                   {openSections.general ? (
@@ -913,7 +973,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
                         <div>
                           <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                            PO Date :-
+                            PO Date <span className="text-rose-600">*</span>
                           </label>
                           <DatePicker
                             value={poDate}
@@ -925,7 +985,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
 
                         <div>
                           <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                            Date Of Supply :
+                            Date Of Supply
                           </label>
                           <DatePicker
                             value={dateOfSupply}
@@ -1062,15 +1122,23 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <div>
                           <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                            Name :
+                            Name <span className="text-rose-600">*</span>
                           </label>
                           <input
                             type="text"
                             value={partyName}
-                            onChange={(e) => setPartyName(e.target.value)}
+                            onChange={(e) => {
+                              setPartyName(e.target.value);
+                              if (fieldErrors.vendorName) setFieldErrors((p) => ({ ...p, vendorName: undefined }));
+                            }}
                             placeholder="Vendor Name"
-                            className="w-full text-xs font-semibold bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs uppercase"
+                            className={`w-full text-xs font-semibold bg-white text-slate-900 border rounded-md px-2.5 py-1.5 focus:outline-none shadow-2xs uppercase ${
+                              fieldErrors.vendorName ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-slate-400'
+                            }`}
                           />
+                          {fieldErrors.vendorName && (
+                            <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.vendorName}</p>
+                          )}
                         </div>
 
                         <div>
@@ -1129,36 +1197,53 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                           <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                            GST No :
+                            GST No
                           </label>
                           <input
                             type="text"
                             value={partyGstNo}
-                            onChange={(e) => setPartyGstNo(e.target.value)}
+                            onChange={(e) => {
+                              setPartyGstNo(e.target.value);
+                              if (fieldErrors.vendorGstNo) setFieldErrors((p) => ({ ...p, vendorGstNo: undefined }));
+                            }}
                             placeholder="GST Number"
-                            className="w-full text-xs font-mono uppercase bg-white text-slate-900 border border-slate-200 rounded-md px-2.5 py-1.5 focus:border-slate-400 focus:outline-none shadow-2xs"
+                            className={`w-full text-xs font-mono uppercase bg-white text-slate-900 border rounded-md px-2.5 py-1.5 focus:outline-none shadow-2xs ${
+                              fieldErrors.vendorGstNo ? 'border-rose-400 focus:border-rose-500' : 'border-slate-200 focus:border-slate-400'
+                            }`}
                           />
+                          {fieldErrors.vendorGstNo && (
+                            <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.vendorGstNo}</p>
+                          )}
                         </div>
 
                         <div>
                           <label className="block text-[11px] font-medium text-slate-500 mb-1">
-                            State :
+                            State <span className="text-rose-600" title="Required to finalise">*</span>
                           </label>
                           <select
                             value={partyState}
-                            onChange={(e) => setPartyState(e.target.value)}
-                            className="w-full h-8 text-xs bg-white text-slate-900 border border-slate-200 rounded-md px-2 shadow-2xs"
+                            onChange={(e) => {
+                              setPartyState(e.target.value);
+                              if (fieldErrors.vendorState) setFieldErrors((p) => ({ ...p, vendorState: undefined }));
+                            }}
+                            className={`w-full h-8 text-xs bg-white text-slate-900 border rounded-md px-2 shadow-2xs ${
+                              fieldErrors.vendorState ? 'border-rose-400' : 'border-slate-200'
+                            }`}
                           >
                             <option value="">Select state</option>
                             {GST_STATE_OPTIONS.map((s) => (
                               <option key={s.code} value={s.name}>{s.name}</option>
                             ))}
                           </select>
-                          <p className="mt-1 text-[10px] text-slate-400">
-                            {previewVendorStateCode
-                              ? `GST state code: ${previewVendorStateCode} (${previewTaxType === 'INTER' ? 'IGST' : 'CGST + SGST'})`
-                              : 'Required to finalise — determines CGST/SGST vs IGST'}
-                          </p>
+                          {fieldErrors.vendorState ? (
+                            <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.vendorState}</p>
+                          ) : (
+                            <p className="mt-1 text-[10px] text-slate-400">
+                              {previewVendorStateCode
+                                ? `GST state code: ${previewVendorStateCode} (${previewTaxType === 'INTER' ? 'IGST' : 'CGST + SGST'})`
+                                : 'Required to finalise — determines CGST/SGST vs IGST'}
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -1184,7 +1269,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                 <div className="flex items-center gap-2">
                   {!openSections.products && (
                     <span className="text-[11px] font-bold text-slate-900 font-mono">
-                      ₹{grandTotal.toLocaleString('en-IN')}
+                      {formatCurrency(grandTotal)}
                     </span>
                   )}
                   {openSections.products ? (
@@ -1206,6 +1291,12 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                     className="overflow-hidden"
                   >
                     <div className="p-4 space-y-3 text-xs">
+
+                      {fieldErrors.items && (
+                        <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                          {fieldErrors.items}
+                        </div>
+                      )}
 
                       {isLockedAfterReceipt && (
                         <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 px-4 text-xs text-amber-900">
@@ -1321,14 +1412,14 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                                   ))}
                                 </select>
                                 <span className="text-slate-400 font-mono">
-                                  {previewTaxType === 'INTER' ? 'IGST' : 'CGST+SGST'} ₹{(taxPreview.lines[idx]?.taxAmount ?? 0).toFixed(2)}
+                                  {previewTaxType === 'INTER' ? 'IGST' : 'CGST+SGST'} {formatCurrency(taxPreview.lines[idx]?.taxAmount ?? 0)}
                                 </span>
                               </span>
                               <span className="text-slate-400 font-mono">
-                                {item.qty} × ₹{item.rate.toLocaleString('en-IN')}
+                                {item.qty} × {formatCurrency(item.rate)}
                               </span>
                               <span className="font-mono font-semibold text-slate-900">
-                                ₹{(taxPreview.lines[idx]?.total ?? item.qty * item.rate).toLocaleString('en-IN')}
+                                {formatCurrency(taxPreview.lines[idx]?.total ?? item.qty * item.rate)}
                               </span>
                             </div>
 
@@ -1352,32 +1443,32 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                         <div className="bg-slate-50/60 rounded-xl p-3 border border-slate-200/80 w-full sm:w-72 space-y-1.5 text-xs">
                           <div className="flex justify-between text-slate-500">
                             <span>Subtotal:</span>
-                            <span className="font-mono">₹{subtotal.toFixed(2)}</span>
+                            <span className="font-mono">{formatCurrency(subtotal)}</span>
                           </div>
                           {previewTaxType === 'INTER' ? (
                             <div className="flex justify-between text-slate-500">
                               <span>IGST:</span>
-                              <span className="font-mono">₹{igstAmount.toFixed(2)}</span>
+                              <span className="font-mono">{formatCurrency(igstAmount)}</span>
                             </div>
                           ) : (
                             <>
                               <div className="flex justify-between text-slate-500">
                                 <span>CGST:</span>
-                                <span className="font-mono">₹{cgstAmount.toFixed(2)}</span>
+                                <span className="font-mono">{formatCurrency(cgstAmount)}</span>
                               </div>
                               <div className="flex justify-between text-slate-500">
                                 <span>SGST:</span>
-                                <span className="font-mono">₹{sgstAmount.toFixed(2)}</span>
+                                <span className="font-mono">{formatCurrency(sgstAmount)}</span>
                               </div>
                             </>
                           )}
                           <div className="flex justify-between text-slate-400">
                             <span>Round Off:</span>
-                            <span className="font-mono">₹{roundOff.toFixed(2)}</span>
+                            <span className="font-mono">{formatCurrency(roundOff)}</span>
                           </div>
                           <div className="flex justify-between font-bold text-slate-900 border-t border-slate-200/80 pt-1.5 text-sm">
                             <span>Grand Total:</span>
-                            <span className="font-mono">₹{grandTotal.toFixed(2)}</span>
+                            <span className="font-mono">{formatCurrency(grandTotal)}</span>
                           </div>
                         </div>
                       </div>

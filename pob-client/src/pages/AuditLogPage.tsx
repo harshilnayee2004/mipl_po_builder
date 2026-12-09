@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ScrollText, ChevronLeft, ChevronRight, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { auditLogApi, type AuditLogEntry } from '../services/apiService';
+import { formatDateTime } from '../utils/formatters';
 import { LoadingState, EmptyState, ErrorState } from '../components/ui';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
@@ -220,7 +221,7 @@ export const AuditLogPage: React.FC = () => {
                     onClick={() => setExpandedId(expandedId === row.id ? null : row.id)}
                   >
                     <td className="py-2.5 px-3 whitespace-nowrap text-slate-500">
-                      {new Date(row.createdAt).toLocaleString('en-IN')}
+                      {formatDateTime(row.createdAt)}
                     </td>
                     <td className="py-2.5 px-3">
                       {row.user ? (

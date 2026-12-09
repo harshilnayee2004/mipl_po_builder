@@ -78,7 +78,7 @@ export function DatePicker({
         }
       >
         <CalendarIcon className="mr-2 h-3.5 w-3.5 shrink-0" />
-        {selectedDate ? format(selectedDate, "PPP") : <span>{placeholder}</span>}
+        {selectedDate ? format(selectedDate, "dd-MM-yyyy") : <span>{placeholder}</span>}
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
         <Calendar

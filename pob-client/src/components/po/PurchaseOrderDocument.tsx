@@ -1,6 +1,6 @@
 import React from 'react';
 import type { PurchaseOrder, CompanySettings } from '../../types';
-import { formatDate, numberToWordsIndian } from '../../utils/formatters';
+import { formatCurrency, formatDate, formatIndianNumber, numberToWordsIndian } from '../../utils/formatters';
 import '../../styles/purchase-order-print.css';
 
 interface PurchaseOrderDocumentProps {
@@ -101,24 +101,24 @@ export const PurchaseOrderDocument: React.FC<PurchaseOrderDocumentProps> = ({ po
       <table className="po-table po-items-table">
         <colgroup><col className="po-item-number" /><col className="po-item-description" /><col className="po-item-quantity" /><col className="po-item-rate" /><col className="po-item-gst" /><col className="po-item-total" /><col className="po-item-tax" /></colgroup>
         <thead><tr><th>Sr.<br />No.</th><th>Description</th><th>Qty</th><th>Rate</th><th>GST%</th><th>Total</th><th>Tax Amt</th></tr></thead>
-        <tbody>{po.items.map((item, index) => <tr key={item.id || index}><td className="po-center">{item.srNo || index + 1}</td><td className="po-preserve-lines">{item.description}{item.hsnCode ? <><br />HSN: {item.hsnCode}</> : null}</td><td className="po-center">{item.qty}</td><td className="po-number">{item.rate.toLocaleString('en-IN')}</td><td className="po-center">{item.taxPercent ?? po.taxRate ?? 18}%</td><td className="po-number">{item.total.toLocaleString('en-IN')}</td><td className="po-number">{isOldPO ? '—' : (item.taxAmount ?? ((item.cgstAmount || 0) + (item.sgstAmount || 0) + (item.igstAmount || 0))).toFixed(2)}</td></tr>)}</tbody>
+        <tbody>{po.items.map((item, index) => <tr key={item.id || index}><td className="po-center">{item.srNo || index + 1}</td><td className="po-preserve-lines">{item.description}{item.hsnCode ? <><br />HSN: {item.hsnCode}</> : null}</td><td className="po-center">{item.qty}</td><td className="po-number">{formatIndianNumber(item.rate, 2)}</td><td className="po-center">{item.taxPercent ?? po.taxRate ?? 18}%</td><td className="po-number">{formatIndianNumber(item.total, 2)}</td><td className="po-number">{isOldPO ? '—' : formatIndianNumber(item.taxAmount ?? ((item.cgstAmount || 0) + (item.sgstAmount || 0) + (item.igstAmount || 0)), 2)}</td></tr>)}</tbody>
       </table>
 
       <table className="po-table po-totals-table">
         <colgroup><col className="po-totals-label" /><col className="po-totals-value" /></colgroup>
         <tbody>
-          <tr><th>Total</th><td>{po.subtotal.toFixed(2)}</td></tr>
+          <tr><th>Total</th><td>{formatCurrency(po.subtotal, po.currency || 'INR')}</td></tr>
           {isInterstate ? (
-            <tr><th>Add: IGST</th><td>{igstAmount.toFixed(2)}</td></tr>
+            <tr><th>Add: IGST</th><td>{formatCurrency(igstAmount, po.currency || 'INR')}</td></tr>
           ) : (
             <>
-              <tr><th>Add: CGST</th><td>{cgstAmount.toFixed(2)}</td></tr>
-              <tr><th>Add: SGST</th><td>{sgstAmount.toFixed(2)}</td></tr>
+              <tr><th>Add: CGST</th><td>{formatCurrency(cgstAmount, po.currency || 'INR')}</td></tr>
+              <tr><th>Add: SGST</th><td>{formatCurrency(sgstAmount, po.currency || 'INR')}</td></tr>
             </>
           )}
-          <tr><th>Round Off</th><td>{po.roundOff.toFixed(2)}</td></tr>
+          <tr><th>Round Off</th><td>{formatCurrency(po.roundOff, po.currency || 'INR')}</td></tr>
         </tbody>
-        <tfoot><tr><th>Total Value</th><td>{po.grandTotal.toFixed(2)}</td></tr></tfoot>
+        <tfoot><tr><th>Total Value</th><td>{formatCurrency(po.grandTotal, po.currency || 'INR')}</td></tr></tfoot>
       </table>
 
       <table className="po-table po-amount-table"><colgroup><col className="po-full-column" /></colgroup><tbody><tr><th>Amount In Words: <span>{po.amountInWords || numberToWordsIndian(po.grandTotal)}</span></th></tr></tbody></table>

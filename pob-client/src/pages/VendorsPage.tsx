@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Building2, Plus, Search, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Building2, Plus, Search, ChevronLeft, ChevronRight, Eye, AlertCircle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { vendorApi } from '../services/apiService';
 import type { Vendor } from '../types';
 import { GST_STATE_OPTIONS } from '../utils/gst';
+import { formatCurrency } from '../utils/formatters';
 import { Modal, ConfirmDialog, LoadingState, EmptyState, ErrorState } from '../components/ui';
 
 const emptyForm = {
@@ -40,6 +41,9 @@ export const VendorsPage: React.FC = () => {
   const [editing, setEditing] = useState<Vendor | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<'name' | 'email' | 'gstin' | 'pan' | 'state', string>>>({});
 
   const [detail, setDetail] = useState<Vendor | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -87,6 +91,8 @@ export const VendorsPage: React.FC = () => {
   const openCreate = () => {
     setEditing(null);
     setForm(emptyForm);
+    setFormError(null);
+    setFieldErrors({});
     setFormOpen(true);
   };
 
@@ -104,14 +110,32 @@ export const VendorsPage: React.FC = () => {
       paymentTerms: v.paymentTerms || '',
       status: (v.status as 'Active' | 'Inactive') || 'Active',
     });
+    setFormError(null);
+    setFieldErrors({});
     setFormOpen(true);
   };
 
+  const mapServerVendorError = (msg: string) => {
+    const lower = msg.toLowerCase();
+    const mapped: Partial<Record<'name' | 'email' | 'gstin' | 'pan' | 'state', string>> = {};
+    if (lower.includes('gstin')) mapped.gstin = msg;
+    if (lower.includes('pan')) mapped.pan = msg;
+    if (lower.includes('state') && !lower.includes('gstin')) mapped.state = msg;
+    if (lower.includes('email')) mapped.email = msg;
+    if (lower.includes('name')) mapped.name = msg;
+    setFieldErrors(mapped);
+  };
+
   const handleSave = async () => {
+    if (savingRef.current) return;
+    setFormError(null);
+    setFieldErrors({});
     if (!form.name.trim()) {
-      showToast('Vendor name is required.', 'warning');
+      setFieldErrors({ name: 'Vendor name is required.' });
+      setFormError('Please fill in all required fields.');
       return;
     }
+    savingRef.current = true;
     setSaving(true);
     try {
       const payload = { ...form, name: form.name.trim() };
@@ -126,8 +150,11 @@ export const VendorsPage: React.FC = () => {
       await load();
       await refreshData();
     } catch (err: any) {
-      showToast(err.message || 'Failed to save vendor', 'error');
+      const msg = err?.message || 'Failed to save vendor';
+      setFormError(msg);
+      mapServerVendorError(msg);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -322,7 +349,7 @@ export const VendorsPage: React.FC = () => {
                   <td className="py-2.5 px-3 text-slate-600">{v.state || '—'}{v.stateCode ? <span className="text-slate-400"> ({v.stateCode})</span> : null}</td>
                   <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">{v.gstin || '—'}</td>
                   <td className="py-2.5 px-3 text-right font-mono">{v.totalOrders}</td>
-                  <td className="py-2.5 px-3 text-right font-mono">₹{Number(v.totalSpent || 0).toLocaleString('en-IN')}</td>
+                  <td className="py-2.5 px-3 text-right font-mono">{formatCurrency(Number(v.totalSpent || 0))}</td>
                   <td className="py-2.5 px-3">
                     <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${v.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
                       {v.status}
@@ -364,25 +391,62 @@ export const VendorsPage: React.FC = () => {
       {/* Create/Edit modal */}
       <Modal
         isOpen={formOpen}
-        onClose={() => setFormOpen(false)}
+        onClose={() => { if (!saving) setFormOpen(false); }}
         title={editing ? `Edit Vendor — ${editing.name}` : 'Add Vendor'}
         maxWidth="lg"
       >
         <div className="space-y-3 text-xs">
-          <div><label className={labelCls}>Name *</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} /></div>
+          {formError && (
+            <div role="alert" className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <span>{formError}</span>
+            </div>
+          )}
+          <div>
+            <label className={labelCls}>Name <span className="text-rose-600">*</span></label>
+            <input
+              value={form.name}
+              onChange={(e) => {
+                setForm({ ...form, name: e.target.value });
+                if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
+              }}
+              className={`${inputCls} ${fieldErrors.name ? 'border-rose-400 focus:border-rose-500' : ''}`}
+            />
+            {fieldErrors.name && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.name}</p>}
+          </div>
           <div className="grid grid-cols-2 gap-3">
             <div><label className={labelCls}>Contact Person</label><input value={form.contactPerson} onChange={(e) => setForm({ ...form, contactPerson: e.target.value })} className={inputCls} /></div>
             <div><label className={labelCls}>Phone</label><input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={inputCls} /></div>
           </div>
-          <div><label className={labelCls}>Email</label><input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className={inputCls} /></div>
+          <div>
+            <label className={labelCls}>Email</label>
+            <input
+              type="email"
+              value={form.email}
+              onChange={(e) => {
+                setForm({ ...form, email: e.target.value });
+                if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
+              }}
+              className={`${inputCls} ${fieldErrors.email ? 'border-rose-400 focus:border-rose-500' : ''}`}
+            />
+            {fieldErrors.email && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.email}</p>}
+          </div>
           <div><label className={labelCls}>Address</label><textarea rows={2} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className={inputCls} /></div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelCls}>State</label>
-              <select value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} className="w-full h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs">
+              <select
+                value={form.state}
+                onChange={(e) => {
+                  setForm({ ...form, state: e.target.value });
+                  if (fieldErrors.state) setFieldErrors((p) => ({ ...p, state: undefined }));
+                }}
+                className={`w-full h-8 text-xs bg-white border rounded-md px-2 shadow-2xs ${fieldErrors.state ? 'border-rose-400' : 'border-slate-200'}`}
+              >
                 <option value="">Select state</option>
                 {GST_STATE_OPTIONS.map((s) => <option key={s.code} value={s.name}>{s.name}</option>)}
               </select>
+              {fieldErrors.state && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.state}</p>}
             </div>
             <div><label className={labelCls}>Status</label>
               <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as 'Active' | 'Inactive' })} className="w-full h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs">
@@ -392,12 +456,35 @@ export const VendorsPage: React.FC = () => {
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className={labelCls}>GSTIN</label><input value={form.gstin} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} placeholder="27ABCDE1234F1Z5" className={`${inputCls} font-mono uppercase`} /></div>
-            <div><label className={labelCls}>PAN</label><input value={form.pan} onChange={(e) => setForm({ ...form, pan: e.target.value.toUpperCase() })} className={`${inputCls} font-mono uppercase`} /></div>
+            <div>
+              <label className={labelCls}>GSTIN</label>
+              <input
+                value={form.gstin}
+                onChange={(e) => {
+                  setForm({ ...form, gstin: e.target.value.toUpperCase() });
+                  if (fieldErrors.gstin) setFieldErrors((p) => ({ ...p, gstin: undefined }));
+                }}
+                placeholder="27ABCDE1234F1Z5"
+                className={`${inputCls} font-mono uppercase ${fieldErrors.gstin ? 'border-rose-400 focus:border-rose-500' : ''}`}
+              />
+              {fieldErrors.gstin && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.gstin}</p>}
+            </div>
+            <div>
+              <label className={labelCls}>PAN</label>
+              <input
+                value={form.pan}
+                onChange={(e) => {
+                  setForm({ ...form, pan: e.target.value.toUpperCase() });
+                  if (fieldErrors.pan) setFieldErrors((p) => ({ ...p, pan: undefined }));
+                }}
+                className={`${inputCls} font-mono uppercase ${fieldErrors.pan ? 'border-rose-400 focus:border-rose-500' : ''}`}
+              />
+              {fieldErrors.pan && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.pan}</p>}
+            </div>
           </div>
           <div><label className={labelCls}>Payment Terms</label><textarea rows={2} value={form.paymentTerms} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value })} placeholder="e.g. 50% advance, balance against delivery" className={inputCls} /></div>
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-            <button type="button" onClick={() => setFormOpen(false)} className="px-3 py-1.5 rounded-md text-xs font-medium border border-slate-200 hover:bg-slate-50">Cancel</button>
+            <button type="button" disabled={saving} onClick={() => setFormOpen(false)} className="px-3 py-1.5 rounded-md text-xs font-medium border border-slate-200 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
             <button type="button" disabled={saving} onClick={handleSave} className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50">
               {saving ? 'Saving…' : editing ? 'Save Changes' : 'Add Vendor'}
             </button>
@@ -426,7 +513,7 @@ export const VendorsPage: React.FC = () => {
                   <div><p className="text-slate-400">State</p><p>{detail.state || '—'} {detail.stateCode ? `(${detail.stateCode})` : ''}</p></div>
                   <div><p className="text-slate-400">GSTIN / PAN</p><p className="font-mono">{detail.gstin || '—'} / {detail.pan || '—'}</p></div>
                   <div><p className="text-slate-400">Total Orders</p><p className="font-mono">{detail.totalOrders}</p></div>
-                  <div><p className="text-slate-400">Total Spent</p><p className="font-mono">₹{Number(detail.totalSpent || 0).toLocaleString('en-IN')}</p></div>
+                  <div><p className="text-slate-400">Total Spent</p><p className="font-mono">{formatCurrency(Number(detail.totalSpent || 0))}</p></div>
                 </div>
                 {detail.address && <div><p className="text-slate-400 mb-0.5">Address</p><p className="whitespace-pre-line">{detail.address}</p></div>}
                 {detail.paymentTerms && <div><p className="text-slate-400 mb-0.5">Payment Terms</p><p className="whitespace-pre-line">{detail.paymentTerms}</p></div>}
@@ -438,7 +525,7 @@ export const VendorsPage: React.FC = () => {
                         <div key={po.id} className="flex items-center justify-between px-3 py-2">
                           <span className="font-mono">{po.poNumber}</span>
                           <span className="text-slate-500">{po.status}</span>
-                          <span className="font-mono">₹{Number(po.grandTotal).toLocaleString('en-IN')}</span>
+                          <span className="font-mono">{formatCurrency(Number(po.grandTotal))}</span>
                         </div>
                       ))}
                     </div>

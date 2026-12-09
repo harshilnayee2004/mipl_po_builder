@@ -10,7 +10,7 @@ import {
   Clock, 
   UserCheck 
 } from 'lucide-react';
-import { formatDate } from '../../utils/formatters';
+import { formatDateTime } from '../../utils/formatters';
 
 interface POTimelineProps {
   logs: ActivityLog[];
@@ -65,7 +65,6 @@ export const POTimeline: React.FC<POTimelineProps> = ({ logs }) => {
       <ul className="-mb-8">
         {logs.map((log, idx) => {
           const isLast = idx === logs.length - 1;
-          const formattedTime = new Date(log.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           
           return (
             <li key={log.id}>
@@ -94,7 +93,7 @@ export const POTimeline: React.FC<POTimelineProps> = ({ logs }) => {
                         </span>
                       </div>
                       <time className="text-xs text-slate-400 whitespace-nowrap">
-                        {formatDate(log.timestamp, 'display')} at {formattedTime}
+                        {formatDateTime(log.timestamp)}
                       </time>
                     </div>
                     <p className="text-xs text-slate-700">

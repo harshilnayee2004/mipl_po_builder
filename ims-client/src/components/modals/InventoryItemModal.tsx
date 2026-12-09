@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Package } from 'lucide-react';
 import type { InventoryItem } from '../../types/inventory';
 import { useInventory } from '../../context/InventoryContext';
@@ -38,7 +38,9 @@ export const InventoryItemModal: React.FC<InventoryItemModalProps> = ({
   const [description, setDescription] = useState('');
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; quantity?: string; minQty?: string }>({});
 
   useEffect(() => {
     if (isOpen) {
@@ -64,27 +66,34 @@ export const InventoryItemModal: React.FC<InventoryItemModalProps> = ({
         setDescription('');
       }
       setError(null);
+      setFieldErrors({});
     }
   }, [isOpen, item, defaultProjectId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     setError(null);
+    setFieldErrors({});
 
     if (!name.trim()) {
-      setError('Item name is required.');
+      const msg = 'Item name is required.';
+      setFieldErrors({ name: msg });
+      setError(msg);
+      return;
+    }
+
+    const parsedMinQty = minQtyStr.trim() === '' ? null : Number(minQtyStr);
+    if (parsedMinQty !== null && (!Number.isFinite(parsedMinQty) || parsedMinQty < 0)) {
+      const msg = 'Minimum alert quantity cannot be negative.';
+      setFieldErrors({ minQty: msg });
+      setError(msg);
       return;
     }
 
     try {
+      submittingRef.current = true;
       setIsSubmitting(true);
-
-      const parsedMinQty = minQtyStr.trim() === '' ? null : Number(minQtyStr);
-      if (parsedMinQty !== null && (!Number.isFinite(parsedMinQty) || parsedMinQty < 0)) {
-        setError('Minimum alert quantity cannot be negative.');
-        setIsSubmitting(false);
-        return;
-      }
 
       const basePayload = {
         name: name.trim(),
@@ -111,8 +120,16 @@ export const InventoryItemModal: React.FC<InventoryItemModalProps> = ({
       await refreshItems();
       onClose();
     } catch (err: any) {
-      setError(err.message || 'Failed to save inventory item.');
+      const msg = err?.message || 'Failed to save inventory item.';
+      const lower = msg.toLowerCase();
+      setError(msg);
+      const mapped: { name?: string; quantity?: string; minQty?: string } = {};
+      if (lower.includes('name')) mapped.name = msg;
+      if (lower.includes('minqty') || lower.includes('minimum')) mapped.minQty = msg;
+      if (lower.includes('quantity') || lower.includes('qty')) mapped.quantity = msg;
+      setFieldErrors(mapped);
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -145,10 +162,14 @@ export const InventoryItemModal: React.FC<InventoryItemModalProps> = ({
                 type="text"
                 required
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
+                }}
                 placeholder="e.g. Stainless Steel Pressure Sensor 0-100 Bar"
-                className="text-sm font-medium"
+                className={`text-sm font-medium ${fieldErrors.name ? 'border-destructive focus-visible:ring-destructive/20' : ''}`}
               />
+              {fieldErrors.name && <p className="mt-1 text-[11px] text-destructive">{fieldErrors.name}</p>}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -224,10 +245,14 @@ export const InventoryItemModal: React.FC<InventoryItemModalProps> = ({
                 step="any"
                 min={0}
                 value={minQtyStr}
-                onChange={(e) => setMinQtyStr(e.target.value)}
+                onChange={(e) => {
+                  setMinQtyStr(e.target.value);
+                  if (fieldErrors.minQty) setFieldErrors((p) => ({ ...p, minQty: undefined }));
+                }}
                 placeholder="Optional — alert when stock drops at or below this number"
-                className="text-sm font-medium"
+                className={`text-sm font-medium ${fieldErrors.minQty ? 'border-destructive focus-visible:ring-destructive/20' : ''}`}
               />
+              {fieldErrors.minQty && <p className="mt-1 text-[11px] text-destructive">{fieldErrors.minQty}</p>}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

@@ -9,6 +9,7 @@ import {
   CommandItem,
 } from '../ui/command';
 import { useEffect, useState } from 'react';
+import { formatCurrency } from '../../utils/formatters';
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -76,7 +77,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({ isOpen, onClose,
                   </div>
                 </div>
                 <span className="text-xs font-semibold text-slate-700 flex items-center gap-1">
-                  ₹{po.grandTotal.toLocaleString()}
+                  {formatCurrency(po.grandTotal, po.currency)}
                   <ArrowRight className="w-3.5 h-3.5 text-slate-400" />
                 </span>
               </CommandItem>

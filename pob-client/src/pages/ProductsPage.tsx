@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Package, Plus, Search } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Package, Plus, Search, AlertCircle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { productApi } from '../services/apiService';
 import type { Product } from '../types';
 import { GST_RATE_OPTIONS } from '../utils/gst';
+import { formatCurrency } from '../utils/formatters';
 import { Modal, ConfirmDialog, LoadingState, EmptyState, ErrorState } from '../components/ui';
 
 const emptyForm = {
@@ -34,6 +35,9 @@ export const ProductsPage: React.FC = () => {
   const [editing, setEditing] = useState<Product | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<'name' | 'hsnCode' | 'standardRate' | 'taxPercent', string>>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -54,6 +58,8 @@ export const ProductsPage: React.FC = () => {
   const openCreate = () => {
     setEditing(null);
     setForm(emptyForm);
+    setFormError(null);
+    setFieldErrors({});
     setFormOpen(true);
   };
 
@@ -68,14 +74,26 @@ export const ProductsPage: React.FC = () => {
       taxPercent: Number(p.taxPercent ?? 18),
       isActive: p.isActive !== false,
     });
+    setFormError(null);
+    setFieldErrors({});
     setFormOpen(true);
   };
 
   const handleSave = async () => {
+    if (savingRef.current) return;
+    setFormError(null);
+    setFieldErrors({});
     if (!form.name.trim()) {
-      showToast('Product name is required.', 'warning');
+      setFieldErrors({ name: 'Product name is required.' });
+      setFormError('Please fill in all required fields.');
       return;
     }
+    if (!Number.isFinite(Number(form.standardRate)) || Number(form.standardRate) < 0) {
+      setFieldErrors({ standardRate: 'Default rate must be 0 or greater.' });
+      setFormError('Invalid default rate.');
+      return;
+    }
+    savingRef.current = true;
     setSaving(true);
     try {
       const payload = { ...form, name: form.name.trim(), standardRate: Number(form.standardRate) };
@@ -90,8 +108,17 @@ export const ProductsPage: React.FC = () => {
       await load();
       await refreshData();
     } catch (err: any) {
-      showToast(err.message || 'Failed to save product', 'error');
+      const msg = err?.message || 'Failed to save product';
+      setFormError(msg);
+      const lower = msg.toLowerCase();
+      const mapped: Partial<Record<'name' | 'hsnCode' | 'standardRate' | 'taxPercent', string>> = {};
+      if (lower.includes('name')) mapped.name = msg;
+      if (lower.includes('hsn')) mapped.hsnCode = msg;
+      if (lower.includes('rate')) mapped.standardRate = msg;
+      if (lower.includes('gst') || lower.includes('tax')) mapped.taxPercent = msg;
+      setFieldErrors(mapped);
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -214,7 +241,7 @@ export const ProductsPage: React.FC = () => {
                   </td>
                   <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">{p.hsnCode || '—'}</td>
                   <td className="py-2.5 px-3 text-slate-600">{p.unit}</td>
-                  <td className="py-2.5 px-3 text-right font-mono">₹{Number(p.standardRate || 0).toLocaleString('en-IN')}</td>
+                  <td className="py-2.5 px-3 text-right font-mono">{formatCurrency(Number(p.standardRate || 0))}</td>
                   <td className="py-2.5 px-3 text-right font-mono">{p.taxPercent}%</td>
                   <td className="py-2.5 px-3">
                     <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${p.isActive !== false ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>
@@ -240,24 +267,75 @@ export const ProductsPage: React.FC = () => {
 
       <Modal
         isOpen={formOpen}
-        onClose={() => setFormOpen(false)}
+        onClose={() => { if (!saving) setFormOpen(false); }}
         title={editing ? `Edit Product — ${editing.name}` : 'Add Product'}
         maxWidth="lg"
       >
         <div className="space-y-3 text-xs">
-          <div><label className={labelCls}>Name *</label><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className={inputCls} /></div>
+          {formError && (
+            <div role="alert" className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-800 flex items-start gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <span>{formError}</span>
+            </div>
+          )}
+          <div>
+            <label className={labelCls}>Name <span className="text-rose-600">*</span></label>
+            <input
+              value={form.name}
+              onChange={(e) => {
+                setForm({ ...form, name: e.target.value });
+                if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
+              }}
+              className={`${inputCls} ${fieldErrors.name ? 'border-rose-400 focus:border-rose-500' : ''}`}
+            />
+            {fieldErrors.name && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.name}</p>}
+          </div>
           <div><label className={labelCls}>Description</label><textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className={inputCls} /></div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className={labelCls}>HSN/SAC Code</label><input value={form.hsnCode} onChange={(e) => setForm({ ...form, hsnCode: e.target.value.replace(/[^0-9]/g, '') })} placeholder="8471" className={`${inputCls} font-mono`} /></div>
+            <div>
+              <label className={labelCls}>HSN/SAC Code</label>
+              <input
+                value={form.hsnCode}
+                onChange={(e) => {
+                  setForm({ ...form, hsnCode: e.target.value.replace(/[^0-9]/g, '') });
+                  if (fieldErrors.hsnCode) setFieldErrors((p) => ({ ...p, hsnCode: undefined }));
+                }}
+                placeholder="8471"
+                className={`${inputCls} font-mono ${fieldErrors.hsnCode ? 'border-rose-400 focus:border-rose-500' : ''}`}
+              />
+              {fieldErrors.hsnCode && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.hsnCode}</p>}
+            </div>
             <div><label className={labelCls}>Unit</label><input value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} className={inputCls} /></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div><label className={labelCls}>Default Rate (₹)</label><input type="number" min="0" value={form.standardRate} onChange={(e) => setForm({ ...form, standardRate: Number(e.target.value) })} className={inputCls} /></div>
             <div>
-              <label className={labelCls}>Default GST Rate</label>
-              <select value={String(form.taxPercent)} onChange={(e) => setForm({ ...form, taxPercent: Number(e.target.value) })} className="w-full h-8 text-xs bg-white border border-slate-200 rounded-md px-2 shadow-2xs">
+              <label className={labelCls}>Default Rate (₹) <span className="text-rose-600">*</span></label>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                value={form.standardRate}
+                onChange={(e) => {
+                  setForm({ ...form, standardRate: Number(e.target.value) });
+                  if (fieldErrors.standardRate) setFieldErrors((p) => ({ ...p, standardRate: undefined }));
+                }}
+                className={`${inputCls} ${fieldErrors.standardRate ? 'border-rose-400 focus:border-rose-500' : ''}`}
+              />
+              {fieldErrors.standardRate && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.standardRate}</p>}
+            </div>
+            <div>
+              <label className={labelCls}>Default GST Rate <span className="text-rose-600">*</span></label>
+              <select
+                value={String(form.taxPercent)}
+                onChange={(e) => {
+                  setForm({ ...form, taxPercent: Number(e.target.value) });
+                  if (fieldErrors.taxPercent) setFieldErrors((p) => ({ ...p, taxPercent: undefined }));
+                }}
+                className={`w-full h-8 text-xs bg-white border rounded-md px-2 shadow-2xs ${fieldErrors.taxPercent ? 'border-rose-400' : 'border-slate-200'}`}
+              >
                 {GST_RATE_OPTIONS.map((r) => <option key={r} value={r}>{r}%</option>)}
               </select>
+              {fieldErrors.taxPercent && <p className="mt-1 text-[11px] text-rose-600">{fieldErrors.taxPercent}</p>}
             </div>
           </div>
           <label className="flex items-center gap-1.5 text-slate-600">
@@ -265,7 +343,7 @@ export const ProductsPage: React.FC = () => {
             Active (available when picking products on POs)
           </label>
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-            <button type="button" onClick={() => setFormOpen(false)} className="px-3 py-1.5 rounded-md text-xs font-medium border border-slate-200 hover:bg-slate-50">Cancel</button>
+            <button type="button" disabled={saving} onClick={() => setFormOpen(false)} className="px-3 py-1.5 rounded-md text-xs font-medium border border-slate-200 hover:bg-slate-50 disabled:opacity-50">Cancel</button>
             <button type="button" disabled={saving} onClick={handleSave} className="px-3 py-1.5 rounded-md text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50">
               {saving ? 'Saving…' : editing ? 'Save Changes' : 'Add Product'}
             </button>

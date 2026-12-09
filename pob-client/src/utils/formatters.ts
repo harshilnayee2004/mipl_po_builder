@@ -1,15 +1,25 @@
 // Utility functions for formatting dates, currency, and numbers into words
 
+export function formatIndianNumber(amount: number, decimals: number = 2): string {
+  const num = Number(amount);
+  if (!Number.isFinite(num)) return decimals > 0 ? `0.${'0'.repeat(decimals)}` : '0';
+  return new Intl.NumberFormat('en-IN', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  }).format(num);
+}
+
 export function formatCurrency(amount: number, currency: string = 'INR'): string {
-  if (isNaN(amount)) return '₹0.00';
-  
+  const num = Number(amount);
+  if (!Number.isFinite(num)) return currency === 'INR' ? '₹0.00' : '0.00';
+
   if (currency === 'INR') {
     return new Intl.NumberFormat('en-IN', {
       style: 'currency',
       currency: 'INR',
       maximumFractionDigits: 2,
       minimumFractionDigits: 2,
-    }).format(amount);
+    }).format(num);
   }
 
   return new Intl.NumberFormat('en-US', {
@@ -17,11 +27,26 @@ export function formatCurrency(amount: number, currency: string = 'INR'): string
     currency: currency,
     maximumFractionDigits: 2,
     minimumFractionDigits: 2,
-  }).format(amount);
+  }).format(num);
 }
 
 export function formatDate(dateString: string | Date, formatType: 'display' | 'doc' | 'iso' = 'doc'): string {
   if (!dateString) return '-';
+
+  if (typeof dateString === 'string') {
+    const trimmed = dateString.trim();
+    const ymdMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+    if (ymdMatch) {
+      const [, y, m, day] = ymdMatch;
+      return formatType === 'iso' ? `${y}-${m}-${day}` : `${day}-${m}-${y}`;
+    }
+    const dmyMatch = /^(\d{2})-(\d{2})-(\d{4})$/.exec(trimmed);
+    if (dmyMatch) {
+      const [, day, m, y] = dmyMatch;
+      return formatType === 'iso' ? `${y}-${m}-${day}` : `${day}-${m}-${y}`;
+    }
+  }
+
   const d = new Date(dateString);
   if (isNaN(d.getTime())) return String(dateString);
 
@@ -29,17 +54,26 @@ export function formatDate(dateString: string | Date, formatType: 'display' | 'd
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const year = d.getFullYear();
 
-  if (formatType === 'doc') {
-    // DD-MM-YYYY format matching Indian PO documents
-    return `${day}-${month}-${year}`;
+  if (formatType === 'iso') {
+    return `${year}-${month}-${day}`;
   }
 
-  if (formatType === 'display') {
-    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    return `${monthNames[d.getMonth()]} ${day}, ${year}`;
-  }
+  // DD-MM-YYYY across both UI and printable PO documents
+  return `${day}-${month}-${year}`;
+}
 
-  return `${year}-${month}-${day}`;
+export function formatDateTime(dateString: string | Date): string {
+  if (!dateString) return '-';
+  const d = new Date(dateString);
+  if (isNaN(d.getTime())) return String(dateString);
+
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const year = d.getFullYear();
+  const hours = String(d.getHours()).padStart(2, '0');
+  const minutes = String(d.getMinutes()).padStart(2, '0');
+
+  return `${day}-${month}-${year} ${hours}:${minutes}`;
 }
 
 export function numberToWordsIndian(num: number): string {
@@ -63,35 +97,35 @@ export function numberToWordsIndian(num: number): string {
 
   function convertNumber(n: number): string {
     if (n === 0) return '';
-    
+
     let str = '';
-    
+
     // Crore (1,00,00,000)
     const crore = Math.floor(n / 10000000);
     n %= 10000000;
     if (crore > 0) {
       str += convertGroup(crore) + ' Crore ';
     }
-    
+
     // Lakh (1,00,000)
     const lakh = Math.floor(n / 100000);
     n %= 100000;
     if (lakh > 0) {
       str += convertGroup(lakh) + ' Lakh ';
     }
-    
+
     // Thousand (1,000)
     const thousand = Math.floor(n / 1000);
     n %= 1000;
     if (thousand > 0) {
       str += convertGroup(thousand) + ' Thousand ';
     }
-    
+
     // Remaining (<1000)
     if (n > 0) {
       str += convertGroup(n);
     }
-    
+
     return str.trim();
   }
 

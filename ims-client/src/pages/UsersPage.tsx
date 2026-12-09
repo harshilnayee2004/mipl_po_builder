@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Users,
   ShieldCheck,
@@ -75,7 +75,15 @@ export const UsersPage: React.FC = () => {
   const [newUserHasImsAccess, setNewUserHasImsAccess] = useState<boolean>(true);
   const [projectAssignments, setProjectAssignments] = useState<ProjectAssignment[]>([]);
   const [isCreatingUser, setIsCreatingUser] = useState<boolean>(false);
+  const creatingRef = useRef(false);
   const [adminPasswordConfirm, setAdminPasswordConfirm] = useState<string>('');
+  const [addUserError, setAddUserError] = useState<string | null>(null);
+  const [addFieldErrors, setAddFieldErrors] = useState<{
+    name?: string;
+    email?: string;
+    password?: string;
+    adminPassword?: string;
+  }>({});
 
   const userMemberships = currentUser?.memberships || currentUser?.projectMemberships || [];
   const isSystemAdmin = !!currentUser?.isAdmin;
@@ -135,6 +143,8 @@ export const UsersPage: React.FC = () => {
     setNewUserHasImsAccess(true);
     setProjectAssignments([]);
     setAdminPasswordConfirm('');
+    setAddUserError(null);
+    setAddFieldErrors({});
   };
 
   // ── Handlers ─────────────────────────────────────────────────
@@ -202,14 +212,27 @@ export const UsersPage: React.FC = () => {
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (creatingRef.current) return;
+    setAddUserError(null);
+    setAddFieldErrors({});
+
     if (!newUserName.trim() || !newUserEmail.trim() || !newUserPassword.trim()) {
-      showToast('Name, email, and password are required', 'warning');
+      const msg = 'Name, email, and password are required.';
+      setAddUserError(msg);
+      setAddFieldErrors({
+        name: !newUserName.trim() ? 'Name is required.' : undefined,
+        email: !newUserEmail.trim() ? 'Email is required.' : undefined,
+        password: !newUserPassword.trim() ? 'Password is required.' : undefined,
+      });
       return;
     }
     if (newUserIsAdmin && !adminPasswordConfirm) {
-      showToast('Confirm your admin password to grant administrator access', 'warning');
+      const msg = 'Confirm your admin password to grant administrator access.';
+      setAddUserError(msg);
+      setAddFieldErrors({ adminPassword: msg });
       return;
     }
+    creatingRef.current = true;
     setIsCreatingUser(true);
     try {
       await inventoryApi.createUser({
@@ -228,8 +251,17 @@ export const UsersPage: React.FC = () => {
       await loadUsers();
       await refreshProjects();
     } catch (err: any) {
-      showToast(err.message || 'Failed to create user', 'error');
+      const msg = err.message || 'Failed to create user';
+      const lower = msg.toLowerCase();
+      setAddUserError(msg);
+      setAddFieldErrors({
+        name: lower.includes('name') ? msg : undefined,
+        email: lower.includes('email') ? msg : undefined,
+        password: lower.includes('password') && !lower.includes('admin') ? msg : undefined,
+        adminPassword: lower.includes('admin') ? msg : undefined,
+      });
     } finally {
+      creatingRef.current = false;
       setIsCreatingUser(false);
     }
   };
@@ -767,6 +799,11 @@ export const UsersPage: React.FC = () => {
           </DialogHeader>
 
           <form id="add-user-form" onSubmit={handleAddUser}>
+            {addUserError && (
+              <div role="alert" className="mb-4 p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs font-medium">
+                {addUserError}
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 pt-1">
 
               {/* ── Left column: Identity & Access ── */}
@@ -775,21 +812,27 @@ export const UsersPage: React.FC = () => {
 
                 <div className="space-y-1.5">
                   <Label htmlFor="u-name" className="text-xs font-medium flex items-center gap-1.5">
-                    <UserIcon className="size-3 text-muted-foreground" />Name
+                    <UserIcon className="size-3 text-muted-foreground" />
+                    <span>Name <span className="text-destructive">*</span></span>
                   </Label>
                   <Input
                     id="u-name"
                     required
                     placeholder="Full name"
                     value={newUserName}
-                    onChange={(e) => setNewUserName(e.target.value)}
-                    className="h-9 text-sm"
+                    onChange={(e) => {
+                      setNewUserName(e.target.value);
+                      if (addFieldErrors.name) setAddFieldErrors((p) => ({ ...p, name: undefined }));
+                    }}
+                    className={`h-9 text-sm ${addFieldErrors.name ? 'border-destructive focus-visible:ring-destructive/20' : ''}`}
                   />
+                  {addFieldErrors.name && <p className="text-[11px] text-destructive">{addFieldErrors.name}</p>}
                 </div>
 
                 <div className="space-y-1.5">
                   <Label htmlFor="u-email" className="text-xs font-medium flex items-center gap-1.5">
-                    <Mail className="size-3 text-muted-foreground" />Email
+                    <Mail className="size-3 text-muted-foreground" />
+                    <span>Email <span className="text-destructive">*</span></span>
                   </Label>
                   <Input
                     id="u-email"
@@ -797,14 +840,19 @@ export const UsersPage: React.FC = () => {
                     required
                     placeholder="user@example.com"
                     value={newUserEmail}
-                    onChange={(e) => setNewUserEmail(e.target.value)}
-                    className="h-9 text-sm"
+                    onChange={(e) => {
+                      setNewUserEmail(e.target.value);
+                      if (addFieldErrors.email) setAddFieldErrors((p) => ({ ...p, email: undefined }));
+                    }}
+                    className={`h-9 text-sm ${addFieldErrors.email ? 'border-destructive focus-visible:ring-destructive/20' : ''}`}
                   />
+                  {addFieldErrors.email && <p className="text-[11px] text-destructive">{addFieldErrors.email}</p>}
                 </div>
 
                 <div className="space-y-1.5">
                   <Label htmlFor="u-pass" className="text-xs font-medium flex items-center gap-1.5">
-                    <KeyRound className="size-3 text-muted-foreground" />Password
+                    <KeyRound className="size-3 text-muted-foreground" />
+                    <span>Password <span className="text-destructive">*</span></span>
                   </Label>
                   <Input
                     id="u-pass"
@@ -812,9 +860,13 @@ export const UsersPage: React.FC = () => {
                     required
                     placeholder="••••••••"
                     value={newUserPassword}
-                    onChange={(e) => setNewUserPassword(e.target.value)}
-                    className="h-9 text-sm"
+                    onChange={(e) => {
+                      setNewUserPassword(e.target.value);
+                      if (addFieldErrors.password) setAddFieldErrors((p) => ({ ...p, password: undefined }));
+                    }}
+                    className={`h-9 text-sm ${addFieldErrors.password ? 'border-destructive focus-visible:ring-destructive/20' : ''}`}
                   />
+                  {addFieldErrors.password && <p className="text-[11px] text-destructive">{addFieldErrors.password}</p>}
                 </div>
 
                 <Separator />

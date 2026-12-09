@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Settings as SettingsIcon, Loader2, ShieldAlert, Upload } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Settings as SettingsIcon, Loader2, ShieldAlert, Upload, AlertCircle } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useAuth } from '../context/AuthContext';
 import { settingsApi } from '../services/apiService';
@@ -13,6 +13,8 @@ export const SettingsPage: React.FC = () => {
 
   const [form, setForm] = useState<CompanySettings>(companySettings);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
 
   useEffect(() => {
@@ -33,6 +35,13 @@ export const SettingsPage: React.FC = () => {
     setForm((prev) => ({ ...prev, [key]: value }));
 
   const handleSave = async () => {
+    if (savingRef.current) return;
+    setFormError(null);
+    if (!form.companyName?.trim()) {
+      setFormError('Company name is required.');
+      return;
+    }
+    savingRef.current = true;
     setSaving(true);
     try {
       await updateSettings({
@@ -55,7 +64,10 @@ export const SettingsPage: React.FC = () => {
         bankAccountNumber: form.bankAccountNumber || '',
         bankIfscCode: form.bankIfscCode || '',
       });
+    } catch (err: any) {
+      setFormError(err?.message || 'Failed to save settings');
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -97,9 +109,16 @@ export const SettingsPage: React.FC = () => {
         </div>
       </header>
 
+      {formError && (
+        <div role="alert" className="bg-rose-50 border border-rose-200 rounded-lg p-3 px-4 text-xs text-rose-800 flex items-start gap-2">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <span>{formError}</span>
+        </div>
+      )}
+
       <div className="bg-white border border-slate-200/80 rounded-xl p-4 shadow-2xs space-y-3 text-xs">
         <h2 className="text-xs font-semibold text-slate-800">Company</h2>
-        <div><label className={labelCls}>Company Name</label><input value={form.companyName || ''} onChange={(e) => set('companyName', e.target.value)} className={inputCls} /></div>
+        <div><label className={labelCls}>Company Name <span className="text-rose-600">*</span></label><input value={form.companyName || ''} onChange={(e) => set('companyName', e.target.value)} className={inputCls} /></div>
         <div><label className={labelCls}>Address Line 1</label><input value={form.addressLine1 || ''} onChange={(e) => set('addressLine1', e.target.value)} className={inputCls} /></div>
         <div><label className={labelCls}>Address Line 2</label><input value={form.addressLine2 || ''} onChange={(e) => set('addressLine2', e.target.value)} className={inputCls} /></div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

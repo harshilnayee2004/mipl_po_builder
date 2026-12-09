@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { PackageCheck, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import type { PurchaseOrder } from '../../types';
 import { useApp } from '../../context/AppContext';
+import { formatDate } from '../../utils/formatters';
 import { Modal, Button, Input, Badge } from '../ui';
 
 interface ReceiveGoodsModalProps {
@@ -28,6 +29,7 @@ export const ReceiveGoodsModal: React.FC<ReceiveGoodsModalProps> = ({
   const [notes, setNotes] = useState<string>('');
   const [lineInputs, setLineInputs] = useState<Record<string, LineReceiptInput>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -95,6 +97,7 @@ export const ReceiveGoodsModal: React.FC<ReceiveGoodsModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     setError(null);
 
     if (selectedLinesPayload.length === 0) {
@@ -118,6 +121,7 @@ export const ReceiveGoodsModal: React.FC<ReceiveGoodsModalProps> = ({
     }
 
     try {
+      submittingRef.current = true;
       setIsSubmitting(true);
       await receiveGoods(po.id, {
         receivedDate,
@@ -128,6 +132,7 @@ export const ReceiveGoodsModal: React.FC<ReceiveGoodsModalProps> = ({
     } catch (err: any) {
       setError(err?.message || 'Failed to receive goods.');
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -162,7 +167,7 @@ export const ReceiveGoodsModal: React.FC<ReceiveGoodsModalProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label className="block font-medium text-slate-600 mb-1">Receipt Date</label>
+            <label className="block font-medium text-slate-600 mb-1">Receipt Date <span className="text-rose-600">*</span></label>
             <Input
               type="date"
               value={receivedDate}
@@ -269,7 +274,7 @@ export const ReceiveGoodsModal: React.FC<ReceiveGoodsModalProps> = ({
                 >
                   <span className="font-mono font-semibold text-slate-800">{grn.grnNumber}</span>
                   <span>
-                    {grn.receivedDate} • {grn.lines.length} line(s) • by {grn.receivedBy}
+                    {formatDate(grn.receivedDate)} • {grn.lines.length} line(s) • by {grn.receivedBy}
                   </span>
                 </div>
               ))}

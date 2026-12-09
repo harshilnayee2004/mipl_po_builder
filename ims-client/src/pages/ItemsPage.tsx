@@ -21,6 +21,7 @@ import type { InventoryItem } from '../types/inventory';
 import { inventoryApi } from '../services/inventoryApi';
 import { useNavigate } from 'react-router-dom';
 import { ItemDetailModal } from '../components/modals/ItemDetailModal';
+import { formatIndianNumber } from '../utils/formatters';
 
 // shadcn UI Components
 import { Button } from '@/components/ui/button';
@@ -318,7 +319,7 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
           <span className="text-border">|</span>
           <span className="flex items-center gap-1">
             <Layers className="size-3 text-muted-foreground/70" />
-            <strong className="text-foreground font-semibold">{stats.totalQty.toLocaleString()}</strong> units
+            <strong className="text-foreground font-semibold">{formatIndianNumber(stats.totalQty)}</strong> units
           </span>
         </div>
       </div>
@@ -444,7 +445,7 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
                     <TableCell className="px-4 py-3 text-right">
                       <div className="inline-flex items-baseline gap-1">
                         <span className="text-xs font-bold text-foreground">
-                          {Number(item.quantity).toLocaleString()}
+                          {formatIndianNumber(Number(item.quantity))}
                         </span>
                         <span className="text-[10px] text-muted-foreground font-medium uppercase">
                           {item.unit || 'pcs'}

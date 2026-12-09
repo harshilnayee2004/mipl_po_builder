@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Package, History, ArrowUpRight, ArrowDownRight, SlidersHorizontal, Loader2, AlertCircle } from 'lucide-react';
 import type { InventoryItem, StockMovement } from '../../types/inventory';
 import { inventoryApi } from '../../services/inventoryApi';
 import { useInventory } from '../../context/InventoryContext';
+import { formatDateTime, formatIndianNumber } from '../../utils/formatters';
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -31,7 +32,9 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
   const [adjustQty, setAdjustQty] = useState<string>('');
   const [adjustReason, setAdjustReason] = useState<string>('');
   const [isAdjusting, setIsAdjusting] = useState(false);
+  const adjustingRef = useRef(false);
   const [adjustError, setAdjustError] = useState<string | null>(null);
+  const [adjustFieldErrors, setAdjustFieldErrors] = useState<{ qty?: string; reason?: string }>({});
 
   const fetchMovements = useCallback(async (itemId: string) => {
     setIsLoadingMovements(true);
@@ -52,6 +55,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
       setAdjustQty('');
       setAdjustReason('');
       setAdjustError(null);
+      setAdjustFieldErrors({});
     }
   }, [isOpen, liveItem?.id, fetchMovements]);
 
@@ -66,22 +70,31 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
 
   const handleAdjustSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (adjustingRef.current) return;
     setAdjustError(null);
+    setAdjustFieldErrors({});
 
     if (!Number.isFinite(parsedDelta) || parsedDelta === 0) {
-      setAdjustError('Enter a non-zero quantity change (e.g. +5 or -2).');
+      const msg = 'Enter a non-zero quantity change (e.g. +5 or -2).';
+      setAdjustFieldErrors({ qty: msg });
+      setAdjustError(msg);
       return;
     }
     if (!adjustReason.trim()) {
-      setAdjustError('A reason is required for stock adjustments.');
+      const msg = 'A reason is required for stock adjustments.';
+      setAdjustFieldErrors({ reason: msg });
+      setAdjustError(msg);
       return;
     }
     if (previewQty < 0) {
-      setAdjustError('Resulting stock quantity cannot go negative.');
+      const msg = 'Resulting stock quantity cannot go negative.';
+      setAdjustFieldErrors({ qty: msg });
+      setAdjustError(msg);
       return;
     }
 
     try {
+      adjustingRef.current = true;
       setIsAdjusting(true);
       await inventoryApi.adjustItemStock(liveItem.id, {
         qty: parsedDelta,
@@ -92,8 +105,15 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
       setAdjustReason('');
       await Promise.all([refreshItems(), fetchMovements(liveItem.id)]);
     } catch (err: any) {
-      setAdjustError(err?.message || 'Failed to adjust stock');
+      const msg = err?.message || 'Failed to adjust stock';
+      const lower = msg.toLowerCase();
+      setAdjustError(msg);
+      setAdjustFieldErrors({
+        qty: lower.includes('qty') || lower.includes('negative') || lower.includes('stock') ? msg : undefined,
+        reason: lower.includes('reason') ? msg : undefined,
+      });
     } finally {
+      adjustingRef.current = false;
       setIsAdjusting(false);
     }
   };
@@ -117,7 +137,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
             </div>
             <div className="text-right flex-shrink-0">
               <div className="text-lg font-bold font-mono text-foreground">
-                {Number(liveItem.quantity).toLocaleString()}
+                {formatIndianNumber(Number(liveItem.quantity))}
               </div>
               <div className="text-[10px] uppercase text-muted-foreground font-medium">
                 {liveItem.unit || 'pcs'} in stock
@@ -159,15 +179,22 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
-                  <Label className="text-[11px] font-medium mb-1 block">Delta (+/- Qty)</Label>
+                  <Label className="text-[11px] font-medium mb-1 block">
+                    Delta (+/- Qty) <span className="text-destructive">*</span>
+                  </Label>
                   <Input
                     type="number"
                     step="any"
+                    required
                     value={adjustQty}
-                    onChange={(e) => setAdjustQty(e.target.value)}
+                    onChange={(e) => {
+                      setAdjustQty(e.target.value);
+                      if (adjustFieldErrors.qty) setAdjustFieldErrors((p) => ({ ...p, qty: undefined }));
+                    }}
                     placeholder="e.g. +5 or -2"
-                    className="h-8 text-xs font-mono bg-background"
+                    className={`h-8 text-xs font-mono bg-background ${adjustFieldErrors.qty ? 'border-destructive focus-visible:ring-destructive/20' : ''}`}
                   />
+                  {adjustFieldErrors.qty && <p className="mt-1 text-[10px] text-destructive">{adjustFieldErrors.qty}</p>}
                 </div>
                 <div className="sm:col-span-2">
                   <Label className="text-[11px] font-medium mb-1 block">
@@ -177,10 +204,14 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                     type="text"
                     required
                     value={adjustReason}
-                    onChange={(e) => setAdjustReason(e.target.value)}
+                    onChange={(e) => {
+                      setAdjustReason(e.target.value);
+                      if (adjustFieldErrors.reason) setAdjustFieldErrors((p) => ({ ...p, reason: undefined }));
+                    }}
                     placeholder="e.g. Cycle count correction / consumed in assembly"
-                    className="h-8 text-xs bg-background"
+                    className={`h-8 text-xs bg-background ${adjustFieldErrors.reason ? 'border-destructive focus-visible:ring-destructive/20' : ''}`}
                   />
+                  {adjustFieldErrors.reason && <p className="mt-1 text-[10px] text-destructive">{adjustFieldErrors.reason}</p>}
                 </div>
               </div>
 
@@ -244,7 +275,7 @@ export const ItemDetailModal: React.FC<ItemDetailModalProps> = ({
                         <div className="text-[11px] text-muted-foreground flex items-center gap-2 flex-wrap">
                           <span>by {mv.user?.name || mv.user?.email || 'User'}</span>
                           <span>•</span>
-                          <span>{new Date(mv.createdAt).toLocaleString()}</span>
+                          <span>{formatDateTime(mv.createdAt)}</span>
                           {mv.grnId && (
                             <span className="font-mono text-[10px] bg-muted px-1.5 py-0.2 rounded">
                               GRN Linked

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { FolderPlus, FolderEdit } from 'lucide-react';
 import { useInventory } from '../../context/InventoryContext';
 import { inventoryApi } from '../../services/inventoryApi';
@@ -25,7 +25,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, isOpen, onC
   const [isCodeManuallyEdited, setIsCodeManuallyEdited] = useState(false);
   const [description, setDescription] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; code?: string }>({});
 
   const isEditing = !!project;
 
@@ -43,6 +45,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, isOpen, onC
         setIsCodeManuallyEdited(false);
       }
       setError(null);
+      setFieldErrors({});
     }
   }, [isOpen, project]);
 
@@ -72,19 +75,28 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, isOpen, onC
     setIsCodeManuallyEdited(false);
     setDescription('');
     setError(null);
+    setFieldErrors({});
     onClose();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current) return;
     setError(null);
+    setFieldErrors({});
 
     if (!name.trim() || (!isEditing && !code.trim())) {
-      setError('Project name and project code are required.');
+      const msg = 'Project name and project code are required.';
+      setFieldErrors({
+        name: !name.trim() ? 'Project name is required.' : undefined,
+        code: !isEditing && !code.trim() ? 'Project code is required.' : undefined,
+      });
+      setError(msg);
       return;
     }
 
     try {
+      submittingRef.current = true;
       setIsSubmitting(true);
 
       if (isEditing && project) {
@@ -105,8 +117,15 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, isOpen, onC
       await refreshProjects();
       handleClose();
     } catch (err: any) {
-      setError(err.message || (isEditing ? 'Failed to update project.' : 'Failed to create project.'));
+      const msg = err.message || (isEditing ? 'Failed to update project.' : 'Failed to create project.');
+      const lower = msg.toLowerCase();
+      setError(msg);
+      setFieldErrors({
+        name: lower.includes('name') ? msg : undefined,
+        code: lower.includes('code') ? msg : undefined,
+      });
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -139,10 +158,14 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, isOpen, onC
                 type="text"
                 required
                 value={name}
-                onChange={(e) => handleNameChange(e.target.value)}
+                onChange={(e) => {
+                  handleNameChange(e.target.value);
+                  if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
+                }}
                 placeholder="e.g. OFBL Badmal"
-                className="text-sm font-medium"
+                className={`text-sm font-medium ${fieldErrors.name ? 'border-destructive focus-visible:ring-destructive/20' : ''}`}
               />
+              {fieldErrors.name && <p className="mt-1 text-[11px] text-destructive">{fieldErrors.name}</p>}
             </div>
 
             <div>
@@ -154,10 +177,14 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({ project, isOpen, onC
                 required={!isEditing}
                 disabled={isEditing}
                 value={code}
-                onChange={(e) => handleCodeChange(e.target.value)}
+                onChange={(e) => {
+                  handleCodeChange(e.target.value);
+                  if (fieldErrors.code) setFieldErrors((p) => ({ ...p, code: undefined }));
+                }}
                 placeholder="e.g. OFBL_BADMAL"
-                className={`font-mono text-sm uppercase font-medium ${isEditing ? 'opacity-70 cursor-not-allowed bg-muted' : ''}`}
+                className={`font-mono text-sm uppercase font-medium ${isEditing ? 'opacity-70 cursor-not-allowed bg-muted' : ''} ${fieldErrors.code ? 'border-destructive focus-visible:ring-destructive/20' : ''}`}
               />
+              {fieldErrors.code && <p className="mt-1 text-[11px] text-destructive">{fieldErrors.code}</p>}
               <p className="text-[11px] text-muted-foreground mt-1">
                 {isEditing
                   ? 'Project code is a fixed unique prefix and cannot be changed.'

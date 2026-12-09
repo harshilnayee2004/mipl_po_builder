@@ -659,7 +659,7 @@ export const POListPage: React.FC<POListPageProps> = ({
                                           <div>
                                             <p className="text-slate-800 font-medium">{m.condition}</p>
                                             {m.dueDate && (
-                                              <p className="text-[10px] text-slate-400 mt-0.5">Target Due Date: {m.dueDate}</p>
+                                              <p className="text-[10px] text-slate-400 mt-0.5">Target Due Date: {formatDate(m.dueDate)}</p>
                                             )}
                                           </div>
                                         </div>
