@@ -3,6 +3,7 @@ import path from 'path';
 import dotenv from 'dotenv';
 import { execFileSync } from 'child_process';
 import { PrismaClient } from '../prisma/client';
+import { assertTestDatabaseUrl } from '../src/utils/testDatabaseGuard';
 
 export default async function globalSetup() {
   let testDbUrl = process.env.TEST_DATABASE_URL;
@@ -18,6 +19,8 @@ export default async function globalSetup() {
     parsed.pathname = '/po_builder_test';
     testDbUrl = parsed.toString();
   }
+
+  assertTestDatabaseUrl(testDbUrl, 'server test database setup');
 
   // Ensure the separate test database exists
   const adminUrl = new URL(testDbUrl);

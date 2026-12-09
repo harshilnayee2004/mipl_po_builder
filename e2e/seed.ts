@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import { createRequire } from 'module';
+import { assertTestDatabaseUrl } from '../server/src/utils/testDatabaseGuard';
 
 const serverRequire = createRequire(path.resolve(__dirname, '../server/package.json'));
 const dotenv = serverRequire('dotenv') as typeof import('dotenv');
@@ -15,7 +16,10 @@ export const E2E_JWT_SECRET =
 
 export function resolveTestDatabaseUrl(): string {
   const explicit = process.env.E2E_DATABASE_URL || process.env.TEST_DATABASE_URL;
-  if (explicit) return explicit;
+  if (explicit) {
+    assertTestDatabaseUrl(explicit, 'E2E seed');
+    return explicit;
+  }
 
   const envPath = path.resolve(__dirname, '../server/.env');
   const parsedEnv = fs.existsSync(envPath) ? dotenv.parse(fs.readFileSync(envPath)) : {};
@@ -25,7 +29,9 @@ export function resolveTestDatabaseUrl(): string {
   }
   const url = new URL(baseUrl);
   url.pathname = '/po_builder_test';
-  return url.toString();
+  const testUrl = url.toString();
+  assertTestDatabaseUrl(testUrl, 'E2E seed');
+  return testUrl;
 }
 
 export async function ensureAndSeedTestDatabase(): Promise<string> {

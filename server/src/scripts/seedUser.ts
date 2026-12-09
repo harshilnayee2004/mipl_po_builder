@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { connectDB, prisma } from '../config/db';
 import { hashPassword } from '../models/User';
+import { assertTestDatabaseUrl } from '../utils/testDatabaseGuard';
 
 // Load environment variables if running directly (skip in test mode so test DB URL is preserved)
 if (process.env.NODE_ENV !== 'test') {
@@ -48,6 +49,7 @@ export const seedInitialUser = async (): Promise<void> => {
 
 const runStandaloneSeed = async () => {
   try {
+    assertTestDatabaseUrl(process.env.DATABASE_URL, 'standalone user seed');
     await connectDB();
     await seedInitialUser();
     console.log('[Auth Seed] Seeding completed.');
