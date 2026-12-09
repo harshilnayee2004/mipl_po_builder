@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import path from 'path';
-import { execFileSync } from 'child_process';
+import { spawn } from 'child_process';
 import app from '../src/index';
 import { prisma } from '../src/config/db';
 import { hashPassword } from '../src/models/User';
@@ -74,7 +74,7 @@ describe('Phase 6A Hardening and Audit Log Tests', () => {
     await prisma.$disconnect();
   });
 
-  it('missing or short JWT_SECRET blocks startup (no fallback)', () => {
+  it('missing or short JWT_SECRET blocks startup (no fallback)', async () => {
     const original = process.env.JWT_SECRET;
     try {
       delete process.env.JWT_SECRET;
@@ -89,24 +89,27 @@ describe('Phase 6A Hardening and Audit Log Tests', () => {
     expect(() => assertJwtSecretConfigured()).not.toThrow();
 
     // Server process refuses to start with a short secret
-    const tsxBin = path.resolve(
-      __dirname,
-      `../node_modules/.bin/tsx${process.platform === 'win32' ? '.cmd' : ''}`
-    );
-    let failed = false;
-    try {
-      execFileSync(tsxBin, ['src/index.ts'], {
+    const tsxCli = path.resolve(__dirname, '../node_modules/tsx/dist/cli.mjs');
+    const result = await new Promise<{ code: number | null; output: string }>((resolve, reject) => {
+      const child = spawn(process.execPath, [tsxCli, 'src/index.ts'], {
         cwd: path.resolve(__dirname, '..'),
         env: { ...process.env, NODE_ENV: 'production', JWT_SECRET: 'short' },
-        stdio: 'pipe',
-        shell: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
       });
-    } catch (err: any) {
-      failed = err.status !== 0;
-      expect(String(err.stderr || err.stdout)).toMatch(/JWT_SECRET/i);
-    }
-    expect(failed).toBe(true);
-  });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (chunk) => {
+        stdout += String(chunk);
+      });
+      child.stderr.on('data', (chunk) => {
+        stderr += String(chunk);
+      });
+      child.on('error', reject);
+      child.on('close', (code) => resolve({ code, output: stderr || stdout }));
+    });
+    expect(result.code).toBe(1);
+    expect(result.output).toMatch(/JWT_SECRET/i);
+  }, 30000);
 
   it('rejects disallowed CORS origins and allows configured origins', async () => {
     const disallowed = await request(app)

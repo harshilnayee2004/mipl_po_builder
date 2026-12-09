@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import request from 'supertest';
-import { execFileSync } from 'child_process';
+import { spawn } from 'child_process';
 import path from 'path';
 import app from '../src/index';
 import { prisma } from '../src/config/db';
@@ -284,7 +284,7 @@ describe('Phase 1 Security Regression Tests', () => {
     expect((await request(app).post('/api/email/test').set('Cookie', poUser.cookie).send({ to: 'victim@example.com' })).status).toBe(403);
   });
 
-  it('Hole 6: refuses to start or issue tokens when JWT_SECRET is missing or < 32 chars', () => {
+  it('Hole 6: refuses to start or issue tokens when JWT_SECRET is missing or < 32 chars', async () => {
     const original = process.env.JWT_SECRET;
     try {
       delete process.env.JWT_SECRET;
@@ -297,25 +297,27 @@ describe('Phase 1 Security Regression Tests', () => {
     }
 
     // Also prove server process refuses to start with short JWT_SECRET
-    const tsxBin = path.resolve(
-      __dirname,
-      `../node_modules/.bin/tsx${process.platform === 'win32' ? '.cmd' : ''}`
-    );
-    let failed = false;
-    try {
-      execFileSync(tsxBin, ['src/index.ts'], {
+    const tsxCli = path.resolve(__dirname, '../node_modules/tsx/dist/cli.mjs');
+    const result = await new Promise<{ code: number | null; output: string }>((resolve, reject) => {
+      const child = spawn(process.execPath, [tsxCli, 'src/index.ts'], {
         cwd: path.resolve(__dirname, '..'),
         env: { ...process.env, NODE_ENV: 'production', JWT_SECRET: 'short' },
-        stdio: 'pipe',
-        shell: true,
-        timeout: 10000,
+        stdio: ['ignore', 'pipe', 'pipe'],
       });
-    } catch (err: any) {
-      failed = err.status !== 0;
-      expect(String(err.stderr || err.stdout)).toMatch(/JWT_SECRET/i);
-    }
-    expect(failed).toBe(true);
-  });
+      let stdout = '';
+      let stderr = '';
+      child.stdout.on('data', (chunk) => {
+        stdout += String(chunk);
+      });
+      child.stderr.on('data', (chunk) => {
+        stderr += String(chunk);
+      });
+      child.on('error', reject);
+      child.on('close', (code) => resolve({ code, output: stderr || stdout }));
+    });
+    expect(result.code).toBe(1);
+    expect(result.output).toMatch(/JWT_SECRET/i);
+  }, 30000);
 
   it('Hole 7: seeds initial admin once with mustChangePassword=true and blocks protected routes until changed', async () => {
     const origEmail = process.env.ADMIN_EMAIL;
