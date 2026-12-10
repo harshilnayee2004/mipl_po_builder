@@ -136,7 +136,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <Search className="w-3.5 h-3.5" />
                   <span>Search POs...</span>
                 </div>
-                <kbd className="pointer-events-none inline-flex h-4 select-none items-center gap-0.5 rounded border border-sidebar-border bg-muted px-1 font-mono text-[9px] font-medium text-muted-foreground opacity-100">
+                <kbd className="pointer-events-none inline-flex h-4 select-none items-center gap-0.5 rounded border border-sidebar-border bg-muted px-1 font-mono text-[9px] font-medium text-slate-700 opacity-100">
                   <span className="text-[8px]">⌘</span>K
                 </kbd>
               </button>
@@ -192,7 +192,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         {item.label}
                         {item.badge !== undefined && (
                           <span
-                            className="text-[9px] font-medium font-mono ml-2 px-1.5 py-0.2 rounded-md bg-muted text-muted-foreground border border-sidebar-border/30"
+                            className="text-[9px] font-medium font-mono ml-2 px-1.5 py-0.2 rounded-md bg-muted text-slate-700 border border-sidebar-border/30"
                           >
                             {item.badge}
                           </span>

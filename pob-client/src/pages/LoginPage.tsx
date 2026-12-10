@@ -114,7 +114,7 @@ export const LoginPage: React.FC = () => {
 
         {/* Footer */}
         <div className="pt-4 border-t border-slate-100 text-center">
-          <p className="text-xs text-slate-400 font-normal">
+          <p className="text-xs text-slate-600 font-normal">
             Maharshi PO Builder System
           </p>
         </div>

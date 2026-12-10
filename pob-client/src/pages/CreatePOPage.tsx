@@ -772,7 +772,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
               onClick={() => setViewMode('form')}
               className={`flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-all ${viewMode === 'form'
                 ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                : 'text-slate-500 hover:text-slate-800'
+                : 'text-slate-700 hover:text-slate-900'
                 }`}
             >
               <Maximize2 className="w-3 h-3" />
@@ -782,7 +782,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
               onClick={() => setViewMode('preview')}
               className={`flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-medium transition-all ${viewMode === 'preview'
                 ? 'bg-white text-slate-900 shadow-2xs font-semibold'
-                : 'text-slate-500 hover:text-slate-800'
+                : 'text-slate-700 hover:text-slate-900'
                 }`}
             >
               <Eye className="w-3 h-3" />
@@ -941,10 +941,11 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                          <label htmlFor="po-project-series" className="block text-[11px] font-medium text-slate-500 mb-1">
                             Project Series (PO # Code)
                           </label>
                           <Select
+                            aria-label="Project Series (PO # Code)"
                             value={projectId || ''}
                             disabled={!isDraftOrTemp}
                             onChange={(e) => {
@@ -993,6 +994,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                             Reverse Charge (Y/N) :-
                           </label>
                           <Select
+                            aria-label="Reverse Charge (Y/N)"
                             value={reverseCharge}
                             onValueChange={(val) => setReverseCharge(val as 'Y' | 'N')}
                             options={[
@@ -1009,7 +1011,7 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                         <button
                           type="button"
                           onClick={() => setShowCompanyDetails(!showCompanyDetails)}
-                          className="text-[11px] text-slate-400 hover:text-slate-700 flex items-center gap-1 transition-colors"
+                          className="text-[11px] text-slate-600 hover:text-slate-900 flex items-center gap-1 transition-colors"
                         >
                           <span>{showCompanyDetails ? 'Hide' : 'Show'} Internal Tax & Contact Meta</span>
                         </button>
@@ -1250,10 +1252,12 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                         </div>
 
                         <div>
-                          <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                          <label htmlFor="po-vendor-state" className="block text-[11px] font-medium text-slate-500 mb-1">
                             State <span className="text-rose-600" title="Required to finalise">*</span>
                           </label>
                           <select
+                            id="po-vendor-state"
+                            aria-label="Vendor State"
                             value={partyState}
                             onChange={(e) => {
                               setPartyState(e.target.value);
@@ -1357,7 +1361,8 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                                   type="button"
                                   onClick={() => handleRemoveItemRow(idx)}
                                   disabled={items.length <= 1 || isLockedAfterReceipt}
-                                  title={isLockedAfterReceipt ? 'Line items are locked after goods receipt' : undefined}
+                                  aria-label={`Remove item ${idx + 1}`}
+                                  title={isLockedAfterReceipt ? 'Line items are locked after goods receipt' : `Remove item ${idx + 1}`}
                                   className="p-1 text-slate-300 hover:text-rose-600 transition-colors disabled:opacity-20"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
@@ -1555,10 +1560,11 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                   >
                     <div className="p-4 space-y-3 text-xs">
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        <label htmlFor="po-payment-terms" className="block text-[11px] font-medium text-slate-500 mb-1">
                           1. Payment Terms :-
                         </label>
                         <Textarea
+                          id="po-payment-terms"
                           rows={4}
                           value={paymentTermsText}
                           onChange={(e) => setPaymentTermsText(e.target.value)}
@@ -1567,10 +1573,11 @@ export const CreatePOPage: React.FC<CreatePOPageProps> = ({
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                        <label htmlFor="po-delivery-terms" className="block text-[11px] font-medium text-slate-500 mb-1">
                           2. Terms & Condition :- (Delivery / Spec Terms)
                         </label>
                         <Textarea
+                          id="po-delivery-terms"
                           rows={4}
                           value={deliveryTermsText}
                           onChange={(e) => setDeliveryTermsText(e.target.value)}

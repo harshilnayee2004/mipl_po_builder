@@ -23,6 +23,7 @@ export interface SelectProps extends Omit<React.ComponentProps<typeof SelectPrim
 function Select({ options, onChange, onValueChange, placeholder, className, disabled, children, ...props }: SelectProps) {
   if (options) {
     const selectedOption = options.find((o) => o.value === props.value)
+    const { 'aria-label': ariaLabel, 'aria-labelledby': ariaLabelledBy, ...rootProps } = props as any
     return (
       <SelectPrimitive.Root
         onValueChange={(val) => {
@@ -32,9 +33,14 @@ function Select({ options, onChange, onValueChange, placeholder, className, disa
             onChange?.({ target: { value: strVal } })
           }
         }}
-        {...props}
+        {...rootProps}
       >
-        <SelectTrigger className={cn("w-full min-w-[140px]", className)} disabled={disabled}>
+        <SelectTrigger
+          aria-label={ariaLabel || (!ariaLabelledBy ? placeholder || "Select an option" : undefined)}
+          aria-labelledby={ariaLabelledBy}
+          className={cn("w-full min-w-[140px]", className)}
+          disabled={disabled}
+        >
           <SelectValue placeholder={placeholder || "Select an option"}>
             {selectedOption?.label}
           </SelectValue>

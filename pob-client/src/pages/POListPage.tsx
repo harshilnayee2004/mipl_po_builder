@@ -227,7 +227,7 @@ export const POListPage: React.FC<POListPageProps> = ({
           <div>
             <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Purchase Orders</p>
             <h3 className="text-2xl font-extrabold text-slate-900 mt-1">{stats.totalPOs}</h3>
-            <p className="text-[11px] text-slate-400 mt-0.5">Recorded in system</p>
+            <p className="text-[11px] text-slate-600 mt-0.5">Recorded in system</p>
           </div>
           <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center font-bold">
             <FileText className="w-6 h-6" />
@@ -239,7 +239,7 @@ export const POListPage: React.FC<POListPageProps> = ({
           <div>
             <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Total Order Value</p>
             <h3 className="text-2xl font-extrabold text-slate-900 mt-1">{formatCurrency(stats.totalValue)}</h3>
-            <p className="text-[11px] text-slate-400 mt-0.5">Cumulative expenditure</p>
+            <p className="text-[11px] text-slate-600 mt-0.5">Cumulative expenditure</p>
           </div>
           <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
             <TrendingUp className="w-6 h-6" />
@@ -251,7 +251,7 @@ export const POListPage: React.FC<POListPageProps> = ({
           <div>
             <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Active / Approved</p>
             <h3 className="text-2xl font-extrabold text-emerald-600 mt-1">{stats.approvedCount}</h3>
-            <p className="text-[11px] text-slate-400 mt-0.5">Approved, Sent, or Completed</p>
+            <p className="text-[11px] text-slate-600 mt-0.5">Approved, Sent, or Completed</p>
           </div>
           <div className="w-12 h-12 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
             <CheckCircle2 className="w-6 h-6" />
@@ -263,7 +263,7 @@ export const POListPage: React.FC<POListPageProps> = ({
           <div>
             <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">Pending Approval</p>
             <h3 className="text-2xl font-extrabold text-amber-600 mt-1">{stats.pendingCount}</h3>
-            <p className="text-[11px] text-slate-400 mt-0.5">Awaiting management sign-off</p>
+            <p className="text-[11px] text-slate-600 mt-0.5">Awaiting management sign-off</p>
           </div>
           <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center font-bold">
             <Clock className="w-6 h-6" />

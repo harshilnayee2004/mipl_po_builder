@@ -267,6 +267,7 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
           {/* Project View Scope */}
           <div className="w-[200px] sm:w-[220px]">
             <Select
+              aria-label="Filter by Project"
               value={selectedProjectId || 'ALL'}
               onValueChange={(val) => {
                 if (val === 'ALL') {
@@ -291,6 +292,7 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
           {/* Source Filter */}
           <div className="w-[130px]">
             <Select
+              aria-label="Filter by Source"
               value={sourceFilter}
               onValueChange={(val) => setSourceFilter(val as 'ALL' | 'MANUAL' | 'PO')}
               placeholder="All Sources"
@@ -330,14 +332,14 @@ export const ItemsPage: React.FC<ItemsPageProps> = ({
         </div>
 
         {/* Quick Scope Metric Pills */}
-        <div className="flex items-center gap-3 text-[11px] text-muted-foreground px-1 self-end md:self-center">
+        <div className="flex items-center gap-3 text-[11px] text-slate-600 px-1 self-end md:self-center">
           <span className="flex items-center gap-1">
-            <Boxes className="size-3 text-muted-foreground/70" />
+            <Boxes className="size-3 text-slate-500" />
             <strong className="text-foreground font-semibold">{stats.totalItems}</strong> items
           </span>
           <span className="text-border">|</span>
           <span className="flex items-center gap-1">
-            <Layers className="size-3 text-muted-foreground/70" />
+            <Layers className="size-3 text-slate-500" />
             <strong className="text-foreground font-semibold">{formatIndianNumber(stats.totalQty)}</strong> units
           </span>
         </div>
